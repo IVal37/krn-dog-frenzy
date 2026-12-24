@@ -15,7 +15,7 @@ import { drawPicture, drawSymbol } from '../render/icons';
 import { middle } from '../render/pointers';
 import type { Cue } from '../render/pointers';
 import { backdrop } from '../render/scene';
-import { drawFryBar, drawLevels, greenRect, STEEL_EDGE, steelTop } from './common';
+import { drawFryBar, drawLevels, flashing, STEEL_EDGE, steelTop } from './common';
 
 const SCALE = 0.5;
 /** A flip: how long it takes, and how high the dog hops out of the oil. */
@@ -160,10 +160,10 @@ export class FryStation implements Station {
     if (o.fryer === null) return null;
     const r = fryerRect(o.fryer);
     const dog = { x: r.x + 122, y: r.y + 92 };
-    if (step === 'flip') return { kind: 'tap', at: dog, rings: [r] };
+    if (step === 'flip') return { kind: 'tap', at: dog };
     if (step === 'pull') return { kind: 'drag', from: dog, to: middle(DONE), rings: [DONE] };
-    const b = barRect(o.fryer, o.dog.side);
-    return { kind: 'look', rings: [greenRect(b.x, b.y, b.w, o.ticket.fry, this.zones(o))] };
+    // While it cooks, the green window itself flashes.
+    return { kind: 'look' };
   }
 
   draw(ctx: Ctx, scale: number): void {
@@ -208,6 +208,14 @@ export class FryStation implements Station {
     text(ctx, String(o.id), x, y + 1, 17, INK, { weight: 700 });
   }
 
+  /** The switch in the corner of a fryer. */
+  private power(ctx: Ctx, r: Rect, on: boolean): void {
+    const lamp = { x: r.x + r.w - 66, y: r.y + 22 };
+    box(ctx, { x: r.x + r.w - 82, y: r.y + 8, w: 68, h: 28 }, 14, '#23273f', INK, 2);
+    ellipse(ctx, lamp.x, lamp.y, 7, 7, INK); ellipse(ctx, lamp.x, lamp.y, 5, 5, on ? '#3fe07f' : '#8c2f45');
+    text(ctx, on ? 'ON' : 'OFF', r.x + r.w - 38, r.y + 23, 16, on ? CREAM : '#a9a5cf', { weight: 700 });
+  }
+
   private drawFryer(ctx: Ctx, i: number): void {
     const r = fryerRect(i);
     const { fryers } = this.app.shift;
@@ -218,9 +226,7 @@ export class FryStation implements Station {
       const vat = vatRect(r);
       drawTank(ctx, vat, true);
       drawBasket(ctx, basketRect(vat), 1);
-      box(ctx, { x: r.x + r.w - 82, y: r.y + 8, w: 68, h: 28 }, 14, '#23273f', INK, 2);
-      ellipse(ctx, r.x + r.w - 66, r.y + 22, 7, 7, INK); ellipse(ctx, r.x + r.w - 66, r.y + 22, 5, 5, '#8c2f45');
-      text(ctx, 'OFF', r.x + r.w - 38, r.y + 23, 16, '#a9a5cf', { weight: 700 });
+      this.power(ctx, r, false);
       drawClosedSign(ctx, r.x + r.w / 2, r.y + 154, vat.y + vat.h - 22);
       return;
     }
@@ -233,6 +239,7 @@ export class FryStation implements Station {
     const up = this.lifts[i] ?? 1;
     drawTank(ctx, vat);
     drawBasket(ctx, basketRect(vat), up);
+    this.power(ctx, r, true);
     if (!o) {
       ctx.save();
       ctx.setLineDash([12, 9]);
@@ -244,22 +251,14 @@ export class FryStation implements Station {
     }
     const { dog } = o;
     const level = fryLevel(o.ticket.fry);
-    const target = BALANCE.fry.target[level.id];
     this.tag(ctx, o, r.x + 28, r.y + 22);
     // On a cream label like the ticket, since fried colours are hard to judge against steel.
     box(ctx, { x: r.x + 48, y: r.y + 7, w: 128, h: 30 }, 9, CREAM, INK, 2);
     drawLevels(ctx, r.x + 81, r.y + 22, 52, 21, level.id);
     text(ctx, level.name, r.x + 114, r.y + 23, 17, INK, { align: 'left', weight: 700 });
-    // The next thing to do lights up once this side is in the green.
-    const { near } = this.zones(o);
     const dark = this.app.shift.festival === 'blackout';
-    const due = !dark && dog.cook[dog.side] >= this.app.shift.greenFrom(o);
-    const both = due && dog.cook[dog.side ? 0 : 1] >= target - near;
-    const mark = { x: r.x + r.w - 32, y: r.y + 22 };
-    const grow = due && !this.app.fx.calm ? Math.sin(this.app.clock * 7) * 2 : 0;
-    if (due) ellipse(ctx, mark.x, mark.y, 19.5 + grow, 19.5 + grow, INK);
-    ellipse(ctx, mark.x, mark.y, 17 + grow, 17 + grow, due ? (both ? TEAL : AMBER) : '#3b3678');
-    drawSymbol(ctx, both ? 'arrow' : 'flip', mark.x, mark.y, 22, due ? INK : '#a9a5cf');
+    const { teaching, fx, clock } = this.app;
+    const learning = o.guided && !!teaching && ['cook1', 'flip', 'cook2'].includes(teaching);
 
     const held = this.carry?.o === o && this.carry.moved;
     if (!held) {
@@ -281,7 +280,7 @@ export class FryStation implements Station {
       // Dark behind the side in the oil, and an edge round the other, so both bars stand out from the counter.
       if (dog.side === side) box(ctx, { x: b.x - 5, y: b.y - 3, w: b.w + 10, h: 45 }, 10, '#2a2560');
       else box(ctx, { x: b.x + 58, y: b.y + 8, w: b.w - 64, h: 24 }, 7, undefined, INK, 5);
-      drawFryBar(ctx, b.x, b.y, b.w, side as 0 | 1, dog.cook[side], level.id, dog.side === side, this.zones(o), dark);
+      drawFryBar(ctx, b.x, b.y, b.w, side as 0 | 1, dog.cook[side], level.id, dog.side === side, this.zones(o), { dark, flash: learning && dog.side === side ? flashing(clock, fx.calm) : undefined });
     });
   }
 }

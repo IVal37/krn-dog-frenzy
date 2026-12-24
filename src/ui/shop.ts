@@ -17,6 +17,7 @@ import { drawStall } from '../render/scene';
 import { h, money } from './h';
 import { charmPicture } from './screens';
 import { shopGuide } from './shopguide';
+import { shopTour } from './shoptour';
 
 export type ShopTab = 'kitchen' | 'decorate' | 'tonight';
 
@@ -27,6 +28,8 @@ export interface ShopActions {
   /** A free change, such as swapping a decoration. */
   changed(): void;
   open(): void;
+  /** The tour was finished or skipped. */
+  toured(): void;
   /** Set while tonight's minigame has not been played. */
   play: { picture: PictureId; name: string; start(): void } | null;
 }
@@ -112,8 +115,8 @@ function decorPicture(spot: Spot, id: string | null, w: number, height: number):
   });
 }
 
-/** `guide` opens the explanation of the shop, or closes it. */
-export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guide(open?: boolean): void } {
+/** `guide` opens the explanation of the shop, or closes it. `tour` starts the first evening's tour, once the shop is on screen. */
+export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guide(open?: boolean): void; tour(): void } {
   const cash = h('strong', { class: 'cash' });
   const crowd = h('span', { class: 'crowd', role: 'img' });
   const body = h('div', { class: 'shop-body' });
@@ -292,9 +295,11 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
 
   const ask = h('button', { class: 'ask', onclick: () => guide(true), 'aria-label': 'What is in the shop?', title: 'What is in the shop? (press ? or H)' }, '?');
   let shown: HTMLElement | null = null;
+  let touring: HTMLElement | null = null;
   const guide = (open = !shown) => {
     if (open === !!shown) return;
     shop.inert = open;
+    if (touring) touring.hidden = open;
     if (open) {
       screen.append(shown = shopGuide(save, () => guide(false)));
       shown.querySelector('button')!.focus({ preventScroll: true });
@@ -304,15 +309,24 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
       ask.focus({ preventScroll: true });
     }
   };
+  const till = h('span', { class: 'till' }, picture('coin', 40), cash);
+  const start = h('button', { class: 'main', onclick: on.open, 'aria-label': `Open for day ${save.day}${fest ? `, ${fest.name}` : ''}` }, symbol('play', 30), `Day ${save.day}`, fest && picture(fest.id, 34));
   const shop = h('div', { class: 'sheet wide shop-sheet' },
-    h('div', { class: 'shop-top' }, h('h2', {}, 'Shop'), nav, h('span', { class: 'till' }, picture('coin', 40), cash), ask),
+    h('div', { class: 'shop-top' }, h('h2', {}, 'Shop'), nav, till, ask),
     body,
     h('div', { class: 'row' },
-      h('button', { class: 'main', onclick: on.open, 'aria-label': `Open for day ${save.day}${fest ? `, ${fest.name}` : ''}` }, symbol('play', 30), `Day ${save.day}`, fest && picture(fest.id, 34)),
+      start,
       crowd,
       on.play && h('button', { class: 'game', onclick: on.play.start, 'aria-label': `Play ${on.play.name}`, title: `Play ${on.play.name}` }, picture(on.play.picture, 44), symbol('play', 22))));
   const screen = h('section', { class: 'screen dim' }, shop);
   go(buttons[0], ready[0][3]);
   paintTop();
-  return { el: screen, guide };
+  const tour = () => {
+    touring = shopTour(screen, { till: [till], tools: [body], open: [start, crowd] }, () => {
+      touring = null;
+      on.toured();
+      start.focus({ preventScroll: true });
+    });
+  };
+  return { el: screen, guide, tour };
 }

@@ -362,7 +362,7 @@ describe('tutorial', () => {
     shift.hold = false;
     shift.update(2);
     const o = shift.orders[0];
-    return { shift, o, tut: new Tutorial(o) };
+    return { shift, o, tut: new Tutorial(o, shift.greenFrom(o)) };
   };
 
   it('walks through every step in order', () => {
@@ -445,9 +445,18 @@ describe('tutorial', () => {
     shift.sendToFry(o);
     shift.drop(o, 0);
     expect(no({ do: 'flip' }, 'fry')).toBeTruthy();
-    shift.update(30);
+    // Flipping is fine from the very start of the green, and scores in full.
+    shift.update(BALANCE.fry.target.golden - BALANCE.fry.zones.perfect - 0.1);
+    expect([tut.lesson('fry', null).step, no({ do: 'flip' }, 'fry')]).toEqual(['cook1', expect.any(String)]);
+    shift.update(0.2);
+    expect(tut.lesson('fry', null).step).toBe('flip');
     expect(no({ do: 'pull' }, 'fry')).toBeTruthy();
     expect(no({ do: 'flip' }, 'fry')).toBeNull();
+    shift.flip(o);
+    expect(tut.lesson('fry', null).step).toBe('cook2');
+    shift.update(BALANCE.fry.target.golden - BALANCE.fry.zones.perfect + 0.1);
+    expect(tut.lesson('fry', null).step).toBe('pull');
+    expect(fryScore(o.dog, 'golden')).toBe(100);
   });
 
   it('keeps the second customer away until the stall is empty', () => {

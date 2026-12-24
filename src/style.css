@@ -189,6 +189,20 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .game-bar { position: absolute; right: 14px; top: 14px; display: flex; gap: 8px; }
 .game-bar button { width: 60px; height: 56px; }
 
+/* The tour of the shop. Only its bubble takes clicks, so the shop works underneath. */
+.tour { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.tour .light { position: absolute; border-radius: 20px; border: 3px solid var(--amber); box-shadow: 0 0 0 1400px #090b2aa6; }
+.tour .bubble { pointer-events: auto; font-size: 19px; }
+.tour .bubble .main { margin-top: 0; }
+.tour .row { width: auto; margin-top: 8px; }
+.tour .row span { font-weight: 700; color: #6b5f86; }
+.tour .skip { background: transparent; color: var(--ink); border-color: #b9a684; }
+.tour-till { left: 730px; top: 152px; width: 390px; }
+.tour-tools { left: 320px; bottom: 12px; width: 800px; grid-template-columns: 1fr auto; column-gap: 20px; }
+.tour-tools p { grid-column: 1; }
+.tour-tools .row { grid-area: 1 / 2 / 3; margin: 0; }
+.tour-open { left: 160px; bottom: 164px; width: 540px; }
+
 /* The ? in the shop */
 .shop-top .ask { flex: none; width: 52px; height: 52px; margin-left: 20px; }
 .guide { background: #090b2ab8; }

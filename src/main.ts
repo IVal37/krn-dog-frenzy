@@ -8,6 +8,7 @@ import { canFry, hasFillings, isEmpty } from './logic/dog';
 import { loadSave, newSave, writeSave } from './logic/save';
 import type { Save } from './logic/save';
 import { STEP_IDS, STEPS, YOUR_TURN } from './data/lessons';
+import type { StepId } from './data/lessons';
 import { BALANCE } from './data/balance';
 import { closeDay, Shift } from './logic/shift';
 import type { Order } from './logic/shift';
@@ -212,10 +213,12 @@ class Game implements App {
       denied: () => this.sound.no(),
       changed: () => { this.sound.pop(); this.persist(); this.dress(); },
       open: () => this.startDay(),
+      toured: () => { this.save.toured = true; this.persist(); },
       play: game && { picture: game.id, name: game.name, start: () => this.evening() },
     });
     this.show(shop.el);
     this.shopHelp = shop.guide;
+    if (this.save.day === 2 && !this.save.toured) shop.tour();
   }
 
   private startDay(): void {
@@ -223,7 +226,7 @@ class Game implements App {
     this.shift = new Shift(this.save);
     this.shift.onArrive = (o) => {
       if (this.has('chime')) this.sound.chime();
-      if (o.guided) { this.tutor = new Tutorial(o); this.shift.hold = true; }
+      if (o.guided) { this.tutor = new Tutorial(o, this.shift.greenFrom(o)); this.shift.hold = true; }
     };
     this.shift.onGreen = (o) => { if (this.has('bell')) { this.sound.beep(); this.fry.ding(o); } };
     this.shift.onEaten = (o) => this.eaten(o);
@@ -312,6 +315,7 @@ class Game implements App {
   select(o: Order | null): void { this.active = o; }
 
   get writing(): { o: Order; lines: number } | null { return this.pen; }
+  get teaching(): StepId | null { return this.lesson && !this.lesson.go ? this.lesson.step : null; }
   get locked(): boolean { return !!this.lesson && !['send', 'plate', 'serve'].includes(this.lesson.step); }
 
   tell(o: Order): void {

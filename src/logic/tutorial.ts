@@ -5,7 +5,6 @@ import type { StepId } from '../data/lessons';
 import { rowsFor } from './dog';
 import type { Dog } from './dog';
 import { mean, spreadPercent } from './grid';
-import { BALANCE } from '../data/balance';
 import type { Order, Stage } from './shift';
 
 /** Where an order is worked on at each stage. */
@@ -41,7 +40,8 @@ export class Tutorial {
   /** Layers finished on this dog. Kept, so an extra swirl never sends the player back. */
   private settled = new Map<string, number>();
 
-  constructor(readonly order: Order) { this.dog = order.dog; }
+  /** `green` is how long a side cooks before it reaches the green window. It may be flipped or taken out from then on. */
+  constructor(readonly order: Order, private green: number) { this.dog = order.dog; }
 
   get done(): boolean { return this.over; }
   /** How even a finished layer was at the moment it counted as finished. */
@@ -77,9 +77,8 @@ export class Tutorial {
         return 'send';
       case 'rack': return 'drop';
       case 'frying': {
-        const target = BALANCE.fry.target[t.fry];
-        const here = dog.cook[dog.side] >= target;
-        const other = dog.cook[dog.side ? 0 : 1] >= target;
+        const here = dog.cook[dog.side] >= this.green;
+        const other = dog.cook[dog.side ? 0 : 1] >= this.green;
         return here ? (other ? 'pull' : 'flip') : other ? 'cook2' : 'cook1';
       }
       case 'finish':

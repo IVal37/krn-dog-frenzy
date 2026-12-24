@@ -41,6 +41,8 @@ export interface App {
   readonly writing: { o: Order; lines: number } | null;
   /** True while the tutorial isn't ready for the dog to move on. */
   readonly locked: boolean;
+  /** The tutorial step to do at this station, if there is one. */
+  readonly teaching: StepId | null;
   toast(message: string): void;
   /** False, with a message to the player, when the tutorial wants something else first. */
   guard(act: Act): boolean;

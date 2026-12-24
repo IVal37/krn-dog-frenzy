@@ -29,11 +29,13 @@ export interface Save {
   catches: number;
   /** The day whose evening-before minigame has been used up. */
   played: number;
+  /** Whether the short tour of the shop has been seen. */
+  toured: boolean;
 }
 
 export const newSave = (): Save => ({
   v: 1, day: 1, rank: 1, points: 0, money: 0, served: 0, stars: {}, upgrades: [],
-  decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], catches: 0, played: 0,
+  decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], catches: 0, played: 0, toured: false,
 });
 
 const KEY = 'krn-dog-frenzy';
@@ -66,6 +68,7 @@ export function parseSave(text: string | null): Save | null {
       charms: known<string>(d.charms, (id) => gifts.includes(id)).slice(0, BALANCE.charmsShown),
       catches: num(d.catches, 0) ? Math.floor(d.catches) : 0,
       played: num(d.played, 0) ? d.played : 0,
+      toured: d.toured === true,
       stars: d.stars && typeof d.stars === 'object' ? d.stars : {},
       upgrades: Array.isArray(d.upgrades) ? d.upgrades : [],
     };

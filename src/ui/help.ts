@@ -15,7 +15,7 @@ import { drawDog } from '../render/dog';
 import { drawIcon } from '../render/food';
 import { drawCue } from '../render/pointers';
 import type { Cue } from '../render/pointers';
-import { drawFryBar, drawSpreadMap, greenRect } from '../stations/common';
+import { drawFryBar, drawSpreadMap, flashing } from '../stations/common';
 import { drawPicture, drawSymbol, picture, symbol } from '../render/icons';
 import { h } from './h';
 
@@ -65,7 +65,7 @@ const fryer = (ctx: Ctx, x: number, y: number, s: number, up: number) => {
   ctx.restore();
 };
 /** Draws the still part of a picture and returns the movement to show on top. */
-const PICTURES: Record<Picture, (ctx: Ctx) => Cue | null> = {
+const PICTURES: Record<Picture, (ctx: Ctx, flash: number) => Cue | null> = {
   take(ctx) {
     drawCustomer(ctx, customer('minji').look, 100, 156, 0.52, 'calm');
     return { kind: 'tap', at: at(118, 84) };
@@ -118,9 +118,9 @@ const PICTURES: Record<Picture, (ctx: Ctx) => Cue | null> = {
     drawDog(ctx, DOGS.raw, 44, 40, 0.18);
     return { kind: 'drag', from: at(46, 42), to: at(152, 78) };
   },
-  bar(ctx) {
-    drawFryBar(ctx, 12, 52, 200, 1, GOLDEN, 'golden', true, fryZones(false));
-    return { kind: 'look', rings: [greenRect(12, 52, 200, 'golden', fryZones(false))] };
+  bar(ctx, flash) {
+    drawFryBar(ctx, 12, 52, 200, 1, GOLDEN, 'golden', true, fryZones(false), { flash });
+    return null;
   },
   flip(ctx) {
     fryer(ctx, 111, 76, 0.76, 0);
@@ -207,7 +207,7 @@ export function helpScreen(open: HelpTab, calm: boolean, close: () => void): { e
       for (const { ctx, id } of pictures) {
         ctx.setTransform(2, 0, 0, 2, 0, 0);
         ctx.clearRect(0, 0, PW, PH);
-        const cue = PICTURES[id](ctx);
+        const cue = PICTURES[id](ctx, flashing(t, calm));
         if (cue) drawCue(ctx, cue, t, { calm, scale: 0.72 });
       }
       // Fonts are loaded long before anyone can open this, so one pass is enough when nothing moves.

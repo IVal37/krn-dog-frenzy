@@ -123,12 +123,16 @@ const barLeft = (x: number) => x + 58;
 const perSecond = (w: number) => (w - 64) / BALANCE.fry.end;
 
 /** The green window on a doneness bar. It sits on the level that was ordered. */
-export function greenRect(x: number, y: number, w: number, level: FryLevel, { perfect }: FryZones): Rect {
+function greenRect(x: number, y: number, w: number, level: FryLevel, { perfect }: FryZones): Rect {
   const second = perSecond(w);
   return { x: barLeft(x) + (BALANCE.fry.target[level] - perfect) * second, y: y + 3, w: perfect * 2 * second, h: 34 };
 }
 
-export function drawFryBar(ctx: Ctx, x: number, y: number, w: number, side: 0 | 1, secs: number, level: FryLevel, inOil: boolean, zones: FryZones, dark = false): void {
+/** How bright a flashing window is at this moment. It stays lit when things should keep still. */
+export const flashing = (t: number, calm: boolean): number => (calm ? 0.8 : (1 - Math.cos(t * 8)) / 2);
+
+/** `flash` lights the green window up, from 0 to 1, to point it out. */
+export function drawFryBar(ctx: Ctx, x: number, y: number, w: number, side: 0 | 1, secs: number, level: FryLevel, inOil: boolean, zones: FryZones, { dark = false, flash }: { dark?: boolean; flash?: number } = {}): void {
   if (inOil) box(ctx, { x: x - 5, y: y - 3, w: w + 10, h: 45 }, 10, 'rgba(255,194,75,.2)', AMBER, 2);
   const { target, part, end } = BALANCE.fry;
   const bar = { x: barLeft(x), y: y + 8, w: w - 64, h: 24 };
@@ -162,7 +166,11 @@ export function drawFryBar(ctx: Ctx, x: number, y: number, w: number, side: 0 | 
   const done = Math.abs(secs - target[level]) <= zones.perfect;
   const win = greenRect(x, y, w, level, zones);
   box(ctx, win, 6, undefined, done ? CREAM : INK, 9);
-  box(ctx, win, 6, undefined, GREEN, 5);
+  if (flash === undefined) box(ctx, win, 6, undefined, GREEN, 5);
+  else {
+    ctx.save(); ctx.globalAlpha *= 0.15 + flash * 0.75; box(ctx, win, 6, GREEN); ctx.restore();
+    box(ctx, win, 6, undefined, mix(GREEN, '#c8ffdc', flash), 5 + flash * 2);
+  }
 
   const n = Math.max(bar.x + 3, Math.min(bar.x + bar.w - 3, at(secs)));
   ctx.beginPath();

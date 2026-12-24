@@ -38,10 +38,10 @@ export const STEPS: Record<StepId, { title: string; text: string }> = {
   roll: { title: 'Roll it on', text: HOW.rub },
   send: { title: 'Off to the fryer', text: 'It is ready. Drag it by the stick to the tray under the ticket.' },
   drop: { title: 'Into the oil', text: 'Drag the dog into a fryer.' },
-  cook1: { title: 'Watch the bar', text: 'The side in the oil is cooking. Wait for the needle to reach the green window.' },
-  flip: { title: 'Flip it', text: 'That side is done. Tap the dog to flip it over.' },
-  cook2: { title: 'Now the other side', text: 'Same again: wait for the needle to reach the green window.' },
-  pull: { title: 'Take it out', text: 'Both sides are golden. Drag the dog to the Finish tray.' },
+  cook1: { title: 'Watch the bar', text: 'The side in the oil is cooking. Flip it as soon as the needle reaches the flashing green window.' },
+  flip: { title: 'Flip it', text: 'The needle is in the green. Tap the dog to flip it over.' },
+  cook2: { title: 'Now the other side', text: 'Same again: it is ready as soon as the needle reaches the flashing green window.' },
+  pull: { title: 'Take it out', text: 'Both sides are in the green. Drag the dog to the Finish tray.' },
   sauce: { title: 'Pick the sauce', text: 'The ticket asks for ketchup. Drag the bottle over the dog and let go. It floats there, ready.' },
   drizzle: { title: 'Drizzle it on', text: `Now ${HOW.line[0].toLowerCase()}${HOW.line.slice(1)} ${HOW.more}` },
   plate: { title: 'Looks delicious', text: 'Everything on the ticket is done. Drag the dog by its stick to the plate.' },
@@ -51,6 +51,17 @@ export const STEPS: Record<StepId, { title: string; text: string }> = {
 export const STEP_IDS = Object.keys(STEPS) as StepId[];
 
 export const YOUR_TURN = { title: 'Your turn!', text: 'The next customer is all yours. Press ? if you get stuck. The game pauses while you read.' };
+
+/** The short tour of the shop, the first time it opens. `touch` replaces the text on a phone. */
+export const SHOP_TOUR: Record<'till' | 'tools' | 'open', { title: string; text: string; touch?: string; next: string }> = {
+  till: { title: 'Welcome to the shop', text: 'It opens after every day. The tips you earn are up here, ready to spend.', next: 'Next' },
+  tools: {
+    title: 'Tools make the job easier', next: 'Next',
+    text: 'Point at one to see what it does, and click to buy it. It is yours to keep. A teal price means you can afford it.',
+    touch: 'Tap one to see what it does, and tap again to buy it. It is yours to keep. A teal price means you can afford it.',
+  },
+  open: { title: 'Open when you are ready', text: 'These are your next customers. Press the Day button to start. More of the shop opens over the next few evenings, and ? explains it all.', next: 'Got it' },
+};
 
 export type HelpTab = 'order' | 'prep' | 'fry' | 'finish' | 'scoring';
 export type Picture =
