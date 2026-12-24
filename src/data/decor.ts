@@ -1,3 +1,5 @@
+import type { PageId } from './book';
+
 /** The five places on the stall that can be decorated. */
 export type Spot = 'awning' | 'lights' | 'counter' | 'sign' | 'buddy';
 
@@ -5,8 +7,9 @@ export interface Decor {
   id: string;
   spot: Spot;
   name: string;
-  /** Without a price it can only be won in the claw machine. */
+  /** Without a price it can't be bought: it is won in the claw machine, or by finishing a page of the book. */
   price?: number;
+  page?: PageId;
 }
 
 export const SPOTS: { id: Spot; name: string; none: string; perk: string }[] = [
@@ -21,15 +24,19 @@ export const DECOR: Decor[] = [
   { id: 'awning_pink', spot: 'awning', name: 'Pink stripes', price: 25 },
   { id: 'awning_teal', spot: 'awning', name: 'Teal waves', price: 40 },
   { id: 'awning_hanok', spot: 'awning', name: 'Hanok roof', price: 75 },
+  { id: 'awning_gold', spot: 'awning', name: 'Golden awning', page: 'customers' },
   { id: 'lights_paper', spot: 'lights', name: 'Paper lanterns', price: 30 },
   { id: 'lights_star', spot: 'lights', name: 'Star string', price: 45 },
   { id: 'lights_lotus', spot: 'lights', name: 'Lotus lanterns', price: 65 },
+  { id: 'lights_chilli', spot: 'lights', name: 'Chilli lights', page: 'food' },
   { id: 'counter_checker', spot: 'counter', name: 'Checker tile', price: 30 },
   { id: 'counter_bamboo', spot: 'counter', name: 'Bamboo', price: 45 },
   { id: 'counter_marble', spot: 'counter', name: 'Black marble', price: 70 },
+  { id: 'counter_starry', spot: 'counter', name: 'Starry counter', page: 'nights' },
   { id: 'sign_mint', spot: 'sign', name: 'Mint neon', price: 25 },
   { id: 'sign_violet', spot: 'sign', name: 'Violet neon', price: 40 },
   { id: 'sign_gold', spot: 'sign', name: 'Gold bulbs', price: 60 },
+  { id: 'sign_crown', spot: 'sign', name: 'Crown sign', page: 'specials' },
   { id: 'buddy_cat', spot: 'buddy', name: 'Stall cat', price: 50 },
   { id: 'plush_bear', spot: 'buddy', name: 'Bear plushie' },
   { id: 'plush_duck', spot: 'buddy', name: 'Duck plushie' },
@@ -38,7 +45,7 @@ export const DECOR: Decor[] = [
   { id: 'plush_dog', spot: 'buddy', name: 'Corn dog plushie' },
 ];
 
-export const PLUSHIES = DECOR.filter((d) => d.price === undefined).map((d) => d.id);
+export const PLUSHIES = DECOR.filter((d) => d.price === undefined && !d.page).map((d) => d.id);
 
 /** What each spot is showing. A missing spot has its plain look. */
 export type StallLook = Partial<Record<Spot, string>>;

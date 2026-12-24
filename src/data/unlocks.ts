@@ -31,6 +31,9 @@ export const UNLOCKS: Record<number, { item: string; customer: string }> = {
   23: { item: 'sesame', customer: 'elliot' },
 };
 
+/** The rank an ingredient arrives at. The ones there from the start are rank 1. */
+export const rankFor = (item: string): number => Number(Object.entries(UNLOCKS).find(([, u]) => u.item === item)?.[0] ?? 1);
+
 export function unlockedItems(rank: number): Set<string> {
   const out = new Set(START_ITEMS);
   for (const [r, u] of Object.entries(UNLOCKS)) if (Number(r) <= rank) out.add(u.item);

@@ -1,4 +1,6 @@
+import { isExtra } from '../data/extras';
 import { INGREDIENTS, item } from '../data/ingredients';
+import { paintExtra } from './extras';
 import { at, form, oval, rod, rr, shine, stamp } from './art';
 import { drawBit, FILL_HL, paintFilling } from './dog';
 import { mix, noise } from './draw';
@@ -192,9 +194,12 @@ export const drawPile = (ctx: Ctx, id: string, x: number, y: number, taken: bool
 }, 72);
 
 /** The bare painting, for use inside another picture. */
-export const paintFood = (ctx: Ctx, id: string): void => { ctx.save(); FOOD[id](ctx, item(id).color); ctx.restore(); };
+export const paintFood = (ctx: Ctx, id: string): void => {
+  if (isExtra(id)) { paintExtra(ctx, id); return; }
+  ctx.save(); FOOD[id](ctx, item(id).color); ctx.restore();
+};
 
-/** Picture of an ingredient, used in bins and on tickets. Fits a 48px square at scale 1. */
+/** Picture of an ingredient, drink or side, used in bins and on tickets. Fits a 48px square at scale 1. */
 export const drawIcon = (ctx: Ctx, id: string, x: number, y: number, scale = 1): void => stamp(ctx, id, x, y, scale, (c) => paintFood(c, id));
 
 /** A glass shaker with a steel lid, full of one topping. The lid is up. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/data/balance';
 import { CLOSERS, CRITIC, CUSTOMERS, customer } from '../src/data/customers';
+import { GUESTS } from '../src/data/guests';
 import { INGREDIENTS, item } from '../src/data/ingredients';
 import { lookOn } from '../src/data/looks';
 import { START_ITEMS, UNLOCKS, unlockedItems } from '../src/data/unlocks';
@@ -12,6 +13,7 @@ import { loadSave, newSave, parseSave, writeSave } from '../src/logic/save';
 import { fryScore, scoreOrder, speedScore, tipFor } from '../src/logic/scoring';
 import { arrivalGap, closeDay, customersPerDay, hasCloser, planDay, Shift } from '../src/logic/shift';
 import { GUIDED, STEP_IDS } from '../src/data/lessons';
+import { twistOn } from '../src/data/nights';
 import { Tutorial } from '../src/logic/tutorial';
 import { makeTicket } from '../src/logic/tickets';
 import type { Ticket } from '../src/logic/tickets';
@@ -211,25 +213,28 @@ describe('unlocks and tickets', () => {
   });
 });
 
+/** The guests have all been, so nobody new is due. */
+const met = Object.fromEntries(GUESTS.map((g) => [g.id, 1]));
+
 describe('days', () => {
   it('starts with 2, 3, 4 and 5 customers, then follows rank', () => {
-    const count = (day: number, rank: number) => planDay({ ...newSave(), day, rank }).length;
+    const count = (day: number, rank: number) => planDay({ ...newSave(), day, rank, stars: met }).length;
     expect([count(1, 1), count(2, 2), count(3, 2), count(4, 3)]).toEqual([2, 3, 4, 5]);
-    expect([[6, 3], [6, 4], [9, 7], [21, 16], [41, 23]].map(([d, r]) => count(d, r))).toEqual([5, 5, 6, 9, 9]);
+    expect([[6, 3], [6, 4], [8, 7], [22, 16], [42, 23]].map(([d, r]) => count(d, r))).toEqual([5, 5, 6, 9, 9]);
     // Still at rank 1: only three people know about the stall.
-    expect([count(3, 1), count(9, 1)]).toEqual([3, 3]);
-    for (let day = 1; day < 30; day++) if (day % 5) for (let rank = 1; rank <= 23; rank++) expect(count(day, rank)).toBe(customersPerDay(day, rank));
+    expect([count(3, 1), count(8, 1)]).toEqual([3, 3]);
+    for (let day = 1; day < 30; day++) if (day % 5 && !twistOn(day)) for (let rank = 1; rank <= 23; rank++) expect(count(day, rank)).toBe(customersPerDay(day, rank));
     expect([1, 2, 3, 4, 5].map((d) => arrivalGap(d, 2))).toEqual([45, 75, 60, 50, 45]);
     expect(arrivalGap(20, 16)).toBe(35);
   });
 
   it('adds closers from day 3 and rank 2, a second at rank 10, and brings new customers in', () => {
-    const at = (rank: number, day: number) => planDay({ ...newSave(), rank, day });
+    const at = (rank: number, day: number, closers: string[] = []) => planDay({ ...newSave(), rank, day, closers, stars: met });
     expect([hasCloser(2, 5), hasCloser(3, 1), hasCloser(3, 2)]).toEqual([false, false, true]);
     expect(at(2, 2).some((v) => v.closer)).toBe(false);
     expect(at(2, 3).filter((v) => v.closer)).toHaveLength(1);
     expect(at(2, 3).at(-1)!.closer).toBe(true);
-    expect(at(10, 11).at(-1)!.who.id).not.toBe(at(10, 12).at(-1)!.who.id);
+    for (const day of [10, 11, 12]) for (const who of CLOSERS) expect(at(10, day, [who.id]).at(-1)!.who.id).not.toBe(who.id);
     const save = { ...newSave(), day: 2, rank: 2, stars: { minji: 1, dae: 1, lucia: 1 } };
     expect(planDay(save)[0].who.id).toBe('jun');
   });
@@ -362,11 +367,13 @@ describe('tutorial', () => {
     shift.hold = false;
     shift.update(2);
     const o = shift.orders[0];
-    return { shift, o, tut: new Tutorial(o, shift.greenFrom(o)) };
+    const board = { on: true };
+    return { shift, o, board, tut: new Tutorial(o, shift.greenFrom(o), () => board.on) };
   };
 
   it('walks through every step in order', () => {
-    const { shift, o, tut } = begin();
+    const { shift, o, board, tut } = begin();
+    board.on = false;
     const seen: string[] = [];
     const see = (station: 'order' | 'prep' | 'fry' | 'finish', tool: string | null = null) => {
       const { step, go } = tut.lesson(station, tool);
@@ -390,6 +397,7 @@ describe('tutorial', () => {
     expect(o.dog.cook).toEqual([30, 30]);
     shift.pull(o);
     expect(tut.lesson('fry', null).go).toBe('finish');
+    see('finish'); board.on = true;
     see('finish'); see('finish', 'ketchup'); fill(o.dog, 'ketchup');
     see('finish', 'ketchup'); shift.plate(o);
     see('order'); shift.update(500);
@@ -545,6 +553,7 @@ describe('looks', () => {
   });
   it('changes clothes on some days and nothing else', () => {
     for (const { id, look: own } of everyone) {
+      if (own.means === 'costume') { for (let d = 1; d < 40; d++) expect(lookOn(own, id, d)).toBe(own); continue; }
       const days = Array.from({ length: 40 }, (_, d) => lookOn(own, id, d + 1));
       const changed = days.filter((l) => l !== own);
       expect(changed.length, id).toBeGreaterThan(3);

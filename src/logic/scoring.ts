@@ -2,7 +2,7 @@ import { BALANCE } from '../data/balance';
 import type { FryLevel } from '../data/balance';
 import { item } from '../data/ingredients';
 import type { Category } from '../data/ingredients';
-import { rowsFor, used } from './dog';
+import { rowsFor, slotsOf, used } from './dog';
 import type { Dog } from './dog';
 import { spreadPercent } from './grid';
 import type { Perks } from './perks';
@@ -100,14 +100,16 @@ export function findMistakes(ticket: Ticket, dog: Dog): Mistake[] {
   const missing = (id: string) => out.push({ label: `Missing ${name(id).toLowerCase()}`, points: p.missing });
   const extra = (id: string) => out.push({ label: `Extra ${name(id).toLowerCase()}`, points: p.extra });
 
-  if (ticket.top !== ticket.bottom && dog.top === ticket.bottom && dog.bottom === ticket.top) {
-    out.push({ label: 'Fillings the wrong way round', points: p.wrong });
+  const slots = slotsOf(dog);
+  const asked = slots.map((s) => ticket[s]!);
+  const inside = slots.map((s) => dog[s]);
+  if (asked.some((id, i) => id !== inside[i]) && [...asked].sort().join() === [...inside].sort().join()) {
+    out.push({ label: dog.xl ? 'Fillings in the wrong order' : 'Fillings the wrong way round', points: p.wrong });
   } else {
-    for (const slot of ['top', 'bottom'] as const) {
-      const got = dog[slot];
-      if (!got) missing(ticket[slot]);
-      else if (got !== ticket[slot]) wrong(ticket[slot], got);
-    }
+    inside.forEach((got, i) => {
+      if (!got) missing(asked[i]);
+      else if (got !== asked[i]) wrong(asked[i], got);
+    });
   }
 
   const batter = usedSlot(dog, 'batter');
@@ -140,24 +142,29 @@ export function findMistakes(ticket: Ticket, dog: Dog): Mistake[] {
 
 export function scoreOrder(
   ticket: Ticket, dog: Dog, takeWait: number, fulfilWait: number,
-  opts: { exact?: boolean; perks?: Pick<Perks, 'wait' | 'queue' | 'green'> } = {},
+  opts: { exact?: boolean; perks?: Pick<Perks, 'wait' | 'queue' | 'green'>; weights?: typeof BALANCE.weights; extras?: number[] } = {},
 ): Score {
   const spread = spreadScore(ticket, dog);
   const fry = fryScore(dog, ticket.fry, opts.exact, opts.perks?.green);
   const speed = speedScore(takeWait, fulfilWait, opts.perks?.wait, opts.perks?.queue);
   const mistakes = findMistakes(ticket, dog);
-  const w = BALANCE.weights;
+  const w = opts.weights ?? BALANCE.weights;
   const lost = mistakes.reduce((sum, m) => sum + m.points, 0);
-  const total = Math.max(0, Math.round(spread * w.spread + fry * w.fry + speed * w.speed - lost));
+  const { share } = BALANCE.extras;
+  const extras = opts.extras ?? [];
+  const dogs = spread * w.spread + fry * w.fry + speed * w.speed - lost;
+  const total = Math.max(0, Math.round(dogs * (1 - share * extras.length) + extras.reduce((sum, e) => sum + e * share, 0)));
   return { spread, fry, speed, mistakes, total };
 }
 
+/** `extras` are the scores of any drinks and sides, which add a little each. */
 export function tipFor(
-  score: number, opts: { closer?: boolean; regular?: boolean; perks?: Pick<Perks, 'tip' | 'closerTip'> } = {},
+  score: number, opts: { closer?: boolean; regular?: boolean; xl?: boolean; extras?: number[]; perks?: Pick<Perks, 'tip' | 'closerTip'> } = {},
 ): number {
   const t = BALANCE.tips;
   if (score < t.minScore) return 0;
-  const tip = t.max * (score / 100) * (opts.closer ? t.closer * (opts.perks?.closerTip ?? 1) : 1) *
+  const more = (opts.extras ?? []).reduce((sum, e) => sum + (e / 100) * BALANCE.extras.tip, 0);
+  const tip = (t.max * (score / 100) * (opts.xl ? BALANCE.xl.tip : 1) * (opts.closer ? t.closer * (opts.perks?.closerTip ?? 1) : 1) + more) *
     (opts.regular ? t.regular : 1) * (opts.perks?.tip ?? 1);
   return Math.round(tip * 100) / 100;
 }

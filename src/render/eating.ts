@@ -4,7 +4,7 @@ import { COUNTER_Y } from './scene';
 import { box, clamp, ellipse, INK, mix, noise, text } from './draw';
 import type { Ctx, Point } from './draw';
 import { mouthAt } from './customer';
-import { drawDog, drawStick, HL } from './dog';
+import { drawDog, drawStick, halfOf, HL } from './dog';
 import { edge, strokes } from './people/brush';
 import { sleeveOf } from './people/clothes';
 
@@ -81,7 +81,8 @@ export function drawHeld(ctx: Ctx, look: Look, dog: Dog, x: number, size: number
         for (let i = 0; i < 4; i++) ctx.quadraticCurveTo(from + 26, -60 + i * 40, from, -40 + i * 40);
         ctx.lineTo(420, 120); ctx.lineTo(420, -80); ctx.closePath(); ctx.clip();
       }
-      drawDog(ctx, dog, 0, 0, 1);
+      // A longer one is held just the same, so it is drawn to the same length.
+      drawDog(ctx, dog, 0, 0, HL / halfOf(dog));
       ctx.restore();
     }
     // A few crumbs stay on the bare part.

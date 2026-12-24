@@ -2,14 +2,15 @@ import type { Build, Fit, Look } from '../../data/looks';
 import { ellipse, mix, noise } from '../draw';
 import type { Ctx } from '../draw';
 import { edge, fluffy, part, path, star, strokes } from './brush';
+import { captainCoat, champion, chefJacket, drawCape, drawLadle, drawParrot, stageFrills, stageJacket } from './costumes';
 
 /** Half width of the shoulders and of the body at the counter. */
 const BUILDS: Record<Build, { s: number; b: number }> = {
-  small: { s: 40, b: 44 }, slim: { s: 43, b: 43 }, average: { s: 52, b: 52 }, broad: { s: 72, b: 62 }, round: { s: 63, b: 82 },
+  small: { s: 40, b: 44 }, slim: { s: 43, b: 43 }, average: { s: 52, b: 52 }, broad: { s: 72, b: 62 }, round: { s: 63, b: 82 }, giant: { s: 86, b: 76 },
 };
 export const buildOf = (l: Look) => BUILDS[l.build];
 
-const SHORT: Fit[] = ['tee', 'dress'];
+const SHORT: Fit[] = ['tee', 'dress', 'wrestler'];
 const TWO_TONE: Fit[] = ['overalls', 'hivis', 'vest', 'varsity'];
 /** What covers their arms. Bare arms have none. */
 export const sleeveOf = (l: Look): string | null =>
@@ -64,12 +65,14 @@ const buttons = (ctx: Ctx, x: number, color: string, from = -70, gap = 24): void
 export function drawBody(ctx: Ctx, l: Look): void {
   const { s, b } = buildOf(l);
   const sleeve = sleeveOf(l);
-  const main = l.fit === 'overalls' ? l.top : l.top;
+  const bare = l.fit === 'wrestler';
+  const main = bare ? l.skin : l.top;
+  if (bare) drawCape(ctx, l, s, b);
   const seam = mix(main, '#1c0f2b', 0.4);
   const spots = l.pattern === 'plain' ? undefined : () => pattern(ctx, l, main);
   for (const side of [-1, 1] as const) {
     part(ctx, arm(s, b, side), sleeve ?? l.skin, { inside: sleeve === l.top ? spots : undefined });
-    if (!sleeve) part(ctx, arm(s, b, side, -48), main, { inside: spots });
+    if (!sleeve && !bare) part(ctx, arm(s, b, side, -48), main, { inside: spots });
     if (l.fit === 'track') { ctx.save(); ctx.clip(arm(s, b, side)); strokes(ctx, l.trim, 5, [[side * (s - 2), -92, side * (s + 7), -50, side * (b + 13), 20]]); ctx.restore(); }
   }
   part(ctx, torso(s, b), main, { inside: spots });
@@ -178,6 +181,10 @@ export function drawBody(ctx: Ctx, l: Look): void {
       strokes(ctx, l.trim, 8, [[-18, -62, -34, -40, -30, 6], [-14, -62, -4, -40, -12, -12]]);
       part(ctx, path((p) => p.ellipse(-17, -64, 9, 7, -0.4, 0, 7)), l.trim, { line: 3 });
       break;
+    case 'stage': part(ctx, V(34, 22), l.skin, { line: 3, shade: 0.4 }); stageJacket(ctx, l, s, b); break;
+    case 'chef': chefJacket(ctx, l); break;
+    case 'captain': captainCoat(ctx, l, s, b); break;
+    case 'wrestler': champion(ctx, l, s, b); break;
     case 'fur':
       strokes(ctx, seam, 3, [[m, -70, m + 2, -30, m, 20]]);
       for (let i = 0; i < 22; i++) { const x = -b + (i % 7) * (b / 3) + noise(i) * 9; const y = -58 + Math.floor(i / 7) * 24 + noise(i + 9) * 8; strokes(ctx, i % 2 ? mix(main, '#ffffff', 0.4) : mix(main, '#1c0f2b', 0.18), 3, [[x, y, x + 1, y + 6, x - 4, y + 10]]); }
@@ -198,7 +205,7 @@ export function drawBody(ctx: Ctx, l: Look): void {
 
 /** The neck, and anything that goes round it. */
 export function drawNeck(ctx: Ctx, l: Look): void {
-  const thick = { small: 13, slim: 12, average: 14, broad: 20, round: 19 }[l.build];
+  const thick = { small: 13, slim: 12, average: 14, broad: 20, round: 19, giant: 27 }[l.build];
   part(ctx, path((p) => { p.moveTo(-thick + 2, -138); p.lineTo(thick + 4, -138); p.quadraticCurveTo(thick + 1, -118, thick + 6, -109); p.quadraticCurveTo(0, -98, -thick - 3, -109); p.quadraticCurveTo(-thick + 1, -118, -thick + 2, -138); }), mix(l.skin, '#5a2030', 0.16), { line: 4 });
 }
 
@@ -208,6 +215,9 @@ export function drawNeckwear(ctx: Ctx, l: Look): void {
   if (has('straps')) for (const x of [-s + 15, s - 13]) { strokes(ctx, '#2a2140', 15, [[x, -96, x - 1, -50, x + (x < 0 ? -6 : 6), 14]]); strokes(ctx, mix(l.trim, '#6a5aa0', 0.5), 9, [[x, -96, x - 1, -50, x + (x < 0 ? -6 : 6), 14]]); }
   if (l.fit === 'turtleneck') part(ctx, path((p) => { p.moveTo(-22, -128); p.quadraticCurveTo(0, -118, 25, -128); p.lineTo(28, -100); p.quadraticCurveTo(0, -88, -25, -100); p.closePath(); }), mix(l.top, '#ffffff', 0.1));
   if (l.fit === 'fur') part(ctx, path((p) => { p.addPath(fluffy(1, -90, 57, 23, 15, 16)); }), mix(l.top, '#ffffff', 0.3));
+  if (l.fit === 'stage') stageFrills(ctx, l, s);
+  if (has('ladle')) drawLadle(ctx, b);
+  if (has('parrot')) drawParrot(ctx, s);
   if (has('towel')) {
     part(ctx, path((p) => { p.moveTo(-31, -116); p.quadraticCurveTo(0, -92, 35, -116); p.quadraticCurveTo(44, -100, 38, -50); p.lineTo(17, -48); p.quadraticCurveTo(22, -80, 10, -86); p.quadraticCurveTo(-8, -82, -16, -86); p.quadraticCurveTo(-24, -76, -20, -40); p.lineTo(-40, -42); p.quadraticCurveTo(-42, -100, -31, -116); }), '#f4f1e6');
     strokes(ctx, '#5d8fd1', 3.4, [[-39, -52, -30, -50, -21, -51], [18, -59, 28, -58, 38, -61]]);

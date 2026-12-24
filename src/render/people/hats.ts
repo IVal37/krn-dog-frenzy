@@ -2,6 +2,7 @@ import type { Look } from '../../data/looks';
 import { ellipse, mix } from '../draw';
 import type { Ctx } from '../draw';
 import { edge, part, path, star, strokes } from './brush';
+import { drawMic, drawPatch, drawStarSpecs, drawToque, drawTricorn } from './costumes';
 import { MOUTH_X, mouthY, shapeOf } from './face';
 
 /** Hats are drawn for a skull 51 wide and stretched to fit. */
@@ -10,6 +11,8 @@ export function drawHat(ctx: Ctx, l: Look): void {
   const dark = mix(c, '#1c0f2b', 0.32);
   const light = mix(c, '#ffffff', 0.4);
   switch (l.hat) {
+    case 'toque': drawToque(ctx, l); break;
+    case 'tricorn': drawTricorn(ctx, l); break;
     case 'cap':
       part(ctx, path((p) => { p.moveTo(-54, -24); p.bezierCurveTo(-56, -92, 62, -96, 61, -14); p.quadraticCurveTo(4, -38, -54, -24); }), c);
       strokes(ctx, dark, 2.6, [[4, -78, 0, -56, 2, -34], [4, -78, 40, -64, 48, -26], [4, -78, -34, -66, -38, -32]]);
@@ -83,6 +86,8 @@ export function drawHat(ctx: Ctx, l: Look): void {
 
 export function drawSpecs(ctx: Ctx, l: Look): void {
   if (l.specs === 'none') return;
+  if (l.specs === 'stars') { drawStarSpecs(ctx, l, shapeOf(l).w); return; }
+  if (l.specs === 'patch') { drawPatch(ctx, shapeOf(l).w); return; }
   const dark = l.specs === 'shades' || l.specs === 'cateye';
   const color = l.specs === 'cateye' ? mix(l.trim, '#3a0a2a', 0.45) : dark || l.specs === 'square' ? '#231a33' : mix(l.hair, '#8a5a2a', 0.5);
   const lens = (x: number, k: number, s: number) => path((p) => {
@@ -117,6 +122,7 @@ export function drawFaceExtras(ctx: Ctx, l: Look): void {
     ctx.beginPath(); ctx.arc(-21, 24, 4.5, -0.2, Math.PI + 0.2); ctx.stroke();
     for (const [x, y] of [[24, -25], [29, -22], [MOUTH_X + 9, mouthY(l) + 9]]) ellipse(ctx, x, y, 2.8, 2.8, '#dfe6f7');
   }
+  if (has('mic')) drawMic(ctx, l, ear, MOUTH_X, mouthY(l));
   if (has('mask')) {
     // Pulled down under the chin.
     const { c, j } = shapeOf(l);

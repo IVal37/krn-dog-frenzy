@@ -1,6 +1,6 @@
 import type { StallLook } from '../data/decor';
 import { drawCharms } from './charms';
-import { COUNTER_TOP, drawAwning, drawBuddy, drawCounter, drawLights, signBulbs, signColor } from './decor';
+import { COUNTER_TOP, drawAwning, drawBuddy, drawCounter, drawLights, signBulbs, signColor, signCrown } from './decor';
 import { box, CREAM, H, INK, neon, noise, PINK, TEAL, W } from './draw';
 import type { Ctx } from './draw';
 
@@ -78,6 +78,7 @@ export function drawStall(ctx: Ctx, look: StallLook, charms: string[]): void {
   drawLights(ctx, look.lights, line);
   sign(ctx, 'KRN DOG FRENZY', 296, y, 418, 72, 40, color);
   if (look.sign === 'sign_gold') signBulbs(ctx, 296, y, 418, 72);
+  if (look.sign === 'sign_crown') signCrown(ctx, 505, y + 4);
   drawCharms(ctx, charms, line);
   drawCounter(ctx, look.counter, W, H);
   if (look.buddy) drawBuddy(ctx, look.buddy, 948, 644, 0.98);

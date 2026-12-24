@@ -1,6 +1,8 @@
-/** Every tuning number in the game lives here. Times are seconds, money is dollars. */
+import type { TwistId } from './nights';
+
 export type FryLevel = 'light' | 'golden' | 'extra';
 
+/** Every tuning number in the game lives here. Times are seconds, money is dollars. */
 export const BALANCE = {
   weights: { spread: 0.35, fry: 0.35, speed: 0.3 },
   spread: { low: 0.6, high: 1.4 },
@@ -28,6 +30,41 @@ export const BALANCE = {
   /** One-night boosts. `samples` and `oil` multiply, `jar` adds, `smooth` is per pixel of swirling. */
   boosts: { most: 2, samples: 2, jar: 0.2, oil: 1.5, flyers: 1, smooth: 0.0008 },
   festival: { every: 5, lanternGuests: 2, lanternTip: 0.15, pairGap: 2, criticPoints: 3, blackoutTip: 2 },
+  /** Nights with a twist. `guests` are added, `tip` is a share on top, and the rest multiply. */
+  twists: {
+    stroll: { guests: 2, wait: 1.5 },
+    quick: { guests: -2, gap: 0.55, wait: 0.7, tip: 0.4 },
+    craving: { tip: 0.2 },
+    quiet: { guests: -3, tip: 0.6 },
+    crispy: { green: 0.75, tip: 0.25 },
+    picky: { points: 1.5, weights: { spread: 0.55, fry: 0.25, speed: 0.2 } },
+  } as Record<TwistId, { guests?: number; gap?: number; wait?: number; tip?: number; green?: number; points?: number; weights?: { spread: number; fry: number; speed: number } }>,
+  /**
+   * The special of the night. This many customers order it, or `many` once `manyFrom` are coming. `offerAt` is
+   * the score a regular wants before they share a recipe. `tip` is a share on top, and the rest multiply.
+   */
+  special: { orders: 2, many: 3, manyFrom: 7, offerAt: 90, tip: 0.5, points: 2, wait: 1.5, green: 1.4 },
+  /** Drinks and sides. `share` is how much of the score each one is worth, and `tip` the most it adds in dollars. */
+  extras: {
+    days: { drinks: 8, sides: 12, both: 16, drinkSteps: 24, sideSteps: 28 },
+    chance: 0.34, bothChance: 0.35, share: 0.1, tip: 1.5, seconds: 20,
+    ice: 3, iceEvery: 0.5,
+    /** Seconds to fill a cup, where the line is, and how far from it still scores in full, or at all. Below `least` it isn't a drink yet. */
+    pour: { seconds: 5, line: 0.82, full: 0.04, zero: 0.35, least: 0.3 },
+    /** Sides warm up on their own. They are ready at `target` and stay perfect for `window` seconds. `early` and `late` are how far outside that scores nothing. */
+    cook: { target: 12, window: 8, early: 10, late: 18, least: 4 },
+    burners: 2,
+    /** How many times across makes the ideal amount of topping, and how much must be on before it can be finished. `travel` and `gap` are pixels and seconds between shaker sounds. */
+    shake: { passes: 4, sigma: 0.1, travel: 32, gap: 0.04, least: 0.7 },
+    /** Letting go finishes it once it is this even in percent, or has this much on. */
+    good: 80, plenty: 1.15,
+  },
+  /** One customer who wants two dogs. */
+  party: { day: 18, chance: 0.34, seconds: 75, bonus: 0.2, goodAt: 80 },
+  /** An XL dog, with a third filling in the middle. `length` is next to a normal one, and `tip` multiplies what it earns. */
+  xl: { day: 22, chance: 0.12, length: 1.3, tip: 1.4, seconds: 25 },
+  /** What earns a stamp in the book. */
+  book: { good: 90, uses: 5, night: 85, special: 3 },
   /** The first day whose shop, the evening before it, has each part. */
   opens: { minigame: 3, tonight: 4, decorate: 5 },
   charmsShown: 8,
@@ -100,6 +137,8 @@ export const BALANCE = {
   minBatterToFry: 0.3,
   /** How long a customer takes to eat before they give their verdict. */
   eatSeconds: 3.5,
+  /** How much longer two dogs take than one. */
+  eatTwo: 1.7,
   /** How long the customer takes to say an order while the pen writes it down. */
   writeSeconds: 2,
 };

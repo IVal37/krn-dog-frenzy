@@ -1,5 +1,6 @@
 import { BALANCE } from '../data/balance';
 import { FRY_LEVELS, item } from '../data/ingredients';
+import { lengthOf, slotsOf } from '../logic/dog';
 import type { Dog } from '../logic/dog';
 import { COLS, FRONT_ROWS, mean, rowAngle, ROWS } from '../logic/grid';
 import type { Grid } from '../logic/grid';
@@ -11,6 +12,11 @@ import { part, path, strokes } from './people/brush';
 export const HL = 190;
 export const R = 48;
 const FILL_R = 31;
+/** Half the length of this one, and how far its stick reaches. */
+export const halfOf = (dog: Dog): number => HL * lengthOf(dog);
+export const stickOf = (dog: Dog): number => halfOf(dog) + (dog.xl ? 100 : 110);
+/** Where a dog is drawn at a fixed size, an XL one is drawn a little smaller so that it still fits. */
+export const roomFor = (dog: Dog): number => (dog.xl ? 0.86 : 1);
 
 /** Past this a side is burning. */
 export const BURNT = BALANCE.fry.target.extra + BALANCE.fry.part / 2;
@@ -29,8 +35,8 @@ export function cookColor(base: string, secs: number, strength = 1): string {
   return strength === 1 ? out : mix(base, out, strength);
 }
 
-const radiusAt = (x: number, r = R): number => {
-  const over = Math.abs(x) - (HL - r);
+const radiusAt = (x: number, hl: number, r = R): number => {
+  const over = Math.abs(x) - (hl - r);
   return over <= 0 ? r : r * Math.sqrt(Math.max(0, 1 - (over / r) ** 2));
 };
 
@@ -45,7 +51,8 @@ export const FILL_HL = 89;
 /** One piece of filling from x0 to x1, the same on the skewer, in the hand and in its pile. */
 export function paintFilling(ctx: Ctx, id: string, x0: number, x1: number): void {
   const { color } = item(id);
-  const round = id === 'sausage' || id === 'rice_cake';
+  if (id === 'rice_cake') { paintRiceCake(ctx, color, x0, x1); return; }
+  const round = id === 'sausage';
   const deep = mix(color, '#7a3a14', 0.38);
   part(ctx, path((p) => p.roundRect(x0, -FILL_R, x1 - x0, FILL_R * 2, round ? FILL_R * 0.92 : 10)), color, {
     line: 4, unit: 0.62, warm: true, inside: () => {
@@ -54,10 +61,28 @@ export function paintFilling(ctx: Ctx, id: string, x0: number, x1: number): void
         if (id === 'fish_cake') strokes(ctx, deep, 4, [[x - 4, -22, x + 14, 0, x - 4, 22]]);
         if (id === 'cheddar') ellipse(ctx, x + 6, (x - x0) % 64 < 32 ? -7 : 10, 7, 5.5, mix(color, '#7a3a14', 0.24));
       }
-      if (id === 'mozzarella') strokes(ctx, '#ead6ab', 3, [[x0 + 16, 4, (x0 + x1) / 2, 0, x1 - 20, 5], [x0 + 30, 15, (x0 + x1) / 2, 11, x1 - 12, 16]]);
+      // String cheese: long strands from end to end.
+      if (id === 'mozzarella') for (const [y, from, to] of [[-13, 4, 30], [-4, 26, 2], [6, 2, 18], [15, 20, 4]]) strokes(ctx, '#d9a94e', 3.2, [[x0 + from, y, x0 + (x1 - x0) * 0.35, y - 3, x0 + (x1 - x0) * 0.7, y + 3, x1 - to, y]]);
     },
   });
   strokes(ctx, 'rgba(255,255,255,.6)', 6, [[x0 + 20, -FILL_R + 12, (x0 + x1) / 2, -FILL_R + 10, x1 - 34, -FILL_R + 12]]);
+}
+
+/** Three plump rice cakes in a row, white and glossy, toasted brown where they touched the grill. */
+function paintRiceCake(ctx: Ctx, color: string, x0: number, x1: number): void {
+  const w = (x1 - x0) / 3;
+  for (let i = 0; i < 3; i++) {
+    const x = x0 + i * w;
+    part(ctx, path((p) => p.roundRect(x + 1, -FILL_R, w - 2, FILL_R * 2, Math.min(w / 2 - 2, FILL_R * 0.72))), color, {
+      line: 4, unit: 0.5, inside: () => {
+        for (const d of [0.56]) {
+          strokes(ctx, '#ecbd80', 13, [[x + w * d - 3, -FILL_R + 6, x + w * d, 0, x + w * d + 3, FILL_R - 6]]);
+          strokes(ctx, '#a35f28', 5, [[x + w * d - 3, -FILL_R + 9, x + w * d, 0, x + w * d + 3, FILL_R - 9]]);
+        }
+      },
+    });
+    strokes(ctx, 'rgba(255,255,255,.95)', 5, [[x + w * 0.24, -FILL_R + 11, x + w * 0.42, -FILL_R + 9, x + w * 0.62, -FILL_R + 10]]);
+  }
 }
 
 interface BitStyle { per: number; size: number; front?: boolean; draw: (ctx: Ctx, s: number, n: number) => void }
@@ -119,7 +144,7 @@ export function drawBit(ctx: Ctx, id: string, n: number, color = item(id).color,
   style.draw(ctx, style.size * scale * (0.75 + noise(n + 5) * 0.5), n);
 }
 
-function bits(ctx: Ctx, id: string, grid: Grid, roll: number, cook: [number, number] | null): void {
+function bits(ctx: Ctx, id: string, grid: Grid, roll: number, cook: [number, number] | null, hl: number): void {
   const style = BITS[id];
   const rows = style.front ? FRONT_ROWS : ROWS;
   const seed = id.length * 977 + id.charCodeAt(0) * 31;
@@ -129,7 +154,7 @@ function bits(ctx: Ctx, id: string, grid: Grid, roll: number, cook: [number, num
     const base = item(id).color;
     const color = cook ? cookColor(base, cook[r < FRONT_ROWS ? 0 : 1], 0.8) : base;
     for (let c = 0; c < COLS; c++) {
-      const want = Math.min(grid[r * COLS + c], 2.4) * style.per;
+      const want = Math.min(grid[r * COLS + c], 2.4) * style.per * (hl / HL);
       const cell = seed + (r * COLS + c) * 53;
       const count = Math.floor(want + noise(cell));
       for (let i = 0; i < count; i++) {
@@ -137,9 +162,9 @@ function bits(ctx: Ctx, id: string, grid: Grid, roll: number, cook: [number, num
         const a = rowAngle(r) + roll + (noise(n) - 0.5) * (Math.PI / 4);
         const face = Math.cos(a);
         if (face < 0.02) continue;
-        const x = -HL + 6 + ((c + noise(n + 1)) / COLS) * (HL * 2 - 12);
+        const x = -hl + 6 + ((c + noise(n + 1)) / COLS) * (hl * 2 - 12);
         ctx.save();
-        ctx.translate(x, Math.sin(a) * (radiusAt(x) + lift));
+        ctx.translate(x, Math.sin(a) * (radiusAt(x, hl) + lift));
         ctx.scale(1, 0.45 + face * 0.55);
         ctx.rotate(noise(n + 2) * Math.PI);
         drawBit(ctx, id, n, color);
@@ -153,9 +178,10 @@ function batter(ctx: Ctx, dog: Dog, grid: Grid, id: string, roll: number): void 
   const { color } = item(id);
   const strength = id === 'classic' ? 1 : id === 'squid_ink' ? 0.35 : 0.6;
   const { cook } = dog;
-  const cw = (HL * 2) / COLS;
+  const hl = halfOf(dog);
+  const cw = (hl * 2) / COLS;
   ctx.save();
-  capsule(ctx, HL, R);
+  capsule(ctx, hl, R);
   ctx.clip();
   for (let r = 0; r < ROWS; r++) {
     const a = rowAngle(r) + roll;
@@ -167,7 +193,7 @@ function batter(ctx: Ctx, dog: Dog, grid: Grid, id: string, roll: number): void 
       const amount = grid[r * COLS + c];
       if (amount < 0.05) continue;
       ctx.globalAlpha = Math.min(1, amount * 1.15);
-      ellipse(ctx, -HL + (c + 0.5) * cw, y, cw * 0.82, 23, lit);
+      ellipse(ctx, -hl + (c + 0.5) * cw, y, cw * 0.82, 23, lit);
     }
   }
   ctx.globalAlpha = 1;
@@ -178,8 +204,8 @@ function batter(ctx: Ctx, dog: Dog, grid: Grid, id: string, roll: number): void 
     let most = 0;
     for (let r = 0; r < ROWS; r++) most = Math.max(most, grid[r * COLS + c]);
     if (most > 1.4) {
-      const x = -HL + (c + 0.5) * cw;
-      const y = radiusAt(x);
+      const x = -hl + (c + 0.5) * cw;
+      const y = radiusAt(x, hl);
       const len = Math.min(26, (most - 1.4) * 30 + 8);
       ellipse(ctx, x, y + len * 0.4, 9, len * 0.6 + 4, mix(cookColor(color, cook[0], strength), '#3a0f28', 0.25));
     }
@@ -190,7 +216,7 @@ function batter(ctx: Ctx, dog: Dog, grid: Grid, id: string, roll: number): void 
     ctx.globalAlpha = Math.min(0.4, (cover - 0.5) * 0.8);
     ctx.fillStyle = '#fff';
     ctx.beginPath();
-    ctx.roundRect(-HL + 36, -R + 11, HL * 2 - 90, 7, 4);
+    ctx.roundRect(-hl + 36, -R + 11, hl * 2 - 90, 7, 4);
     ctx.fill();
     ctx.globalAlpha = 1;
   }
@@ -214,13 +240,16 @@ export function drawDog(
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
-  drawStick(ctx, dog.top && dog.bottom ? HL - 30 : -HL + 10, HL + 110);
+  const hl = halfOf(dog);
+  const spots = slotsOf(dog);
+  drawStick(ctx, spots.every((s) => dog[s]) ? hl - 30 : -hl + 10, stickOf(dog));
 
-  const ends: [string | null, number, number, string][] = [
-    [dog.top, -HL + 10, -2, 'LEFT'],
-    [dog.bottom, 2, HL - 10, 'RIGHT'],
-  ];
-  for (const [id, x0, x1, label] of ends) {
+  const each = (hl * 2 - 20) / spots.length;
+  spots.forEach((slot, i) => {
+    const id = dog[slot];
+    const x0 = -hl + 10 + i * each + (i ? 2 : 0);
+    const x1 = -hl + 10 + (i + 1) * each - (i < spots.length - 1 ? 2 : 0);
+    const label = { top: 'LEFT', middle: 'MIDDLE', bottom: 'RIGHT' }[slot];
     if (id) paintFilling(ctx, id, x0, x1);
     else if (slots) {
       ctx.setLineDash([10, 8]);
@@ -238,16 +267,16 @@ export function drawDog(
       ctx.textBaseline = 'middle';
       ctx.fillText(label, (x0 + x1) / 2, 1);
     }
-  }
+  });
 
   if (dog.batter && dog.layers[dog.batter]) batter(ctx, dog, dog.layers[dog.batter], dog.batter, roll);
-  if (dog.coating && dog.layers[dog.coating]) bits(ctx, dog.coating, dog.layers[dog.coating], roll, dog.cook);
+  if (dog.coating && dog.layers[dog.coating]) bits(ctx, dog.coating, dog.layers[dog.coating], roll, dog.cook, hl);
 
   // Finishing goes on in the order it was used, so later items sit on top.
   for (const id of dog.log) {
     if (item(id).category === 'sauce') {
       if (Math.cos(roll) > 0) sauce(ctx, dog, id);
-    } else bits(ctx, id, dog.layers[id], roll, null);
+    } else bits(ctx, id, dog.layers[id], roll, null, hl);
   }
   ctx.restore();
 }
@@ -264,7 +293,7 @@ function sauce(ctx: Ctx, dog: Dog, id: string): void {
       ctx.beginPath();
       for (let i = 0; i < d.pts.length; i += 2) {
         const x = d.pts[i];
-        const lim = radiusAt(x) - 5;
+        const lim = radiusAt(x, halfOf(dog)) - 5;
         ctx.lineTo(x, Math.max(-lim, Math.min(lim, d.pts[i + 1])) + dy);
       }
       ctx.stroke();

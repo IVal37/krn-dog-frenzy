@@ -2,6 +2,7 @@ import type { Hat, Look } from '../../data/looks';
 import { mix } from '../draw';
 import type { Ctx } from '../draw';
 import { fluffy, part, path, strokes } from './brush';
+import { bunsBack, bunsFront } from './costumes';
 
 /** Hair is drawn for a skull 51 wide and stretched to fit. */
 const CROWN = (p: Path2D, top = 82): void => { p.moveTo(-50, -14); p.bezierCurveTo(-60, -top + 4, 62, -top - 2, 59, 0); p.quadraticCurveTo(59, 20, 50, 30); p.quadraticCurveTo(45, 18, 47, 2); p.quadraticCurveTo(39, -9, 32, 4); };
@@ -43,6 +44,7 @@ export function hairBack(ctx: Ctx, l: Look): void {
     case 'locs':
       for (const [x0, y0, x1, y1] of [[-42, 0, -52, 60], [66, -8, 78, 70], [56, 0, 64, 84], [44, 10, 48, 86], [32, 20, 30, 76]]) rope(ctx, x0, y0, x1, y1, c);
       break;
+    case 'spacebuns': bunsBack(ctx, l); break;
     case 'bun': {
       const p = fluffy(24, -78, 22, 20, 9, 5);
       part(ctx, p, l.hair);
@@ -59,6 +61,7 @@ export function hairFront(ctx: Ctx, l: Look): void {
   const light = mix(c, '#ffffff', 0.3);
   switch (l.style) {
     case 'bald': return;
+    case 'spacebuns': bunsFront(ctx, l); return;
     case 'balding':
       part(ctx, path((p) => { p.moveTo(58, -26); p.quadraticCurveTo(66, 10, 50, 34); p.quadraticCurveTo(45, 18, 47, 0); p.quadraticCurveTo(40, -9, 32, 6); p.quadraticCurveTo(28, -16, 40, -30); p.quadraticCurveTo(50, -36, 58, -26); }), c, { line: 3.5 });
       strokes(ctx, dark, 3, [[34, -46, 0, -76, -34, -50], [38, -44, 4, -70, -30, -44], [30, -50, 10, -80, -20, -60]]);
@@ -157,7 +160,7 @@ export function hairFront(ctx: Ctx, l: Look): void {
 /** Hats that sit down over the crown, so hair only shows below them. */
 export const covers = (hat: Hat): boolean => !['none', 'headband', 'headphones', 'bow', 'visor'].includes(hat);
 
-const HAIR_TOP: Partial<Record<Look['style'], number>> = { afro: 100, perm: 94, mohawk: 112, bun: 102, spiky: 92, quiff: 96, curls: 90, bald: 60, balding: 68 };
-const HAT_TOP: Partial<Record<Hat, number>> = { cap: 86, beanie: 104, bucket: 88, helmet: 92, hardhat: 94, flatcap: 78, beret: 92, fedora: 112 };
+const HAIR_TOP: Partial<Record<Look['style'], number>> = { afro: 100, perm: 94, mohawk: 112, bun: 102, spiky: 92, quiff: 96, curls: 90, bald: 60, balding: 68, spacebuns: 104 };
+const HAT_TOP: Partial<Record<Hat, number>> = { cap: 86, beanie: 104, bucket: 88, helmet: 92, hardhat: 94, flatcap: 78, beret: 92, fedora: 112, toque: 136, tricorn: 104 };
 /** How far the hair or hat reaches above the middle of the head. */
 export const crownOf = (l: Look): number => (covers(l.hat) ? HAT_TOP[l.hat] : HAIR_TOP[l.style]) ?? 84;

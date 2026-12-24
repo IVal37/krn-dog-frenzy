@@ -7,6 +7,7 @@ import { GIFTS } from '../data/gifts';
 import { STARTERS } from '../data/customers';
 import { UNLOCKS } from '../data/unlocks';
 import { UPGRADES } from '../data/upgrades';
+import type { Upgrade } from '../data/upgrades';
 import type { Save } from './save';
 import { hasBoost } from './perks';
 import { roomForMore } from './shift';
@@ -50,12 +51,23 @@ const pay = (save: Save, price: number): boolean => {
   return true;
 };
 
+/** Some things only turn up once they are of use. */
+export const onSale = (save: Save, u: Upgrade): boolean => (!u.recipe || save.recipes.length > 0) && save.day >= (u.day ?? 0);
+
 export function buy(save: Save, id: string): boolean {
   const u = UPGRADES.find((x) => x.id === id);
   if (!u || save.upgrades.includes(id)) return false;
   if (u.needs && !save.upgrades.includes(u.needs)) return false;
+  if (!onSale(save, u)) return false;
   if (!pay(save, u.price)) return false;
   save.upgrades.push(id);
+  return true;
+}
+
+/** Puts a recipe on the board, or takes it down for null. Only ones that can be made go up. */
+export function chooseSpecial(save: Save, id: string | null): boolean {
+  if (!save.upgrades.includes('specials') || (id && !save.recipes.includes(id))) return false;
+  save.special = id;
   return true;
 }
 

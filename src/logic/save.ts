@@ -4,6 +4,10 @@ import type { BoostId } from '../data/boosts';
 import { decor, SPOTS } from '../data/decor';
 import type { StallLook } from '../data/decor';
 import { GIFTS } from '../data/gifts';
+import { PAGES } from '../data/book';
+import { RECIPES } from '../data/recipes';
+import { newBook, stampKey } from './book';
+import type { Book } from './book';
 
 export interface Save {
   v: 1;
@@ -31,11 +35,20 @@ export interface Save {
   played: number;
   /** Whether the short tour of the shop has been seen. */
   toured: boolean;
+  /** Pop-up lessons that have been seen, by name. */
+  seen: string[];
+  /** Recipes regulars have shared, and the one on the board. */
+  recipes: string[];
+  special: string | null;
+  /** Closers in the order they last came, so that they take turns. */
+  closers: string[];
+  book: Book;
 }
 
 export const newSave = (): Save => ({
   v: 1, day: 1, rank: 1, points: 0, money: 0, served: 0, stars: {}, upgrades: [],
   decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], catches: 0, played: 0, toured: false,
+  seen: [], recipes: [], special: null, closers: [], book: newBook(),
 });
 
 const KEY = 'krn-dog-frenzy';
@@ -43,6 +56,21 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 const num = (v: unknown, min: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min;
+
+/** Counts by id, leaving out anything that isn't a sensible number. */
+const counts = (v: unknown): Record<string, number> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, n]) => num(n, 0))) : {};
+
+function parseBook(v: unknown): Book {
+  const b = (v && typeof v === 'object' ? v : {}) as Partial<Book>;
+  const strings = (x: unknown): string[] => (Array.isArray(x) ? [...new Set(x.filter((s): s is string => typeof s === 'string'))] : []);
+  const real = new Set(PAGES.flatMap((p) => p.entries.map((id) => stampKey(p.id, id))));
+  return {
+    visits: counts(b.visits), best: counts(b.best), used: counts(b.used), good: counts(b.good), nights: counts(b.nights), specials: counts(b.specials),
+    stamps: strings(b.stamps).filter((s) => real.has(s)),
+    pages: PAGES.map((p) => p.id).filter((id) => strings(b.pages).includes(id)),
+  };
+}
 
 export function parseSave(text: string | null): Save | null {
   if (!text) return null;
@@ -55,6 +83,7 @@ export function parseSave(text: string | null): Save | null {
     const isBoost = (id: string) => BOOSTS.some((b) => b.id === id);
     const owned = known<string>(d.decor, (id) => !!decor(id));
     const gifts = known<string>(d.gifts, (id) => Object.hasOwn(GIFTS, id));
+    const recipes = known<string>(d.recipes, (id) => Object.hasOwn(RECIPES, id));
     const wearing: StallLook = {};
     for (const { id } of SPOTS) {
       const on = d.wearing && typeof d.wearing === 'object' ? d.wearing[id] : undefined;
@@ -69,6 +98,10 @@ export function parseSave(text: string | null): Save | null {
       catches: num(d.catches, 0) ? Math.floor(d.catches) : 0,
       played: num(d.played, 0) ? d.played : 0,
       toured: d.toured === true,
+      seen: known<string>(d.seen, () => true),
+      recipes, special: d.special && recipes.includes(d.special) ? d.special : null,
+      closers: known<string>(d.closers, () => true),
+      book: parseBook(d.book),
       stars: d.stars && typeof d.stars === 'object' ? d.stars : {},
       upgrades: Array.isArray(d.upgrades) ? d.upgrades : [],
     };

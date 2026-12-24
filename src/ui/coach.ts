@@ -24,7 +24,7 @@ export class Coach {
     this.key = key;
     if (!b) { this.el.replaceChildren(); return; }
     this.el.replaceChildren(
-      h('div', { class: `bubble at-${station}${b.key.startsWith('go-') ? ' go' : ''}`, role: 'status' },
+      h('div', { class: `bubble at-${station}${b.key.startsWith('go-') ? ' go' : b.key === 'choose' ? ' choose' : ''}`, role: 'status' },
         h('h3', {}, b.title), h('p', {}, b.text),
         b.next && h('button', { class: 'main', onclick: () => this.act.next() }, b.next)),
       ...(b.progress ? [h('div', { class: 'coach-bar' }, h('span', {}, b.progress), h('button', { class: 'small', onclick: () => this.act.skip() }, 'Skip tutorial'))] : []));

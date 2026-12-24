@@ -1,5 +1,6 @@
 import type { Sound } from './audio';
 import type { StepId } from './data/lessons';
+import type { Bench } from './logic/bench';
 import type { Order, Shift } from './logic/shift';
 import type { Act } from './logic/tutorial';
 import type { Carrier, Landing, TrashCan } from './render/drops';
@@ -7,7 +8,7 @@ import type { Effects } from './render/effects';
 import type { Ctx, Point } from './render/draw';
 import type { Cue } from './render/pointers';
 
-export type StationId = 'order' | 'prep' | 'fry' | 'finish';
+export type StationId = 'order' | 'prep' | 'fry' | 'finish' | 'extras';
 
 /** Where a dog can be dropped: on to its next station, or in the trash. */
 export type DropArea = 'on' | 'trash';
@@ -16,6 +17,8 @@ export type DropArea = 'on' | 'trash';
 export interface App {
   readonly shift: Shift;
   readonly active: Order | null;
+  /** Which dogs are on the boards, and which wait on the rack. */
+  readonly bench: Bench;
   readonly sound: Sound;
   readonly fx: Effects;
   readonly clock: number;
@@ -35,8 +38,6 @@ export interface App {
   drop(o: Order, area: DropArea): void;
   /** Starts the customer saying their order. */
   tell(o: Order): void;
-  /** Completes a ticket that is still being written. */
-  finishWriting(): void;
   /** The order being written down, and how many of its lines have been said. */
   readonly writing: { o: Order; lines: number } | null;
   /** True while the tutorial isn't ready for the dog to move on. */

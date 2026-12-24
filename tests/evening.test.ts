@@ -22,7 +22,9 @@ function finishDay(s: Save, set: (o: Shift['orders'][number]) => void = () => {}
   const shift = new Shift(s);
   for (let i = 0; i < 20000 && !shift.done; i++) {
     shift.update(0.1);
-    for (const o of shift.open) { o.stage = 'ready'; o.takenAt = o.arrivedAt; shift.serve(o); set(o); }
+    const { open } = shift;
+    for (const o of open) { o.stage = 'ready'; o.takenAt = o.arrivedAt; for (const e of o.extras) e.score = 100; }
+    for (const o of open) { shift.serve(o); set(o); }
   }
   return { shift, report: closeDay(shift) };
 }
@@ -57,8 +59,8 @@ describe('perks', () => {
 
   it('stay reasonable all together', () => {
     const p = perksFor(save({ day: 20, decor: DECOR.map((d) => d.id), gifts: Object.keys(GIFTS), upgrades: ['stools', 'sign'], boosts: ['jar', 'oil'] }));
-    expect(p.wait).toBeCloseTo(1.34);
-    expect(p.tip).toBeCloseTo(3.26);
+    expect(p.wait).toBeCloseTo(1.37);
+    expect(p.tip).toBeCloseTo(3.38);
     expect(p.green).toBeCloseTo(1.86);
     const dog = newDog();
     dog.cook = [30 + 3 * 1.86, 30];
@@ -146,7 +148,7 @@ describe('gifts', () => {
   it('hang eight at a time', () => {
     const s = save({ stars: Object.fromEntries(Object.keys(GIFTS).map((id) => [id, 5])) });
     collectGifts(s);
-    expect([s.gifts.length, s.charms.length]).toEqual([27, 8]);
+    expect([s.gifts.length, s.charms.length]).toEqual([31, 8]);
     expect(toggleCharm(s, 'ruby')).toBe(false);
     expect(toggleCharm(s, s.charms[0])).toBe(true);
     expect(toggleCharm(s, 'ruby')).toBe(true);

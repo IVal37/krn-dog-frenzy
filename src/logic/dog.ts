@@ -8,6 +8,9 @@ export interface Dog {
   /** The two fillings. Players see `top` as the left filling and `bottom` as the right filling, which is how the skewer lies on the bench. */
   top: string | null;
   bottom: string | null;
+  /** Longer, with room for one more filling in between. */
+  xl: boolean;
+  middle: string | null;
   batter: string | null;
   coating: string | null;
   layers: Record<string, Grid>;
@@ -21,8 +24,8 @@ export interface Dog {
   drizzles: { item: string; pts: number[] }[];
 }
 
-export const newDog = (): Dog => ({
-  top: null, bottom: null, batter: null, coating: null,
+export const newDog = (xl = false): Dog => ({
+  top: null, bottom: null, xl, middle: null, batter: null, coating: null,
   layers: {}, log: [], cook: [0, 0], side: 1, drizzles: [],
 });
 
@@ -56,9 +59,15 @@ export function coated(dog: Dog, id: string): boolean {
   return !!grid && mean(grid, rowsFor(item(id).category)) >= 0.5;
 }
 
-export const hasFillings = (dog: Dog): boolean => !!dog.top && !!dog.bottom;
+export type Slot = 'top' | 'middle' | 'bottom';
+/** Where fillings go, from left to right. */
+export const slotsOf = (dog: Dog): Slot[] => (dog.xl ? ['top', 'middle', 'bottom'] : ['top', 'bottom']);
+/** How long it is, next to a normal one. */
+export const lengthOf = (dog: Dog): number => (dog.xl ? BALANCE.xl.length : 1);
+
+export const hasFillings = (dog: Dog): boolean => slotsOf(dog).every((s) => dog[s]);
 
 export const canFry = (dog: Dog): boolean =>
   hasFillings(dog) && !!dog.batter && mean(layer(dog, dog.batter)) >= BALANCE.minBatterToFry;
 
-export const isEmpty = (dog: Dog): boolean => !dog.top && !dog.bottom;
+export const isEmpty = (dog: Dog): boolean => slotsOf(dog).every((s) => !dog[s]);

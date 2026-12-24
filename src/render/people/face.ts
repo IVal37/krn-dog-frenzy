@@ -2,6 +2,7 @@ import type { Eyes, FaceShape, Look, Nose, Temper } from '../../data/looks';
 import { ellipse, mix, noise } from '../draw';
 import type { Ctx } from '../draw';
 import { edge, part, path, strokes } from './brush';
+import { drawLucha } from './costumes';
 
 /** Everyone faces a little to the left, so the far eye is at -34 and the near one at 6. */
 export type Mood = 'calm' | 'waiting' | 'happy' | 'sad';
@@ -68,6 +69,7 @@ export function drawHead(ctx: Ctx, l: Look): void {
     ctx.restore();
   }
   drawBeard(ctx, l);
+  if (l.extras.includes('lucha')) drawLucha(ctx, l, head, w, MOUTH_X, mouthY(l));
 }
 
 function drawBeard(ctx: Ctx, l: Look): void {

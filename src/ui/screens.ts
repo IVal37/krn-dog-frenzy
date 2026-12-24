@@ -1,5 +1,6 @@
 import { customer } from '../data/customers';
 import type { Look } from '../data/looks';
+import type { Guest } from '../data/guests';
 import { BALANCE } from '../data/balance';
 import { FRY_LEVELS, item } from '../data/ingredients';
 import { UNLOCKS } from '../data/unlocks';
@@ -14,13 +15,35 @@ import type { Mood } from '../render/customer';
 import { iconUrl } from '../render/food';
 import { picture, symbol } from '../render/icons';
 import type { SymbolId } from '../render/icons';
+import { decor } from '../data/decor';
+import { page } from '../data/book';
+import { RECIPES } from '../data/recipes';
+import { recipeTicket } from '../logic/tickets';
+import { entryName, entryPicture, inkStamp } from './book';
 import { h, levels, money, statBar } from './h';
+import { dogPicture } from './pictures';
 
 export function portrait(look: Look, mood: Mood = 'happy'): HTMLCanvasElement {
   const canvas = h('canvas', { width: 180, height: 200, class: 'portrait', 'aria-hidden': 'true' });
   const ctx = canvas.getContext('2d')!;
   drawCustomer(ctx, look, 90, 206, Math.min(0.76, 200 / heightOf(look)), mood);
   return canvas;
+}
+
+/** A new closer walks in. The stall waits while they say hello. */
+export function guestScreen(g: Guest, ready: () => void): HTMLElement {
+  const who = customer(g.id);
+  const canvas = h('canvas', { width: 560, height: 620, 'aria-hidden': 'true' });
+  const ctx = canvas.getContext('2d')!;
+  drawCustomer(ctx, who.look, 270, 624, Math.min(1.95, 590 / heightOf(who.look)), 'happy');
+  return h('section', { class: 'screen dim guest', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'guest-name', 'aria-describedby': 'guest-line' }, h('div', { class: 'sheet' },
+    h('div', { class: `spot ${g.id}` }, canvas),
+    h('div', { class: 'hello' },
+      h('p', { class: 'kind' }, picture('crown', 34), 'New closer'),
+      h('h2', { id: 'guest-name' }, who.name), h('p', { class: 'job' }, g.title),
+      h('blockquote', { id: 'guest-line' }, g.line),
+      h('p', { class: 'fine' }, `${g.text} Like every closer, ${who.name} tips double but wants exact frying.`),
+      h('button', { class: 'main', onclick: ready }, 'Welcome!'))));
 }
 
 export function charmPicture(id: string, size: number): HTMLCanvasElement {
@@ -72,7 +95,6 @@ export function titleScreen(save: Save | null, on: { fresh(): void; resume(): vo
 export type HandMode = 'off' | 'tutorial' | 'always';
 export const HAND_MODES: [HandMode, string][] = [['off', 'Off'], ['tutorial', 'Tutorial'], ['always', 'Always']];
 
-/** `help` is left out in minigames, which show how to play as they start. */
 /** A row of buttons where one is always picked. */
 function choice<T>(name: string, options: readonly (readonly [T, string])[], now: T, pick: (value: T) => void): HTMLElement {
   const buttons = options.map(([value, label]) => h('button', { 'aria-pressed': String(value === now), onclick: () => {
@@ -82,12 +104,14 @@ function choice<T>(name: string, options: readonly (readonly [T, string])[], now
   return h('div', { class: 'choice', role: 'group', 'aria-label': name }, h('span', {}, name), h('div', {}, ...buttons));
 }
 
-export function pauseScreen(now: { hand: HandMode; music: boolean }, on: { resume(): void; help?: () => void; quit(): void; hand(mode: HandMode): void; music(on: boolean): void }): HTMLElement {
+/** `help` and `book` are left out in minigames, which show how to play as they start. */
+export function pauseScreen(now: { hand: HandMode; music: boolean }, on: { resume(): void; help?: () => void; book?: () => void; quit(): void; hand(mode: HandMode): void; music(on: boolean): void }): HTMLElement {
   return h('section', { class: 'screen dim' }, h('div', { class: 'sheet narrow' },
     h('h2', {}, 'Paused'),
     h('div', { class: 'row' },
       iconButton('play', 'Keep cooking (P)', on.resume, 'main big', 56),
       on.help && h('button', { class: 'icon ask big', onclick: on.help, 'aria-label': 'How to play', title: 'How to play (?)' }, '?'),
+      on.book && h('button', { class: 'icon album big', onclick: on.book, 'aria-label': 'Stamp book', title: 'Stamp book (B)' }, picture('book', 66)),
       iconButton('exit', on.help ? 'Quit to title' : 'Give up and go to the shop', on.quit, 'big', 46)),
     choice('Music', [[true, 'On'], [false, 'Off']], now.music, on.music),
     choice('Pointing hand', HAND_MODES, now.hand, on.hand),
@@ -113,7 +137,16 @@ export function summaryScreen(r: DayReport, save: Save, saved: boolean, calm: bo
   const need = pointsForNext(save.rank);
   const share = top ? 100 : Math.min(100, (save.points / need) * 100);
   const firstCloser = hasCloser(save.day, save.rank) && !hasCloser(r.day, save.rank - r.ranks.length);
-  return h('section', { class: 'screen dim' }, h('div', { class: 'sheet wide' },
+  const many = r.stamps.length > 9;
+  const stamps = r.stamps.length > 0 && h('div', { class: 'stamps', role: 'group', 'aria-label': `New stamps: ${r.stamps.map((s) => entryName(s.page, s.id)).join(', ')}` },
+    h('b', {}, r.stamps.length === 1 ? 'New stamp' : `${r.stamps.length} new stamps`),
+    ...r.stamps.slice(0, many ? 8 : 9).map((s, i) => { const mark = inkStamp(); mark.style.animationDelay = `${0.9 + i * 0.22}s`; return h('span', { title: entryName(s.page, s.id) }, entryPicture(s.page, s.id, 46), mark); }),
+    many && h('em', {}, `+${r.stamps.length - 8}`));
+  const firstRecipe = r.recipe && save.recipes.length === 1;
+  const shared = r.recipe ? [h('div', { class: 'unlock recipe' },
+    h('span', {}, portrait(customer(r.recipe).look), customer(r.recipe).name), h('i', {}, symbol('arrow', 26)),
+    h('span', {}, dogPicture(recipeTicket(r.recipe), 140, 60), RECIPES[r.recipe].name, h('small', {}, 'New recipe')))] : [];
+  return h('section', { class: 'screen dim' }, h('div', { class: 'sheet wide day-end' },
     h('h2', {}, `Day ${r.day}`),
     h('div', { class: 'results' },
       h('div', { class: 'takings' },
@@ -126,10 +159,13 @@ export function summaryScreen(r: DayReport, save: Save, saved: boolean, calm: bo
       h('span', { class: `medal${r.ranks.length ? ' up' : ''}` }, picture('star', 62), h('b', {}, String(save.rank))),
       h('div', { class: 'meter' }, h('b', { style: `width:${share}%` })),
       top ? picture('crown', 44) : h('span', { class: 'medal next' }, picture('star', 62), h('b', {}, String(save.rank + 1)))),
-    h('div', { class: 'unlocks' }, ...unlockCards(r.ranks), ...(r.ranks.length + r.gifts.length > 3 ? [giftBasket(r.gifts)] : giftCards(r.gifts)),
+    stamps,
+    h('div', { class: 'unlocks' }, ...unlockCards(r.ranks), ...shared, ...(r.ranks.length + r.gifts.length + shared.length > 3 ? [giftBasket(r.gifts)] : giftCards(r.gifts)),
       h('button', { class: 'main icon next', onclick: next, 'aria-label': 'Next', title: 'Next' }, symbol('arrow', 40))),
     ...FRY_LEVELS.filter(({ id }) => r.ranks.includes(BALANCE.ticket.fryRank[id])).map(({ id, name }) =>
       h('p', { class: 'note' }, levels(id), `From tomorrow some customers want their dog ${name.toLowerCase()}. The green window moves to match.`)),
     firstCloser && h('p', { class: 'note' }, picture('crown', 34), 'From tomorrow a closer ends each day. They tip double but want exact frying.'),
+    firstRecipe && h('p', { class: 'note' }, picture('specials', 34), `${customer(r.recipe!).name} shared their favourite. Buy the Specials board in the shop to put it on the menu.`),
+    ...r.pages.map((id) => h('p', { class: 'note' }, picture('book', 34), `The ${page(id).name} page is full! You won the ${decor(page(id).prize)!.name.toLowerCase()}. Put it up under Decorate.`)),
     !saved && h('p', { class: 'note' }, 'Your browser is blocking saved data, so progress will be lost when you close this tab.')));
 }

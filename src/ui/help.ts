@@ -12,6 +12,8 @@ import { drawBasket, drawTank } from '../render/basket';
 import { drawPan } from '../render/pan';
 import { drawCustomer } from '../render/customer';
 import { drawDog } from '../render/dog';
+import { newExtra } from '../logic/extras';
+import { cupAt, CUP, cupY, drawBay, drawBurner, drawHeat, drawMachine, panAt } from '../render/extras';
 import { drawIcon } from '../render/food';
 import { drawCue } from '../render/pointers';
 import type { Cue } from '../render/pointers';
@@ -21,7 +23,7 @@ import { h } from './h';
 
 const PW = 222;
 const PH = 150;
-const TABS: [HelpTab, string][] = [['order', 'Order'], ['prep', 'Prep'], ['fry', 'Fry'], ['finish', 'Finish'], ['scoring', 'Scoring']];
+const TABS: [HelpTab, string][] = [['order', 'Order'], ['prep', 'Prep'], ['fry', 'Fry'], ['finish', 'Finish'], ['extras', 'Extras'], ['scoring', 'Scoring']];
 
 function sample(layers: string[], cooked = 0): Dog {
   const dog = newDog();
@@ -48,6 +50,9 @@ const MAP = Array.from({ length: COLS * ROWS }, (_, i) => {
   const c = i % COLS;
   return c < 2 ? 0.25 : c > 9 ? 1.8 : 1;
 });
+
+const MILK = { ...newExtra('banana_milk', 8), fill: 0.7 };
+const RICE = { ...newExtra('tteokbokki', 12), cook: BALANCE.extras.cook.target + 1.5 };
 
 function ticket(ctx: Ctx, x: number, y: number, rows: [string, string][]): void {
   box(ctx, { x, y, w: 128, h: 12 + rows.length * 34 }, 8, CREAM);
@@ -152,6 +157,30 @@ const PICTURES: Record<Picture, (ctx: Ctx, flash: number) => Cue | null> = {
     drawDog(ctx, DOGS.done, 104, 68, 0.44);
     return { kind: 'rub', at: at(106, 66), reach: 66 };
   },
+  want(ctx) {
+    ticket(ctx, 47, 18, [['panko', 'Panko'], ['ketchup', 'Ketchup'], ['banana_milk', 'Banana milk']]);
+    return { kind: 'look', rings: [{ x: 51, y: 92, w: 120, h: 32 }] };
+  },
+  pour(ctx) {
+    ctx.save(); ctx.translate(74, 4); ctx.scale(0.53, 0.53);
+    drawMachine(ctx, { x: -4, y: -4, w: 148, h: 276 });
+    drawBay(ctx, { x: 0, y: 0, w: 140, h: 268 }, 'banana_milk', { name: 'Banana', flow: true, to: 244 - (CUP.floor - cupY(MILK.fill)) * 0.52 });
+    cupAt(ctx, MILK, 70, 244, 0.52, { glow: 0.6, pouring: true }); ctx.restore();
+    return { kind: 'drag', from: at(112, 112), to: at(196, 124) };
+  },
+  warm(ctx, flash) {
+    drawBurner(ctx, 88, 62, true, false, 0);
+    panAt(ctx, RICE, 88, 62, 0.36);
+    drawHeat(ctx, { x: 24, y: 124, w: 174, h: 18 }, RICE.cook, flash);
+    return { kind: 'drag', from: at(92, 60), to: at(196, 60) };
+  },
+  together(ctx) {
+    drawCustomer(ctx, customer('minji').look, 170, 112, 0.4, 'happy');
+    ellipse(ctx, 56, 122, 50, 16, '#e9ecfa');
+    drawDog(ctx, DOGS.done, 48, 116, 0.19);
+    drawIcon(ctx, 'banana_milk', 104, 108, 0.75);
+    return { kind: 'drag', from: at(56, 112), to: at(164, 62) };
+  },
 };
 
 function scoring(): HTMLElement {
@@ -170,12 +199,12 @@ function scoring(): HTMLElement {
       h('p', {}, `Better scores mean bigger tips, up to $${tips.max}. ${stars.gainAt} or more earns a star, and below ${stars.loseBelow} loses one. ${stars.max} stars makes a regular, who tips more and gives you a charm for the stall.`)));
 }
 
-/** Everything the tutorial teaches, one tab per station. `draw` animates the pictures. */
-export function helpScreen(open: HelpTab, calm: boolean, close: () => void): { el: HTMLElement; draw(t: number): void } {
+/** Everything the tutorial teaches, one tab per station. `extras` is whether that one has opened. `draw` animates the pictures. */
+export function helpScreen(open: HelpTab, calm: boolean, extras: boolean, close: () => void): { el: HTMLElement; draw(t: number): void } {
   let pictures: { ctx: Ctx; id: Picture }[] = [];
   let still = false;
   const body = h('div', { class: 'help-body' });
-  const tabs = TABS.map(([id, name]) => ({ id, btn: h('button', { class: `tab ${id}`, onclick: () => show(id) }, picture(id === 'scoring' ? 'star' : id, 38), h('span', {}, name)) }));
+  const tabs = TABS.filter(([id]) => extras || id !== 'extras').map(([id, name]) => ({ id, btn: h('button', { class: `tab ${id}`, onclick: () => show(id) }, picture(id === 'scoring' ? 'star' : id, 38), h('span', {}, name)) }));
 
   const show = (id: HelpTab) => {
     for (const t of tabs) {

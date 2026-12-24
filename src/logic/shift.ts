@@ -8,13 +8,22 @@ import { canFry, newDog } from './dog';
 import type { Dog } from './dog';
 import { festivalOn } from '../data/festivals';
 import type { FestivalId } from '../data/festivals';
-import { hasBoost, perksFor } from './perks';
+import { extrasOn } from '../data/extras';
+import { guest, GUESTS, guestWith } from '../data/guests';
+import type { Brings } from '../data/guests';
+import { twistOn } from '../data/nights';
+import type { TwistId } from '../data/nights';
+import { stampAll } from './book';
+import type { PageId } from '../data/book';
+import { isHot, newExtra, run } from './extras';
+import type { Extra } from './extras';
+import { hasBonus, hasBoost, perksFor, specialOf, withSpecial } from './perks';
 import type { Perks } from './perks';
 import { addPoints, collectGifts, fryerCount, isRegular, unlockedCustomers, updateStars } from './progress';
 import type { Save } from './save';
 import { fryZones, scoreOrder, tipFor } from './scoring';
 import type { Score } from './scoring';
-import { makeTicket } from './tickets';
+import { asXl, canMake, cravingOn, itemsOn, makeTicket, pick, recipeTicket, withCraving } from './tickets';
 import type { Rng, Ticket } from './tickets';
 
 export type Stage = 'queue' | 'prep' | 'rack' | 'frying' | 'finish' | 'ready' | 'served';
@@ -40,6 +49,39 @@ export interface Order {
   result: Result | null;
   /** Finished the dog, so their verdict can be shown. */
   eaten: boolean;
+  /** A dog off the specials board, and whose recipe it is. */
+  special: boolean;
+  recipe: string | null;
+  /** Drinks and sides to go with it. A customer with two dogs has theirs on the first. */
+  extras: Extra[];
+  /** Every dog of a customer who wants more than one, the first one first. */
+  party: Order[] | null;
+  /** The bonuses this order gets, which are more than the night's for a special. */
+  perks: Perks;
+  /** Seconds more that they are happy to wait once they have ordered. */
+  grace: number;
+}
+
+/** The order that stands for its customer. Only a second dog isn't. */
+export const isLead = (o: Order): boolean => !o.party || o.party[0] === o;
+export const leadOf = (o: Order): Order => o.party?.[0] ?? o;
+/** Everything a customer ordered. */
+export const orderOf = (o: Order): Order[] => o.party ?? [o];
+
+/** Seconds a customer takes to eat. */
+export const eatTime = (o: Order): number => BALANCE.eatSeconds * (o.party ? BALANCE.eatTwo : 1);
+/** Drinks and sides still to be made for a customer. */
+export const toMake = (o: Order): Extra[] => (o.stage === 'queue' || o.stage === 'served' ? [] : leadOf(o).extras.filter((e) => e.score === null));
+
+/** The verdict on everything a customer ordered, as one. */
+export function verdictOf(o: Order): Result {
+  const all = orderOf(o).map((x) => x.result!);
+  if (all.length === 1) return all[0];
+  const mean = (of: (r: Result) => number) => all.reduce((sum, r) => sum + of(r), 0) / all.length;
+  return {
+    spread: mean((r) => r.spread), fry: mean((r) => r.fry), speed: mean((r) => r.speed), total: Math.round(mean((r) => r.total)),
+    mistakes: all.flatMap((r) => r.mistakes), tip: Math.round(all.reduce((sum, r) => sum + r.tip, 0) * 100) / 100, starChange: all[0].starChange,
+  };
 }
 
 interface Visit {
@@ -50,10 +92,34 @@ interface Visit {
   guided?: boolean;
   /** Comes only once the stall is empty. */
   alone?: boolean;
+  /** Orders what is on the specials board. */
+  special?: boolean;
+  extras?: string[];
+  /** Wants three fillings instead of two. */
+  xl?: boolean;
+  /** A second dog: somebody's favourite, or the special. */
+  second?: { fav: string } | 'special';
 }
 
 export const hasCloser = (day: number, rank: number): boolean =>
   day >= BALANCE.day.closerDay && rank >= BALANCE.day.closerRank;
+
+/** Who comes last tonight, and whether it is a guest's first visit or a return with something harder. */
+export interface Closing { who: Customer; news: 'new' | 'back' | null }
+export function closerOn(save: Save): Closing | null {
+  const { day, rank, stars, closers } = save;
+  // A new guest always comes on their day, or one a night to a stall that is already past it.
+  const due = GUESTS.find((g) => g.day <= day && !(g.id in stars));
+  if (due) return { who: customer(due.id), news: 'new' };
+  if (!hasCloser(day, rank)) return null;
+  const back = GUESTS.find((g) => g.back === day);
+  if (back) return { who: customer(back.id), news: 'back' };
+  const usual = CLOSERS.filter((c) => !guest(c.id)).slice(0, rank >= BALANCE.day.secondCloserRank ? undefined : 1);
+  const pool = [...usual, ...GUESTS.filter((g) => g.id in stars && g.day <= day && g.back !== day + 1).map((g) => customer(g.id))];
+  // Whoever has been away the longest.
+  const who = pool.reduce((a, b) => (closers.indexOf(b.id) < closers.indexOf(a.id) ? b : a));
+  return { who, news: null };
+}
 
 /** Everyone who visits, closer included. */
 export function customersPerDay(day: number, rank: number): number {
@@ -64,16 +130,19 @@ export function customersPerDay(day: number, rank: number): number {
   return Math.min(wanted, unlockedCustomers(rank).length + closer);
 }
 
-export interface Crowd { people: number; closer: boolean; critic: boolean }
+/** `twist` is what makes the night different, and `craving` the ingredient on a craving night. */
+export interface Crowd { people: number; closer: boolean; critic: boolean; twist: TwistId | null; craving: string | null }
 
 /** Who comes on the save's current day, with boosts and festivals. `people` counts everyone. */
 export function crowdFor(save: Save): Crowd {
   const { day, rank } = save;
-  const closer = hasCloser(day, rank);
+  const closer = !!closerOn(save);
   const critic = festivalOn(day) === 'critic';
-  const extra = (festivalOn(day) === 'lantern' ? BALANCE.festival.lanternGuests : 0) + (hasBoost(save, 'flyers') ? BALANCE.boosts.flyers : 0);
-  const visitors = Math.min(unlockedCustomers(rank).length, customersPerDay(day, rank) - (closer ? 1 : 0) + extra);
-  return { people: visitors + (closer ? 1 : 0) + (critic ? 1 : 0), closer, critic };
+  const twist = twistOn(day)?.id ?? null;
+  const usual = Math.max(2, customersPerDay(day, rank) - (hasCloser(day, rank) ? 1 : 0) + ((twist && BALANCE.twists[twist].guests) || 0));
+  const extra = (festivalOn(day) === 'lantern' ? BALANCE.festival.lanternGuests : 0) + (hasBoost(save, 'flyers') ? BALANCE.boosts.flyers : 0) + (hasBonus(save, 'guest') ? 1 : 0);
+  const visitors = Math.min(unlockedCustomers(rank).length, usual + extra);
+  return { people: visitors + (closer ? 1 : 0) + (critic ? 1 : 0), closer, critic, twist, craving: twist === 'craving' ? cravingOn(day, rank) : null };
 }
 
 /** Whether flyers could bring anyone who isn't coming already. */
@@ -92,8 +161,9 @@ export function arrivalGap(day: number, rank: number): number {
 
 export function planDay(save: Save, rng: Rng = Math.random): Visit[] {
   const { rank, day } = save;
-  const gap = arrivalGap(day, rank);
-  const { people, closer, critic } = crowdFor(save);
+  const { people, critic, twist, craving } = crowdFor(save);
+  const closer = closerOn(save);
+  const gap = arrivalGap(day, rank) * ((twist && BALANCE.twists[twist].gap) || 1);
   const shuffled = unlockedCustomers(rank)
     .map((id) => ({ id, sort: rng() }))
     .sort((a, b) => a.sort - b.sort)
@@ -111,11 +181,53 @@ export function planDay(save: Save, rng: Rng = Math.random): Visit[] {
     visits[1].alone = true;
   }
   if (closer) {
-    const pool = rank >= BALANCE.day.secondCloserRank ? CLOSERS : CLOSERS.slice(0, 1);
-    visits.push({ who: pool[day % pool.length], closer: true, gap });
+    const last: Visit = { who: closer.who, closer: true, gap };
+    // Guests always want what they are known for.
+    const brings = guest(closer.who.id)?.brings;
+    if (brings === 'drink' || brings === 'side') last.extras = [pick(extrasOn(day, brings), rng).id];
+    if (brings === 'pair') last.second = { fav: 'parrot' };
+    visits.push(last);
   }
   if (critic) visits.splice(Math.max(1, Math.floor(visits.length / 2)), 0, { who: CRITIC, closer: false, critic: true, gap });
   if (festivalOn(day) === 'rain') visits.forEach((v, i) => { if (i) v.gap = i % 2 ? BALANCE.festival.pairGap : gap * 2; });
+
+  /** Whether regulars may ask for something. A guest has to introduce it first, and has the night to themselves when they show it off again. */
+  const introduced = (what: Brings): boolean => {
+    const { id } = guestWith(what);
+    return id in save.stars && !(closer?.news === 'back' && closer.who.id === id);
+  };
+  const usual = visits.filter((v) => !v.closer && !v.critic);
+  // Once it has been introduced, something different is only for people who have been before, and the guest who brought it.
+  const regulars = usual.filter((v) => v.who.id in save.stars);
+  const { party, special, extras, xl } = BALANCE;
+  const board = specialOf(save);
+  let couple: Visit | undefined;
+  if (day >= party.day && introduced('pair') && !visits.some((v) => v.second) && !festivalOn(day) && twist !== 'quick' && rng() < party.chance) {
+    // One of the last to come.
+    couple = pick(regulars.slice(-4), rng);
+    const friends = unlockedCustomers(rank).filter((id) => id !== couple?.who.id);
+    if (couple) couple.second = board && rng() < 0.5 ? 'special' : { fav: pick(friends, rng) };
+  }
+  if (board) {
+    const wanted = (people >= special.manyFrom ? special.many : special.orders) + (craving && itemsOn(recipeTicket(board)).includes(craving) ? 1 : 0);
+    // Whoever shared it, and anyone new, would rather have their own.
+    const own = (v: Visit) => (v.who.id === board ? 2 : 0) + (v.who.id in save.stars ? 0 : 1);
+    usual.filter((v) => v !== couple).map((v) => ({ v, sort: own(v) + rng() })).sort((a, b) => a.sort - b.sort).slice(0, wanted).forEach(({ v }) => { v.special = true; });
+  }
+  if (day >= xl.day && introduced('xl')) for (const v of regulars) if (v !== couple && !v.special && rng() < xl.chance) v.xl = true;
+  const open = { drink: introduced('drink') ? extrasOn(day, 'drink') : [], side: introduced('side') ? extrasOn(day, 'side') : [] };
+  if (open.drink.length + open.side.length) {
+    const hungry = regulars.filter(() => rng() < extras.chance);
+    // Something new is always asked for on its first day.
+    const fresh = [...open.drink, ...open.side].filter((e) => e.day === day);
+    if (!hungry.length && regulars.length) hungry.push(regulars[0]);
+    hungry.forEach((v, i) => {
+      const one = fresh[i] ?? pick(open.side.length && (!open.drink.length || rng() < 0.5) ? open.side : open.drink, rng);
+      v.extras = [one.id];
+      const other = open[one.kind === 'drink' ? 'side' : 'drink'];
+      if (day >= extras.days.both && other.length && rng() < extras.bothChance) v.extras.push(pick(other, rng).id);
+    });
+  }
   return visits;
 }
 
@@ -126,11 +238,15 @@ export class Shift {
   fryers: (Order | null)[];
   readonly perks: Perks;
   readonly festival: FestivalId | null;
+  readonly twist: TwistId | null;
+  readonly craving: string | null;
   /** While true nobody new arrives. */
   hold = false;
   onArrive: (o: Order) => void = () => {};
   /** The side in the oil has just reached the green window. */
   onGreen: (o: Order) => void = () => {};
+  /** A side on the stove has just become ready. */
+  onHot: (o: Order) => void = () => {};
   /** A customer has finished eating. */
   onEaten: (o: Order) => void = () => {};
   private visits: Visit[];
@@ -139,6 +255,7 @@ export class Shift {
   constructor(readonly save: Save, private rng: Rng = Math.random) {
     this.perks = perksFor(save);
     this.festival = festivalOn(save.day);
+    ({ twist: this.twist, craving: this.craving } = crowdFor(save));
     this.visits = planDay(save, rng);
     this.nextIn = this.visits[0].gap;
     this.fryers = new Array(fryerCount(save)).fill(null);
@@ -161,10 +278,11 @@ export class Shift {
       if (this.nextIn <= 0) this.arrive();
     }
     for (const o of this.eating) {
-      if (this.time - o.servedAt < BALANCE.eatSeconds) continue;
+      if (this.time - o.servedAt < eatTime(o)) continue;
       o.eaten = true;
-      this.onEaten(o);
+      if (isLead(o)) this.onEaten(o);
     }
+    for (const o of this.tickets) for (const e of o.extras) if (run(e, dt)) this.onHot(o);
     for (const o of this.fryers) {
       if (!o) continue;
       const { dog } = o;
@@ -179,23 +297,43 @@ export class Shift {
 
   private arrive(): void {
     const v = this.visits.shift()!;
-    const order: Order = {
-      id: this.orders.length + 1,
-      who: v.guided ? v.who : { ...v.who, look: lookOn(v.who.look, v.who.id, this.save.day) },
-      closer: v.closer, critic: !!v.critic, exact: v.closer || !!v.critic, guided: !!v.guided,
-      ticket: v.guided ? GUIDED.ticket : makeTicket(v.who, this.save.rank, this.rng),
-      arrivedAt: this.time, takenAt: 0, servedAt: 0,
-      stage: 'queue', dog: newDog(), fryer: null, result: null, eaten: false,
+    const who = v.guided ? v.who : { ...v.who, look: lookOn(v.who.look, v.who.id, this.save.day) };
+    const board = specialOf(this.save);
+    const add = (special: boolean, ticket: Ticket): Order => {
+      const o: Order = {
+        id: this.orders.length + 1, who,
+        closer: v.closer, critic: !!v.critic, exact: v.closer || !!v.critic, guided: !!v.guided,
+        ticket, arrivedAt: this.time, takenAt: 0, servedAt: 0,
+        stage: 'queue', dog: newDog(!!ticket.middle), fryer: null, result: null, eaten: false,
+        special, recipe: special ? board : null, extras: [], party: null, perks: special ? withSpecial(this.perks, board!) : this.perks, grace: 0,
+      };
+      this.orders.push(o);
+      return o;
     };
-    this.orders.push(order);
+    const own = (from: Customer) => this.tonight(makeTicket(from, this.save.rank, this.rng));
+    const fromBoard = () => ({ ...recipeTicket(board!), ...(this.twist === 'crispy' ? { fry: 'extra' as const } : {}) });
+    const order = add(!!v.special, v.guided ? GUIDED.ticket : v.special ? fromBoard() : v.xl ? asXl(own(v.who), this.save.rank, this.rng) : own(v.who));
+    order.extras = (v.extras ?? []).map((id) => newExtra(id, this.save.day));
+    if (v.second) {
+      const two = v.second === 'special';
+      order.party = [order, add(two, v.second === 'special' ? fromBoard() : own(customer(v.second.fav)))];
+      order.party[1].party = order.party;
+    }
+    const { extras, party, xl } = BALANCE;
+    for (const o of orderOf(order)) o.grace = order.extras.length * extras.seconds + (order.party ? party.seconds : 0) + (orderOf(order).some((x) => x.dog.xl) ? xl.seconds : 0);
     if (this.visits.length) this.nextIn = this.visits[0].gap;
     this.onArrive(order);
   }
 
+  /** Tonight's twist, worked into an order. */
+  private tonight(t: Ticket): Ticket {
+    if (this.craving) return withCraving(t, this.craving);
+    return this.twist === 'crispy' ? { ...t, fry: 'extra' } : t;
+  }
+
   take(o: Order): boolean {
     if (o.stage !== 'queue') return false;
-    o.takenAt = this.time;
-    o.stage = 'prep';
+    for (const x of orderOf(o)) { x.takenAt = this.time; x.stage = 'prep'; }
     return true;
   }
 
@@ -205,8 +343,12 @@ export class Shift {
     return true;
   }
 
+  /** Whether a dog can still come back off the Finish tray, because nothing has been put on it there. */
+  canTakeBack(o: Order): boolean { return o.stage === 'finish' && !o.dog.log.length; }
+
+  /** Into the oil, from the rack or back off the Finish tray. */
   drop(o: Order, fryer: number): boolean {
-    if (o.stage !== 'rack' || fryer < 0 || fryer >= this.fryers.length || this.fryers[fryer]) return false;
+    if ((o.stage !== 'rack' && !this.canTakeBack(o)) || fryer < 0 || fryer >= this.fryers.length || this.fryers[fryer]) return false;
     this.fryers[fryer] = o;
     o.fryer = fryer;
     o.stage = 'frying';
@@ -228,13 +370,18 @@ export class Shift {
 
   /** Where the green window starts for this order. */
   greenFrom(o: Order): number {
-    return BALANCE.fry.target[o.ticket.fry] - fryZones(o.exact, this.perks.green).perfect;
+    return BALANCE.fry.target[o.ticket.fry] - fryZones(o.exact, o.perks.green).perfect;
   }
 
   /** Whether any side in the oil has reached the green, so it wants flipping or taking out. */
   get due(): boolean {
     return this.at('frying').some((o) => o.dog.cook[o.dog.side] >= this.greenFrom(o));
   }
+
+  /** Every drink and side being made, and who it is for. */
+  get making(): { o: Order; e: Extra }[] { return this.tickets.flatMap((o) => o.extras.filter((e) => e.score === null).map((e) => ({ o, e }))); }
+  /** Whether a side is ready to come off the stove. */
+  get hot(): boolean { return this.making.some(({ e }) => isHot(e)); }
 
   plate(o: Order): boolean {
     if (o.stage !== 'finish') return false;
@@ -245,24 +392,34 @@ export class Shift {
   bin(o: Order): boolean {
     if (o.stage === 'queue' || o.stage === 'served') return false;
     this.leaveFryer(o);
-    o.dog = newDog();
+    o.dog = newDog(o.dog.xl);
     o.stage = 'prep';
     return true;
   }
 
+  /** What a customer is still waiting for: another of their dogs, or a drink or side. */
+  missing(o: Order): Order | Extra | null {
+    return orderOf(o).find((x) => x.stage !== 'ready') ?? orderOf(o)[0].extras.find((e) => e.score === null) ?? null;
+  }
+
+  /** Hands over everything a customer ordered, once all of it is ready. */
   serve(o: Order): Result | null {
-    if (o.stage !== 'ready') return null;
-    o.servedAt = this.time;
-    const waits = o.guided ? [0, 0] : [o.takenAt - o.arrivedAt, o.servedAt - o.takenAt];
-    const score = scoreOrder(o.ticket, o.dog, waits[0], waits[1], {
-      exact: o.exact, perks: this.perks,
-    });
-    const tip = tipFor(score.total, {
-      closer: o.closer, regular: isRegular(this.save, o.who.id), perks: this.perks,
-    });
-    o.result = { ...score, tip, starChange: 0 };
-    o.stage = 'served';
-    return o.result;
+    if (this.missing(o)) return null;
+    const all = orderOf(o);
+    const { party } = BALANCE;
+    for (const x of all) {
+      x.servedAt = this.time;
+      const extras = x.extras.map((e) => e.score!);
+      const waits = x.guided ? [0, 0] : [x.takenAt - x.arrivedAt, Math.max(0, x.servedAt - x.takenAt - x.grace)];
+      const score = scoreOrder(x.ticket, x.dog, waits[0], waits[1], {
+        exact: x.exact, perks: x.perks, extras, weights: this.twist ? BALANCE.twists[this.twist].weights : undefined,
+      });
+      const tip = tipFor(score.total, { closer: x.closer, regular: isRegular(this.save, x.who.id), perks: x.perks, extras, xl: x.dog.xl });
+      x.result = { ...score, tip, starChange: 0 };
+      x.stage = 'served';
+    }
+    if (all.length > 1 && all.every((x) => x.result!.total >= party.goodAt)) for (const x of all) x.result!.tip = Math.round(x.result!.tip * (1 + party.bonus) * 100) / 100;
+    return verdictOf(o);
   }
 
   /** Turns the tutorial order into an ordinary one, with its clock starting now. */
@@ -292,6 +449,11 @@ export interface DayReport {
   ranks: number[];
   /** Customers who gave a charm. */
   gifts: string[];
+  /** Who shared the recipe for their favourite, if anyone did. */
+  recipe: string | null;
+  /** New stamps in the book, and pages that they finished. */
+  stamps: { page: PageId; id: string }[];
+  pages: PageId[];
 }
 
 /** Banks the day's results. Nothing reaches the save until the whole day is finished. */
@@ -300,10 +462,25 @@ export function closeDay(shift: Shift): DayReport {
   const served = shift.at('served');
   let tips = 0;
   let points = 0;
-  const orders = served.map((o) => {
-    const r = o.result!;
+  let recipe: string | null = null;
+  const count = (into: Record<string, number>, id: string) => { into[id] = (into[id] ?? 0) + 1; };
+  const { book } = save;
+  for (const o of served) {
+    const { total } = o.result!;
+    points += total * (o.critic ? BALANCE.festival.criticPoints : 1) * o.perks.points;
+    for (const id of [...itemsOn(o.ticket), ...o.extras.map((e) => e.id)]) {
+      count(book.used, id);
+      if (total >= BALANCE.book.good) count(book.good, id);
+    }
+    if (o.recipe && total >= BALANCE.book.good) count(book.specials, o.recipe);
+  }
+  const orders = served.filter(isLead).map((o) => {
+    const r = verdictOf(o);
     tips += r.tip;
-    points += r.total * (o.critic ? BALANCE.festival.criticPoints : 1);
+    count(book.visits, o.who.id);
+    book.best[o.who.id] = Math.max(book.best[o.who.id] ?? 0, r.total);
+    // Only somebody who was already a regular shares a recipe, and only one a night.
+    if (!recipe && !o.critic && r.total >= BALANCE.special.offerAt && isRegular(save, o.who.id) && !save.recipes.includes(o.who.id) && canMake(o.who.id, save.rank)) recipe = o.who.id;
     r.starChange = o.critic ? 0 : updateStars(save, o.who.id, r.total);
     return {
       name: o.who.name, closer: o.closer, score: r.total, tip: r.tip,
@@ -311,9 +488,12 @@ export function closeDay(shift: Shift): DayReport {
     };
   });
   tips = Math.round(tips * 100) / 100;
-  points = Math.round(points * shift.perks.points);
+  points = Math.round(points);
   const mean = (of: (r: Result) => number) =>
     served.length ? Math.round(served.reduce((sum, o) => sum + of(o.result!), 0) / served.length) : 0;
+  const night = shift.festival ?? shift.twist;
+  if (night && served.length) book.nights[night] = Math.max(book.nights[night] ?? 0, mean((r) => r.total));
+  if (recipe) save.recipes.push(recipe);
   const report: DayReport = {
     day: save.day, orders, tips, points,
     average: mean((r) => r.total),
@@ -321,11 +501,14 @@ export function closeDay(shift: Shift): DayReport {
     clean: mean((r) => (r.mistakes.length ? 0 : 100)),
     ranks: addPoints(save, points),
     gifts: collectGifts(save),
+    recipe, ...stampAll(save),
   };
   save.money = Math.round((save.money + tips) * 100) / 100;
   save.served += served.length;
   save.boosts = [];
   save.prize = null;
+  const last = served.find((o) => o.closer)?.who.id;
+  if (last) save.closers = [...save.closers.filter((id) => id !== last), last];
   save.day++;
   return report;
 }

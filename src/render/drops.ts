@@ -2,7 +2,8 @@ import type { Dog } from '../logic/dog';
 import type { Order } from '../logic/shift';
 import { box, clamp, ease, ellipse, INK, mix, PINK } from './draw';
 import type { Ctx, Point, Rect } from './draw';
-import { drawDog } from './dog';
+import { drawDog, roomFor } from './dog';
+import { drawIcon } from './food';
 
 export function drawPlate(ctx: Ctx, x: number, y: number, s = 1): void {
   ellipse(ctx, x, y + 7 * s, 98 * s, 34 * s, 'rgba(50,15,20,.35)');
@@ -42,7 +43,7 @@ export function drawCarrier(ctx: Ctx, c: Carrier, { at, scale: s }: Landing, dog
   else if (c === 'tray') drawTray(ctx, { x: at.x - 99 * s, y: at.y - 34 * s, w: 198 * s, h: 68 * s });
   if (!dog) return;
   const on = seat(c, { at, scale: s });
-  drawDog(ctx, dog, on.at.x, on.at.y, on.size);
+  drawDog(ctx, dog, on.at.x, on.at.y, on.size * roomFor(dog));
 }
 
 const SETTLE = 0.2;
@@ -93,10 +94,11 @@ export class TrashCan {
   /** True while a dog is held over it. */
   hover = false;
   private open = 0;
-  private falling: { dog: Dog; t: number } | null = null;
+  private falling: { what: Dog | string; t: number } | null = null;
   private jolt = 1;
 
-  toss(dog: Dog): void { this.falling = { dog, t: 0 }; this.open = 1; }
+  /** A dog, or the name of a drink or side. */
+  toss(what: Dog | string): void { this.falling = { what, t: 0 }; this.open = 1; }
 
   /** Says whether the lid banged shut just now. */
   update(dt: number): boolean {
@@ -126,7 +128,8 @@ export class TrashCan {
       const k = this.falling.t / FALL;
       ctx.save();
       ctx.translate(-6 * (1 - k), -30 + k * k * 78); ctx.rotate(0.5 + k * 1);
-      drawDog(ctx, this.falling.dog, 0, 0, 0.17 - k * 0.02);
+      const { what } = this.falling;
+      if (typeof what === 'string') drawIcon(ctx, what, 0, 0, 0.8); else drawDog(ctx, what, 0, 0, (0.17 - k * 0.02) * roomFor(what));
       ctx.restore();
     }
     // The near side, which hides whatever has gone in.

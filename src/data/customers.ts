@@ -5,6 +5,8 @@ import type { Look } from './looks';
 export interface Favourite {
   top: string;
   bottom: string;
+  /** A third filling, for someone who only ever wants an XL dog. */
+  middle?: string;
   batter: string;
   coating: string;
   fry: FryLevel;
@@ -31,6 +33,8 @@ const c = (id: string, name: string, l: Partial<Look>, f: FavRow): Customer => (
     dusting: f[5], sauces: f[6], toppings: f[7],
   },
 });
+
+const xl = (middle: string, who: Customer): Customer => ({ ...who, fav: { ...who.fav, middle } });
 
 /** The first item in each sauce and topping list is the one they care about most. */
 export const CUSTOMERS: Customer[] = [
@@ -93,7 +97,19 @@ export const CLOSERS: Customer[] = [
     ['sausage', 'mozzarella', 'classic', 'potato', 'golden', 'sugar', ['mustard', 'gochujang'], ['parmesan', 'green_onion']]),
   c('ruby', 'Madame Ruby', { skin: '#8d5836', face: 'jowly', nose: 'hook', eyes: 'lashes', lips: 'painted', lipColor: '#d3123f', hair: '#7c1130', style: 'bun', specs: 'cateye', fit: 'fur', top: '#a3123f', trim: '#ffd98a', extras: ['pearls', 'hoops', 'sparkle'], build: 'round', size: 1.04, age: 1, temper: 'snooty', means: 'rich' },
     ['cheddar', 'rice_cake', 'squid_ink', 'crispy_rice', 'extra', 'cheese_powder', ['sweet_chili', 'garlic_mayo'], ['hot_chips', 'sesame']]),
+  // These four each bring something new to order. See `guests.ts`.
+  c('luna', 'Luna Vox', { skin: '#f6d2b8', face: 'heart', eyes: 'lashes', lips: 'painted', lipColor: '#ff3f8e', hair: '#ff5fae', style: 'spacebuns', hatColor: '#35dccd', specs: 'stars', fit: 'stage', top: '#6a35d8', trim: '#ffd257', extras: ['mic', 'sparkle'], build: 'slim', size: 1.02, temper: 'sunny', means: 'costume' },
+    ['mozzarella', 'cheddar', 'sweet_potato', 'cornflakes', 'golden', 'sugar', ['honey_butter', 'sweet_chili'], ['sesame']]),
+  c('bok', 'Chef Bok', { skin: '#efbf98', face: 'jowly', nose: 'wide', eyes: 'lidded', brows: 'bushy', beard: 'handlebar', hair: '#3a221c', style: 'crop', hat: 'toque', hatColor: '#fffaf0', fit: 'chef', top: '#fbf6ec', trim: '#e2413f', extras: ['ladle'], build: 'round', size: 1.04, age: 1, temper: 'snooty', means: 'costume' },
+    ['sausage', 'fish_cake', 'classic', 'crispy_rice', 'golden', null, ['gochujang', 'mustard'], ['green_onion', 'sesame']]),
+  c('pyo', 'Captain Pyo', { skin: '#c98d62', face: 'square', nose: 'hook', eyes: 'round', brows: 'bushy', beard: 'long', hair: '#2b1a22', style: 'crop', hat: 'tricorn', hatColor: '#2a2747', specs: 'patch', fit: 'captain', top: '#a3203f', trim: '#ffcf5c', extras: ['parrot', 'hoops'], build: 'broad', size: 1.06, age: 1, temper: 'sly', means: 'costume' },
+    ['fish_cake', 'sausage', 'squid_ink', 'panko', 'extra', null, ['garlic_mayo', 'spicy_mayo'], ['seaweed', 'hot_chips']]),
+  xl('cheddar', c('titan', 'Titan Baek', { skin: '#dfa679', face: 'square', nose: 'wide', eyes: 'round', brows: 'thick', hair: '#1c1418', style: 'bald', fit: 'wrestler', top: '#1f6fe0', trim: '#ffcf3f', extras: ['lucha'], build: 'giant', size: 1.14, temper: 'grumpy', means: 'costume' },
+    ['sausage', 'sausage', 'classic', 'potato', 'extra', null, ['ketchup', 'mustard'], ['hot_chips', 'parmesan']])),
 ];
+
+/** Captain Pyo's parrot, who has a dog of its own but is never seen without the captain. */
+const PARROT: Customer = c('parrot', 'Kimchi the parrot', {}, ['rice_cake', 'cheddar', 'classic', 'cornflakes', 'light', 'sugar', ['sweet_chili'], ['sesame']]);
 
 /** Visits only on food critic nights. */
 export const CRITIC: Customer = c('critic', 'Critic Oh', { skin: '#f1cfae', face: 'long', nose: 'pointy', eyes: 'lidded', beard: 'handlebar', hair: '#15151d', style: 'slick', hat: 'fedora', hatColor: '#2a2138', fit: 'turtleneck', top: '#4d1f3d', trim: '#ffd36b', extras: ['sparkle', 'chain'], build: 'slim', size: 1.08, age: 1, temper: 'snooty', means: 'rich' },
@@ -101,7 +117,7 @@ export const CRITIC: Customer = c('critic', 'Critic Oh', { skin: '#f1cfae', face
 
 export const STARTERS = ['minji', 'dae', 'lucia'];
 
-const all = new Map([...CUSTOMERS, ...CLOSERS, CRITIC].map((x) => [x.id, x]));
+const all = new Map([...CUSTOMERS, ...CLOSERS, CRITIC, PARROT].map((x) => [x.id, x]));
 export function customer(id: string): Customer {
   const found = all.get(id);
   if (!found) throw new Error(`Unknown customer: ${id}`);

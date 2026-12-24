@@ -9,9 +9,9 @@ import { BALANCE } from '../data/balance';
 import type { FryLevel } from '../data/balance';
 import { AMBER, box, CREAM, DISPLAY, ellipse, INK, inside, mix, PINK, TEAL, text, wrapText } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
-import { BURNT, cookColor } from '../render/dog';
+import { BURNT, cookColor, drawDog, roomFor } from '../render/dog';
 import { drawIcon, drawPile, drawShaker, SHELF } from '../render/food';
-import { drawCarrier } from '../render/drops';
+import { drawCarrier, drawTray } from '../render/drops';
 import type { Landing } from '../render/drops';
 import { drawPicture, drawSymbol } from '../render/icons';
 import { tray } from '../render/scene';
@@ -48,30 +48,74 @@ export function drawBin(ctx: Ctx, b: Bin, active: boolean, out = false): void {
 /** Where the spread map sits for a board centred on cx. */
 export const mapRect = (cx: number, y: number): Rect => ({ x: cx - 182, y, w: 364, h: 126 });
 
-/** Where a dog goes from Prep and Finish: on to the next station, or in the trash. Both sit under the ticket. */
+/** The trash can is always up on the left, as far as can be from the way on at the bottom right. */
+export const BINS: Record<'board' | 'fry' | 'extras', Rect> = {
+  board: { x: 184, y: 108, w: 106, h: 134 }, fry: { x: 14, y: 112, w: 206, h: 130 }, extras: { x: 18, y: 108, w: 112, h: 156 },
+};
+
+export function drawBinArea(ctx: Ctx, { trash, fx }: App, r: Rect, awake: boolean): void {
+  box(ctx, r, 18, 'rgba(24,20,66,.92)', PINK, trash.hover ? 7 : awake ? 5 : 2);
+  const size = Math.min(1.5, (r.h - 34) / 84);
+  trash.draw(ctx, r.x + r.w / 2, r.y + r.h - 14 - 74 * size, size * (trash.hover ? 1.06 : 1), fx.calm);
+}
+
+/** Where a dog goes from Prep and Finish: on to the next station from under the ticket, or in the trash. */
 export const AREAS: Record<DropArea, Rect> = {
-  on: { x: 1027, y: 588, w: 142, h: 120 },
-  trash: { x: 1187, y: 588, w: 79, h: 120 },
+  on: { x: 1019, y: 578, w: 255, h: 136 },
+  trash: BINS.board,
 };
 
 export function areaAt(p: Point): DropArea | null {
   return inside(p, AREAS.on, 8) ? 'on' : inside(p, AREAS.trash, 8) ? 'trash' : null;
 }
 
+/** The rack of fried dogs. It leaves Fry on the right and comes into Finish on the left. */
+export const DONE: Record<'fry' | 'finish', Rect> = { fry: { x: 846, y: 112, w: 150, h: 532 }, finish: { x: 16, y: 112, w: 150, h: 532 } };
+/** How many dogs it shows. */
+const SHOWN = 9;
+const doneSpot = (r: Rect, i: number): Point => ({ x: r.x + 62, y: r.y + 96 + i * 48 });
+/** Where a dog lies on it, or null past the last place. */
+export function doneLanding({ bench }: App, r: Rect, o: Order): Landing | null {
+  const i = bench.rack.indexOf(o);
+  return i >= 0 && i < SHOWN ? { at: doneSpot(r, i), scale: 0.25 * roomFor(o.dog) } : null;
+}
+export const doneAt = ({ bench, flying }: App, r: Rect, p: Point): Order | undefined =>
+  bench.rack.slice(0, SHOWN).find((o, i) => o !== flying && inside(p, r) && Math.abs(p.y - doneSpot(r, i).y) < 24);
+
+/** An order's number, lit up when its ticket is the one showing. */
+export function drawNumber(ctx: Ctx, { active }: App, o: Order, x: number, y: number): void {
+  ellipse(ctx, x, y, 15, 15, o === active ? AMBER : CREAM);
+  text(ctx, String(o.id), x, y + 1, 17, INK, { weight: 700 });
+}
+
+/** `lifted` is a dog in the player's hand. `lit` is set while one can be dropped here, and `over` once it is held above. */
+export function drawDone(ctx: Ctx, app: App, r: Rect, lifted: Order | null, lit = false, over = false): void {
+  box(ctx, r, 18, lit ? '#1d6b62' : 'rgba(24,20,66,.92)', TEAL, lit ? (over ? 7 : 5) : 2);
+  drawSymbol(ctx, 'arrow', r.x + 40, r.y + 36, 30, TEAL);
+  drawPicture(ctx, 'finish', r.x + 96, r.y + 36, 1.05);
+  drawTray(ctx, { x: r.x + 9, y: r.y + 62, w: r.w - 18, h: r.h - 74 });
+  app.bench.rack.slice(0, SHOWN).forEach((o, i) => {
+    if (app.flying === o) return;
+    const s = doneSpot(r, i);
+    if (lifted !== o) drawDog(ctx, o.dog, s.x, s.y, 0.25 * roomFor(o.dog));
+    drawNumber(ctx, app, o, r.x + 20, s.y - 14);
+  });
+}
+
 /** What a dog leaves on, and where that waits under the ticket. */
 export const LEAVES = { fry: { on: 'tray', label: 'To the fryers' }, serve: { on: 'plate', label: 'To the counter' } } as const;
-export const SPOT: Landing = { at: { x: AREAS.on.x + AREAS.on.w / 2, y: 654 }, scale: 0.7 };
+export const SPOT: Landing = { at: { x: AREAS.on.x + AREAS.on.w / 2, y: 654 }, scale: 0.92 };
 
 export interface AreaLook { to: 'fry' | 'serve'; can: boolean; ready: boolean; held: boolean; over: DropArea | null; pulse: number }
 
-/** The end of the counter: a tray or plate for the next station, and the trash can. */
-export function drawAreas(ctx: Ctx, { trash, fx }: App, { to, can, ready, held, over, pulse }: AreaLook): void {
+/** The end of the counter, with a tray or plate for the next station, and the trash can. */
+export function drawAreas(ctx: Ctx, app: App, { to, can, ready, held, over, pulse }: AreaLook): void {
   ctx.fillStyle = '#14123f';
   ctx.fillRect(1010, 570, 270, 150);
   ctx.fillStyle = '#4a458f';
   ctx.fillRect(1010, 570, 3, 150);
-  steelTop(ctx, { x: 1019, y: 578, w: 255, h: 136 });
-  box(ctx, { x: 1019, y: 578, w: 255, h: 136 }, 18, undefined, STEEL_EDGE, 3);
+  steelTop(ctx, AREAS.on);
+  box(ctx, AREAS.on, 18, undefined, STEEL_EDGE, 3);
   const { on, label } = LEAVES[to];
   const hot = over === 'on' && can;
   const drop = ready || (held && can);
@@ -81,12 +125,12 @@ export function drawAreas(ctx: Ctx, { trash, fx }: App, { to, can, ready, held, 
   drawCarrier(ctx, on, { ...SPOT, scale: SPOT.scale * (hot ? 1.06 : 1) }, null);
   ctx.restore();
   if (can) {
-    const y = 604 + (drop ? pulse * 7 : 0);
+    const y = 602 + (drop ? pulse * 7 : 0);
     ellipse(ctx, SPOT.at.x, y, 16, 16, INK);
     drawSymbol(ctx, 'arrow', SPOT.at.x, y, 22, TEAL, Math.PI / 2);
   }
   text(ctx, label, SPOT.at.x, 698, 16, INK, { weight: 700 });
-  trash.draw(ctx, AREAS.trash.x + AREAS.trash.w / 2 - 1, 628, over === 'trash' ? 1.08 : 1, fx.calm);
+  drawBinArea(ctx, app, AREAS.trash, held);
 }
 
 /** The counters are stainless steel, a colour no dog has. */

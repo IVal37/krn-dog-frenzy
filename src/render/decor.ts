@@ -9,7 +9,7 @@ export const FRONT = 1010;
 export const COUNTER_TOP = 478;
 const TOP = 97;
 
-const hexes: Record<string, [string, string]> = { awning_pink: [PINK, CREAM], awning_teal: ['#129c96', '#7df0e6'] };
+const hexes: Record<string, [string, string]> = { awning_pink: [PINK, CREAM], awning_teal: ['#129c96', '#7df0e6'], awning_gold: ['#e8a01e', '#fff0b8'] };
 
 /** Returns how far down it hangs, so lights and signs can hang below it. */
 export function drawAwning(ctx: Ctx, id: string | undefined): number {
@@ -38,6 +38,11 @@ export function drawAwning(ctx: Ctx, id: string | undefined): number {
     else ctx.arc((i + 0.5) * w, TOP + 24, w / 2, 0, Math.PI);
     ctx.closePath();
     ctx.fill();
+  }
+  if (id === 'awning_gold') {
+    // Gold braid along the top, and a star on every other flap.
+    box(ctx, { x: -10, y: TOP - 4, w: FRONT + 20, h: 11 }, 0, '#b0402c'); box(ctx, { x: -10, y: TOP + 6, w: FRONT + 20, h: 3 }, 0, '#ffe28a');
+    for (let i = 0; i < 20; i++) star(ctx, (i + 0.5) * w, TOP + 27, 11, i % 2 ? '#e8a01e' : '#fff6d0');
   }
   const shade = ctx.createLinearGradient(0, TOP, 0, TOP + 40);
   shade.addColorStop(0, 'rgba(20,15,46,.35)'); shade.addColorStop(0.5, 'rgba(20,15,46,0)');
@@ -86,6 +91,14 @@ export function drawLights(ctx: Ctx, id: string | undefined, y: number): void {
         for (const [d, tilt, c] of [[-13, -0.7, '#e2558f'], [13, 0.7, '#e2558f'], [-7, -0.35, '#ff8fbc'], [7, 0.35, '#ff8fbc'], [0, 0, '#ffd0e3']] as const)
           ellipse(ctx, bx + d, by + 12 + Math.abs(d) * 0.3, 8, 17, c, tilt);
         box(ctx, { x: bx - 11, y: by + 26, w: 22, h: 6 }, 3, '#3f9a6b');
+      } else if (id === 'lights_chilli') {
+        const color = (s * 7 + i) % 4 === 3 ? '#4fd06a' : '#ff4a35';
+        glow(ctx, bx, by + 12, 34, color === '#4fd06a' ? 'rgba(90,230,120,.5)' : 'rgba(255,90,60,.6)');
+        ctx.save(); ctx.translate(bx, by); ctx.rotate(((i * 5) % 3 - 1) * 0.18);
+        ctx.beginPath(); ctx.moveTo(-7, 3); ctx.quadraticCurveTo(-8, 22, 5, 32); ctx.quadraticCurveTo(10, 18, 7, 3); ctx.quadraticCurveTo(0, -2, -7, 3); ctx.closePath();
+        ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = mix(color, INK, 0.5); ctx.lineWidth = 2; ctx.stroke();
+        ellipse(ctx, -2.5, 12, 1.8, 6, 'rgba(255,255,255,.75)', -0.1); box(ctx, { x: -7, y: -2, w: 14, h: 6 }, 3, '#2f8a46');
+        ctx.restore(); ctx.strokeStyle = '#05061a'; ctx.lineWidth = 3;
       } else if (id === 'lights_star') {
         const color = ['#ffe9b0', '#9ff5ec', '#ffb3d1'][(s * 7 + i) % 3];
         glow(ctx, bx, by + 2, 28, 'rgba(255,235,170,.6)');
@@ -118,6 +131,13 @@ export function drawCounter(ctx: Ctx, id: string | undefined, right: number, bot
       ctx.fillStyle = 'rgba(30,40,20,.45)'; ctx.fillRect(x, y0, 3, h);
       ctx.fillRect(x, y0 + 40 + noise(x) * 90, 38, 4);
     }
+  } else if (id === 'counter_starry') {
+    fade('#2b2f8f', '#120f3d');
+    for (let i = 0; i < 240; i++) {
+      const x = noise(i * 3) * right, y = y0 + 12 + noise(i * 3 + 1) * (h - 20), r = 1 + noise(i) * 2.2;
+      ellipse(ctx, x, y, r, r, i % 5 ? 'rgba(255,255,255,.75)' : 'rgba(255,214,120,.95)');
+    }
+    for (let i = 0; i < 18; i++) star(ctx, 40 + i * 71, y0 + 34 + ((i * 53) % 120), 9 + (i % 3) * 2.5, i % 2 ? '#ffd98a' : '#cfd6ff');
   } else if (id === 'counter_marble') {
     fade('#33304a', '#12101f');
     ctx.lineCap = 'round';
@@ -141,7 +161,7 @@ export function drawCounter(ctx: Ctx, id: string | undefined, right: number, bot
 }
 
 export const signColor = (look: StallLook): string =>
-  ({ sign_mint: '#5dffb0', sign_violet: '#bf8cff', sign_gold: '#ffd257' } as Record<string, string>)[look.sign ?? ''] ?? AMBER;
+  ({ sign_mint: '#5dffb0', sign_violet: '#bf8cff', sign_gold: '#ffd257', sign_crown: '#ff8a5c' } as Record<string, string>)[look.sign ?? ''] ?? AMBER;
 
 /** Extra bulbs around the gold sign. */
 export function signBulbs(ctx: Ctx, x: number, y: number, w: number, h: number): void {
@@ -149,6 +169,15 @@ export function signBulbs(ctx: Ctx, x: number, y: number, w: number, h: number):
   const n = Math.round(w / 26);
   for (let i = 0; i <= n; i++) { dot(x + (w * i) / n, y); dot(x + (w * i) / n, y + h); }
   for (const by of [y + h / 3, y + (h * 2) / 3]) { dot(x, by); dot(x + w, by); }
+}
+
+/** A lit crown on top of the sign. */
+export function signCrown(ctx: Ctx, x: number, y: number): void {
+  glow(ctx, x, y - 8, 70, 'rgba(255,200,90,.6)');
+  ctx.beginPath(); ctx.moveTo(x - 40, y + 14); ctx.lineTo(x - 48, y - 20); ctx.lineTo(x - 23, y - 5); ctx.lineTo(x, y - 34); ctx.lineTo(x + 23, y - 5); ctx.lineTo(x + 48, y - 20); ctx.lineTo(x + 40, y + 14); ctx.closePath();
+  ctx.fillStyle = '#ffc93d'; ctx.fill(); ctx.lineJoin = 'round'; ctx.strokeStyle = '#6b3f10'; ctx.lineWidth = 4; ctx.stroke();
+  for (const [dx, dy, c] of [[-48, -22, PINK], [0, -36, '#5df0e2'], [48, -22, PINK]] as const) { ellipse(ctx, x + dx, y + dy, 7, 7, '#6b3f10'); ellipse(ctx, x + dx, y + dy, 5, 5, c); }
+  for (const dx of [-22, 0, 22]) ellipse(ctx, x + dx, y + 4, 5, 5, '#e0322b');
 }
 
 const eyes = (ctx: Ctx, y: number, gap: number, r = 4): void => {

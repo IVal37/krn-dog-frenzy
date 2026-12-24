@@ -4,9 +4,9 @@ import { item } from '../data/ingredients';
 import { rowsFor, startLayer } from '../logic/dog';
 import type { Dog } from '../logic/dog';
 import { addFront, addRolled, smooth } from '../logic/grid';
-import { box, clamp, ease, ellipse, inside, TEAL } from '../render/draw';
+import { AMBER, box, clamp, DISPLAY, ease, ellipse, INK, inside, TEAL, text } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
-import { drawDog, HL, R } from '../render/dog';
+import { drawDog, halfOf, HL, R, roomFor, stickOf } from '../render/dog';
 import { drawIcon, drawShaker, SHELF } from '../render/food';
 import { seat } from '../render/drops';
 import { drawPan } from '../render/pan';
@@ -60,6 +60,9 @@ export class Board {
   private pan: { id: string; out: number } | null = null;
   /** False from when a tray is laid out until the dog is first rolled in it. */
   private rolling = false;
+  /** Half the length of the dog on the bench, and how far its stick reaches. */
+  private hl = HL;
+  private reach = HL + 110;
   private pouring = false;
   /** How fast the bottle is moving along the dog. Sauce stops while it is held still, so pausing to think leaves no blob. */
   private speed = 0;
@@ -84,12 +87,13 @@ export class Board {
 
   /** The end of the stick that sticks out past the tray. Always picks the dog up. */
   get stick(): Rect {
-    const x = this.cx + HL * this.scale + 40;
-    return { x, y: this.cy - 46, w: (HL + 122) * this.scale - HL * this.scale - 40, h: 92 };
+    const x = this.cx + this.hl * this.scale + 40;
+    return { x, y: this.cy - 46, w: (this.reach + 12 - this.hl) * this.scale - 40, h: 92 };
   }
+  private measure(dog: Dog): void { this.hl = halfOf(dog); this.reach = stickOf(dog); }
 
   private get rolled(): boolean { return !!this.tool && isRolled(this.tool); }
-  private posOf(x: number): number { return (x - this.cx) / (HL * 2 * this.scale) + 0.5; }
+  private posOf(x: number): number { return (x - this.cx) / (this.hl * 2 * this.scale) + 0.5; }
 
   private over(p: Point, pad = 70): boolean {
     const pos = this.posOf(p.x);
@@ -150,7 +154,7 @@ export class Board {
   }
 
   private float(x: number): void {
-    const half = HL * this.scale - 30;
+    const half = this.hl * this.scale - 30;
     this.floatX = clamp(x, this.cx - half, this.cx + half);
   }
 
@@ -172,13 +176,14 @@ export class Board {
     if (this.armed) {
       if (this.pressed) return null;
       const { cx, cy } = this;
-      return item(this.tool).category === 'sauce' ? { kind: 'line', from: { x: cx - 182, y: cy }, to: { x: cx + 182, y: cy } } : { kind: 'rub', at: { x: cx, y: cy } };
+      return item(this.tool).category === 'sauce' ? { kind: 'line', from: { x: cx - this.hl * 0.96, y: cy }, to: { x: cx + this.hl * 0.96, y: cy } } : { kind: 'rub', at: { x: cx, y: cy } };
     }
     if (this.rolling) return null;
     return { kind: item(this.tool).category === 'batter' ? 'swirl' : 'rub', at: { x: this.cx, y: this.cy } };
   }
 
   down(p: Point, dog: Dog): void {
+    this.measure(dog);
     if (inside(p, this.stick) || (!this.tool && this.over(p))) {
       this.putAway();
       const home = { x: this.cx, y: this.cy };
@@ -224,7 +229,7 @@ export class Board {
     const steps = Math.max(1, Math.ceil(dist / 10));
     for (let i = 0; i < steps; i++) {
       const x = from.x + ((p.x - from.x) * (i + 0.5)) / steps;
-      addRolled(grid, this.posOf(x), this.roll, dist / steps, BALANCE.apply[category]);
+      addRolled(grid, this.posOf(x), this.roll, (dist / steps) * (HL / this.hl), BALANCE.apply[category]);
       this.roll += ((dist / steps) / BALANCE.apply.pixelsPerTurn) * Math.PI * 2;
     }
     if (category === 'batter' && this.app.shift.perks.smooth) smooth(grid, Math.min(0.5, dist * BALANCE.boosts.smooth));
@@ -252,7 +257,7 @@ export class Board {
     return areaAt(p);
   }
 
-  private carry(dt: number): void {
+  private carry(dt: number, dog: Dog): void {
     const { held } = this;
     const area = held && !held.back && held.moved ? areaAt(held.at) : null;
     this.app.trash.hover = area === 'trash';
@@ -264,15 +269,15 @@ export class Board {
       return;
     }
     // Over an area the dog settles into it, so it is clear where it will land.
-    const place = area === 'on' ? seat(LEAVES[this.to].on, SPOT) : area ? { at: { x: middle(AREAS.trash).x - 4, y: 598 }, size: 0.17 } : null;
-    held.size = ease(held.size, place?.size ?? HELD, dt, 16);
+    const place = area === 'on' ? seat(LEAVES[this.to].on, SPOT) : area ? { at: { x: middle(AREAS.trash).x - 4, y: AREAS.trash.y + 22 }, size: 0.17 } : null;
+    held.size = ease(held.size, place ? place.size * roomFor(dog) : HELD, dt, 16);
     const k = held.size / this.scale;
     const to = place?.at ?? { x: held.at.x - held.grip.x * k, y: held.at.y - held.grip.y * k };
     held.pos = { x: ease(held.pos.x, to.x, dt, 30), y: ease(held.pos.y, to.y, dt, 30) };
   }
 
   update(dt: number, dog: Dog | null): void {
-    this.carry(dt);
+    if (dog) { this.measure(dog); this.carry(dt, dog); }
     if (this.pan) {
       const to = this.tool === this.pan.id ? 1 : 0;
       this.pan.out = this.app.fx.calm ? to : ease(this.pan.out, to, dt, 16);
@@ -294,7 +299,7 @@ export class Board {
       if (this.under(this.p)) {
         // Averaged, as the pointer does not report in every frame. The cap lets a fast arrival settle quickly.
         const { full } = BALANCE.apply.sauce;
-        const now = (Math.abs(pos - this.lastPos) * HL * 2 * this.scale) / dt;
+        const now = (Math.abs(pos - this.lastPos) * this.hl * 2 * this.scale) / dt;
         this.speed = ease(this.speed, Math.min(full * 5, now), dt, 14);
         const flow = Math.min(1, this.speed / full);
         if (flow > 0.04) { this.squeeze(dog, this.tool, pos, dt * flow); this.heard = 0.7; }
@@ -339,7 +344,7 @@ export class Board {
     this.shaken = 0;
     this.used = true;
     this.shookAt = this.app.clock;
-    addFront(startLayer(dog, id)!, this.posOf(this.p.x), 1 / t.shakes, this.app.has('shaker') ? t.wideSigma : t.sigma, Math.random);
+    addFront(startLayer(dog, id)!, this.posOf(this.p.x), HL / this.hl / t.shakes, this.app.has('shaker') ? t.wideSigma : t.sigma, Math.random);
     this.app.sound.shake();
     for (let i = 0; i < 3; i++) this.app.fx.crumb(this.p.x, this.cy - R, item(id).color);
   }
@@ -347,7 +352,7 @@ export class Board {
   private squeeze(dog: Dog, id: string, pos: number, dt: number): void {
     const cfg = BALANCE.apply.sauce;
     const share = this.app.has('steady') ? cfg.steadyShare : 0;
-    const amount = (dt / cfg.seconds) * (1 - share) + Math.abs(pos - this.lastPos) * share;
+    const amount = ((dt * HL) / this.hl / cfg.seconds) * (1 - share) + Math.abs(pos - this.lastPos) * share;
     const grid = startLayer(dog, id)!;
     // Fill in between frames so a quick swipe leaves a line, not dots.
     const steps = Math.max(1, Math.ceil(Math.abs(pos - this.lastPos) * 40));
@@ -360,28 +365,40 @@ export class Board {
       const at = this.lastPos + ((pos - this.lastPos) * i) / steps;
       addFront(grid, at, amount / steps, cfg.sigma);
       const t = this.app.clock - dt + (dt * i) / steps;
-      line.push((clamp(at, 0, 1) - 0.5) * (HL * 2 - 24), Math.sin(t * 21) * 27);
+      line.push((clamp(at, 0, 1) - 0.5) * (this.hl * 2 - 24), Math.sin(t * 21) * 27);
     }
   }
 
   /** `ready` lights up the stick and the way out. `can` is whether the dog may leave at all. */
+  /** The bare board, waiting for a dog. */
+  drawBare(ctx: Ctx, dog?: Dog): void {
+    const w = (dog ? halfOf(dog) : HL) * 2 * this.scale + 92;
+    this.wood(ctx, { x: this.cx - w / 2, y: this.cy - 92, w, h: 184 });
+  }
+
+  private wood(ctx: Ctx, area: Rect): void {
+    const { cx } = this;
+    ctx.fillStyle = 'rgba(20,18,45,.35)';
+    ctx.beginPath(); ctx.roundRect(area.x + 4, area.y + 10, area.w, area.h, 26); ctx.fill();
+    box(ctx, area, 22, '#f0cf98', '#b67c42', 3);
+    ctx.strokeStyle = 'rgba(150,90,40,.22)'; ctx.lineWidth = 2;
+    for (let i = 1; i < 6; i++) {
+      const y = area.y + i * 31;
+      ctx.beginPath(); ctx.moveTo(area.x + 12, y); ctx.bezierCurveTo(cx - 100, y + 7, cx + 80, y - 7, area.x + area.w - 12, y); ctx.stroke();
+    }
+  }
+
   draw(ctx: Ctx, dog: Dog, { slots, ready, can }: { slots: boolean; ready: boolean; can: boolean }): void {
-    const { cx, cy, scale: s } = this;
-    const area = { x: cx - HL * s - 46, y: cy - 92, w: HL * 2 * s + 92, h: 184 };
+    this.measure(dog);
+    const { cx, cy, scale: s, hl } = this;
+    const area = { x: cx - hl * s - 46, y: cy - 92, w: hl * 2 * s + 92, h: 184 };
     const cat = this.tool ? item(this.tool).category : null;
     const pulse = this.app.fx.calm ? 0.5 : (Math.sin(this.app.clock * 5) + 1) / 2;
     const out = this.pan?.out ?? 0;
     if (out < 0.97) {
       ctx.save();
       ctx.globalAlpha = 1 - out;
-      ctx.fillStyle = 'rgba(20,18,45,.35)';
-      ctx.beginPath(); ctx.roundRect(area.x + 4, area.y + 10, area.w, area.h, 26); ctx.fill();
-      box(ctx, area, 22, '#f0cf98', '#b67c42', 3);
-      ctx.strokeStyle = 'rgba(150,90,40,.22)'; ctx.lineWidth = 2;
-      for (let i = 1; i < 6; i++) {
-        const y = area.y + i * 31;
-        ctx.beginPath(); ctx.moveTo(area.x + 12, y); ctx.bezierCurveTo(cx - 100, y + 7, cx + 80, y - 7, area.x + area.w - 12, y); ctx.stroke();
-      }
+      this.wood(ctx, area);
       ctx.restore();
     }
     if (this.pan) {
@@ -392,6 +409,11 @@ export class Board {
       ctx.restore();
     }
 
+    // The number on its ticket, so the two are easy to match.
+    const tag = { x: area.x + 14, y: area.y + 12 };
+    ellipse(ctx, tag.x, tag.y, 23, 23, INK); ellipse(ctx, tag.x, tag.y, 20, 20, AMBER);
+    text(ctx, String(this.app.active!.id), tag.x, tag.y + 1, 23, INK, { font: DISPLAY, weight: 400 });
+
     const inHand = !!this.held?.moved;
     drawAreas(ctx, this.app, { to: this.to, can, ready, held: inHand && !this.held!.back, over: this.held && !this.held.back && inHand ? areaAt(this.held.at) : null, pulse });
     if (inHand) return;
@@ -400,17 +422,17 @@ export class Board {
     const dx = sway ? clamp((this.p.x - cx) * 0.1, -16, 16) : 0;
     const dy = sway ? clamp((this.p.y - cy) * 0.35, -30, 30) : 0;
     if (ready && !sway) {
-      const x = cx + HL * s + 50;
+      const x = cx + hl * s + 50;
       ctx.save();
       ctx.shadowColor = TEAL; ctx.shadowBlur = 14 + pulse * 14;
-      box(ctx, { x, y: cy - 15, w: cx + (HL + 116) * s - x, h: 30 }, 15, 'rgba(46,230,214,.3)', TEAL, 4);
+      box(ctx, { x, y: cy - 15, w: cx + (this.reach + 6) * s - x, h: 30 }, 15, 'rgba(46,230,214,.3)', TEAL, 4);
       ctx.restore();
     }
     drawDog(ctx, dog, cx + dx, cy + dy, s, this.roll, slots);
     if (cat === 'batter' && sway) {
       // The lower edge sits in the batter.
       ctx.globalAlpha = 0.55;
-      ellipse(ctx, cx + dx, cy + dy + R * s, HL * s, 15, item(this.tool!).color);
+      ellipse(ctx, cx + dx, cy + dy + R * s, hl * s, 15, item(this.tool!).color);
       ctx.globalAlpha = 1;
     }
   }

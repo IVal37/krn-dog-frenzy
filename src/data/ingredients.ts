@@ -17,9 +17,9 @@ const list = (category: Category, rows: [string, string, string, number?][]): In
 export const INGREDIENTS: Ingredient[] = [
   ...list('filling', [
     ['sausage', 'Sausage', '#c8503c'],
-    ['mozzarella', 'Mozzarella', '#fff6e0'],
+    ['mozzarella', 'Mozzarella', '#ffedb4'],
     ['cheddar', 'Cheddar', '#f7a823'],
-    ['rice_cake', 'Rice cake', '#f4efe6'],
+    ['rice_cake', 'Rice cake', '#f7f5fa'],
     ['fish_cake', 'Fish cake', '#d9a765'],
   ]),
   ...list('batter', [

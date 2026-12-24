@@ -3,6 +3,9 @@ import type { BoostId } from '../data/boosts';
 import { decor } from '../data/decor';
 import type { Spot } from '../data/decor';
 import { festivalOn } from '../data/festivals';
+import { twistOn } from '../data/nights';
+import { RECIPES } from '../data/recipes';
+import type { BonusId } from '../data/recipes';
 import type { Save } from './save';
 
 /** Every bonus in force on one day, from upgrades, decorations, gifts, boosts and festivals. */
@@ -29,15 +32,38 @@ export function perksFor(save: Save): Perks {
   const upgrade = (id: string) => save.upgrades.includes(id);
   const tonight = festivalOn(save.day);
   const f = BALANCE.festival;
+  const twist = twistOn(save.day);
+  const t = twist ? BALANCE.twists[twist.id] : {};
   return {
-    wait: 1 + (upgrade('stools') ? p.stools : 0) + owned('awning') * p.awning,
+    wait: (1 + (upgrade('stools') ? p.stools : 0) + owned('awning') * p.awning) * (t.wait ?? 1),
     queue: hasBoost(save, 'samples') ? b.samples : 1,
     tip: (1 + (upgrade('sign') ? p.sign : 0) + owned('lights') * p.lights + save.gifts.length * p.gift
-      + (hasBoost(save, 'jar') ? b.jar : 0) + (tonight === 'lantern' ? f.lanternTip : 0))
+      + (hasBoost(save, 'jar') ? b.jar : 0) + (tonight === 'lantern' ? f.lanternTip : 0) + (t.tip ?? 0))
       * (tonight === 'blackout' ? f.blackoutTip : 1),
     closerTip: 1 + owned('sign') * p.closer,
-    points: 1 + owned('counter') * p.counter,
-    green: (1 + owned('buddy') * p.buddy) * (hasBoost(save, 'oil') ? b.oil : 1),
+    points: (1 + owned('counter') * p.counter) * (t.points ?? 1),
+    green: (1 + owned('buddy') * p.buddy) * (hasBoost(save, 'oil') ? b.oil : 1) * (t.green ?? 1),
     smooth: hasBoost(save, 'smooth'),
+  };
+}
+
+/** The recipe on the board, if there is one and it can go up tonight. */
+export const specialOf = (save: Save): string | null => (save.upgrades.includes('specials') ? save.special : null);
+
+export const hasBonus = (save: Save, bonus: BonusId): boolean => {
+  const id = specialOf(save);
+  return !!id && RECIPES[id].bonus.includes(bonus);
+};
+
+/** The same bonuses for an order of the special. Its tip is added to the rest, so it can't run away on a big night. */
+export function withSpecial(p: Perks, id: string): Perks {
+  const s = BALANCE.special;
+  const has = (b: BonusId) => RECIPES[id].bonus.includes(b);
+  return {
+    ...p,
+    tip: p.tip + (has('tip') ? s.tip : 0),
+    points: p.points * (has('points') ? s.points : 1),
+    wait: p.wait * (has('wait') ? s.wait : 1),
+    green: p.green * (has('green') ? s.green : 1),
   };
 }

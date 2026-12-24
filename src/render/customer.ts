@@ -20,7 +20,7 @@ export const heightOf = (l: Look): number => (crownOf(l) - headY(l)) * l.size;
 export const mouthAt = (l: Look) => ({ x: MOUTH_X * wide(l), y: (headY(l) + mouthY(l)) * l.size });
 
 // A customer is painted once and kept, as only the face moves.
-const BOX = { x: -135, y: -315, w: 270, h: 325 };
+const BOX = { x: -135, y: -335, w: 270, h: 345 };
 interface Painted { res: number; under: HTMLCanvasElement; over: HTMLCanvasElement }
 const kept = new WeakMap<Look, Painted>();
 

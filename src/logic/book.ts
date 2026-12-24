@@ -1,0 +1,58 @@
+import { BALANCE } from '../data/balance';
+import { PAGES } from '../data/book';
+import type { PageId } from '../data/book';
+import { addDecor } from './progress';
+import type { Save } from './save';
+
+/** What the stamp book has counted so far. Each count goes by id. */
+export interface Book {
+  /** Customers: orders served, and the best score. */
+  visits: Record<string, number>;
+  best: Record<string, number>;
+  /** Ingredients, drinks and sides: orders with one in, and how many of those were good. */
+  used: Record<string, number>;
+  good: Record<string, number>;
+  /** Nights: the best average. */
+  nights: Record<string, number>;
+  /** Specials: good ones served. */
+  specials: Record<string, number>;
+  /** Stamped entries as `page:id`, and finished pages. Neither is ever lost. */
+  stamps: string[];
+  pages: PageId[];
+}
+
+export const newBook = (): Book => ({ visits: {}, best: {}, used: {}, good: {}, nights: {}, specials: {}, stamps: [], pages: [] });
+
+export const stampKey = (page: PageId, id: string): string => `${page}:${id}`;
+export const stamped = (save: Save, page: PageId, id: string): boolean => save.book.stamps.includes(stampKey(page, id));
+
+/** How far along an entry is, as a count and a goal. */
+export function progressOn(save: Save, page: PageId, id: string): { now: number; goal: number } {
+  const { book } = save;
+  const b = BALANCE.book;
+  switch (page) {
+    case 'customers': return id === 'critic' ? { now: book.best.critic ?? 0, goal: b.good } : { now: save.stars[id] ?? 0, goal: BALANCE.stars.max };
+    case 'food': return { now: book.good[id] ?? 0, goal: b.uses };
+    case 'nights': return { now: book.nights[id] ?? 0, goal: b.night };
+    case 'specials': return { now: book.specials[id] ?? 0, goal: b.special };
+  }
+}
+
+/** Stamps everything that has been earned, and hands over the prize for any page that finishes. Returns what is new. */
+export function stampAll(save: Save): { stamps: { page: PageId; id: string }[]; pages: PageId[] } {
+  const stamps: { page: PageId; id: string }[] = [];
+  const pages: PageId[] = [];
+  for (const { id: page, entries, prize } of PAGES) {
+    for (const id of entries) {
+      const { now, goal } = progressOn(save, page, id);
+      if (now < goal || stamped(save, page, id)) continue;
+      save.book.stamps.push(stampKey(page, id));
+      stamps.push({ page, id });
+    }
+    if (save.book.pages.includes(page) || !entries.every((id) => stamped(save, page, id))) continue;
+    save.book.pages.push(page);
+    addDecor(save, prize);
+    pages.push(page);
+  }
+  return { stamps, pages };
+}

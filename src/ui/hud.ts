@@ -1,9 +1,14 @@
 import type { StationId } from '../app';
 import { BOOSTS } from '../data/boosts';
+import { extraItem, extrasOn, shortExtra } from '../data/extras';
 import { FESTIVALS } from '../data/festivals';
 import { fryLevel, item } from '../data/ingredients';
+import { TWISTS } from '../data/nights';
+import { BONUSES, RECIPES } from '../data/recipes';
+import { isLead, leadOf, orderOf, toMake } from '../logic/shift';
 import type { Order, Result, Shift } from '../logic/shift';
-import { hasBoost } from '../logic/perks';
+import { hasBoost, specialOf } from '../logic/perks';
+import { fillingsOn } from '../logic/tickets';
 import { HOME } from '../logic/tutorial';
 import { iconUrl } from '../render/food';
 import { picture, symbol } from '../render/icons';
@@ -28,20 +33,27 @@ export interface HudView {
   nudge: StationId | null;
   /** The order being written down, and how many of its lines are on the ticket. */
   writing: { o: Order; lines: number } | null;
-  /** The fryer alarm is going, so Fry shows a red ! in place of its count. */
-  alarm: boolean;
+  /** Stations with an alarm going. They show a red ! in place of their count. */
+  alarms: StationId[];
 }
 
 /** Where a receipt lies on the counter. */
 export interface Slip { at: Point; tilt: number }
 
-const TABS: [StationId, string][] = [['order', 'Order'], ['prep', 'Prep'], ['fry', 'Fry'], ['finish', 'Finish']];
+const TABS: [StationId, string][] = [['order', 'Order'], ['prep', 'Prep'], ['fry', 'Fry'], ['finish', 'Finish'], ['extras', 'Extras']];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** How long two tickets take to change places. */
 const SWAP = 420;
 /** How long a receipt takes to fly up and open out. */
 const OPEN = 560;
-export const homeOf = (o: Order): StationId => HOME[o.stage];
+/** Where an order needs you next. One that is only short of a drink or side needs you at Extras. */
+export const homeOf = (o: Order): StationId => (o.stage === 'ready' && toMake(o).length ? 'extras' : HOME[o.stage]);
+
+/** The special's bonus, for the ribbon on its tickets. */
+const specialName = (o: Order): { name: string; text: string } => {
+  const bonus = RECIPES[o.recipe!].bonus.map((b) => BONUSES[b]);
+  return { name: bonus.map((b) => b.name).join(' + '), text: `${RECIPES[o.recipe!].name}. ${bonus.map((b) => b.text).join('. ')}` };
+};
 
 /** Tickets, station tabs and buttons. Rebuilt only when something in them changes. */
 export class Hud {
@@ -113,7 +125,7 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 2200);
   }
 
-  update(shift: Shift, { active, station, hint, nudge, writing, alarm }: HudView): void {
+  update(shift: Shift, { active, station, hint, nudge, writing, alarms }: HudView): void {
     const tips = shift.at('served').reduce((s, o) => s + (o.eaten ? o.result!.tip : 0), 0);
     const { save } = shift;
     if (this.changed('info', `${save.day}|${save.rank}|${tips}|${shift.toCome}`)) {
@@ -126,17 +138,19 @@ export class Hud {
 
     if (this.changed('tonight', `${save.day}`)) {
       const boosts = BOOSTS.filter((b) => hasBoost(save, b.id));
-      const fest = FESTIVALS.find((f) => f.id === shift.festival);
-      this.tonight.replaceChildren(...[...(fest ? [fest] : []), ...boosts].map((x) => {
-        const img = picture(x.id, 40);
-        img.alt = x.name;
-        img.title = `${x.name}: ${x.text}`;
-        return img;
-      }));
+      const night = FESTIVALS.find((f) => f.id === shift.festival) ?? TWISTS.find((t) => t.id === shift.twist);
+      const special = specialOf(save);
+      const label = (img: HTMLImageElement, name: string, text: string) => { img.alt = name; img.title = `${name}: ${text}`; return img; };
+      this.tonight.replaceChildren(
+        ...[...(night ? [night] : []), ...boosts].map((x) => label(picture(x.id, 40), x.name, x.text)),
+        ...(shift.craving ? [label(h('img', { src: iconUrl(shift.craving), width: 40, height: 40 }), item(shift.craving).name, 'In every order tonight')] : []),
+        ...(special ? [label(picture('specials', 40), RECIPES[special].name, RECIPES[special].bonus.map((b) => BONUSES[b].text).join('. '))] : []));
     }
 
     // The rail holds every ticket but the big one. Picking one swaps the two, place for place.
-    const others = shift.tickets.filter((o) => o !== writing?.o && o !== active);
+    // Someone's second dog hangs up once they have said it.
+    const said = (o: Order) => !writing || leadOf(o) !== leadOf(writing.o) || (o.id < writing.o.id);
+    const others = shift.tickets.filter((o) => said(o) && o !== writing?.o && o !== active);
     const swapped = active !== this.shown;
     const leaving = swapped && this.shown && others.includes(this.shown) ? this.shown : null;
     const before = swapped ? { mini: active && this.mini(active)?.getBoundingClientRect(), big: this.ticket.querySelector<HTMLElement>('.ticket') } : null;
@@ -155,27 +169,31 @@ export class Hud {
 
     const lines = writing && writing.o === active ? writing.lines : null;
     if (this.changed('busy', String(!!writing))) this.el.classList.toggle('busy', !!writing);
-    if (this.changed('ticket', `${active?.id}|${station}|${lines}`)) this.ticket.replaceChildren(this.buildTicket(active, station, save.stars, lines));
+    const made = active ? leadOf(active).extras.map((e) => Number(e.score !== null)).join('') : '';
+    if (this.changed('ticket', `${active?.id}|${station}|${lines}|${made}`)) this.ticket.replaceChildren(this.buildTicket(active, station, save.stars, lines));
     if (before && !calm) this.swap(before.mini ?? null, leaving, before.big, bigAt);
-    if (this.changed('actions', `${active?.id}|${active?.stage}|${station}|${lines}`)) this.buildActions(lines === null ? active : null, station);
+    if (this.changed('actions', `${active?.id}|${active?.stage}|${station}|${lines}|${made}`)) this.buildActions(lines === null ? active : null, station);
 
     const counts: Record<StationId, number> = {
-      order: shift.at('queue').length + shift.at('ready').length, prep: shift.at('prep').length,
+      order: shift.open.filter((o) => isLead(o) && (o.stage === 'queue' || !shift.missing(o))).length, prep: shift.at('prep').length,
       fry: shift.at('rack').length + shift.at('frying').length, finish: shift.at('finish').length,
+      extras: shift.tickets.filter((o) => isLead(o) && toMake(o).length).length,
     };
-    if (this.changed('tabs', `${station}|${nudge}|${alarm}|${Object.values(counts).join()}`)) {
+    if (this.changed('open', String(extrasOn(save.day).length > 0))) this.tabs.get('extras')!.btn.hidden = !extrasOn(save.day).length;
+    if (this.changed('tabs', `${station}|${nudge}|${alarms.join()}|${Object.values(counts).join()}`)) {
       for (const [id, { btn, badge }] of this.tabs) {
         btn.classList.toggle('on', id === station);
         btn.classList.toggle('nudge', id === nudge && id !== station);
         if (id === station) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
         // Hops when something has just arrived there.
-        const alert = id === 'fry' && alarm;
+        const alert = alarms.includes(id);
         const fresh = alert ? badge.textContent !== '!' : counts[id] > Number(badge.textContent);
         if (fresh && !calm) badge.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.75)' }, { transform: 'scale(1)' }], { duration: 480, easing: 'ease-out' });
         badge.textContent = alert ? '!' : counts[id] ? String(counts[id]) : '';
         badge.classList.toggle('alert', alert);
       }
     }
+    if (this.changed('at', station)) this.el.classList.toggle('at-the-extras', station === 'extras');
     if (this.changed('hint', hint ?? '')) this.hintEl.textContent = hint ?? '';
   }
 
@@ -185,10 +203,11 @@ export class Hud {
   private buildMini(o: Order): HTMLElement {
     const t = o.ticket;
     const icon = (id: string) => h('img', { src: iconUrl(id), alt: '' });
-    const all = [t.top, t.bottom, t.batter, t.coating].map((id) => item(id).name).concat(fryLevel(t.fry).name, t.finish.map((id) => item(id).name)).join(', ');
-    return h('button', { class: 'mini', 'data-order': o.id, onclick: () => this.act.select(o), 'aria-label': `Order ${o.id}, ${o.who.name}: ${all}`, title: all },
-      h('b', {}, `#${o.id}`), h('span', { class: 'who' }, o.who.name),
-      h('span', { class: 'list' }, ...[t.top, t.bottom, t.batter, t.coating].map(icon), levels(t.fry)),
+    const all = [...fillingsOn(t), t.batter, t.coating].map((id) => item(id).name).concat(fryLevel(t.fry).name, t.finish.map((id) => item(id).name), o.extras.map((e) => extraItem(e.id).name)).join(', ');
+    const dogs = orderOf(o);
+    return h('button', { class: `mini${o.special ? ' special' : ''}${dogs.length > 1 ? ' pair' : ''}`, 'data-order': o.id, onclick: () => this.act.select(o), 'aria-label': `Order ${o.id}, ${o.who.name}: ${all}`, title: all },
+      h('b', {}, `#${o.id}`), h('span', { class: 'who' }, h('span', {}, dogs.length > 1 ? `${dogs.indexOf(o) + 1}/2` : o.who.name), ...o.extras.map((e) => icon(e.id))),
+      h('span', { class: `list${t.middle ? ' six' : ''}` }, ...[...fillingsOn(t), t.batter, t.coating].map(icon), levels(t.fry)),
       h('span', { class: 'list' }, ...t.finish.map(icon)));
   }
 
@@ -240,21 +259,34 @@ export class Hud {
       li(h('img', { src: iconUrl(id), alt: '', width: 32, height: 32 }), h('span', {}, h('small', {}, label), item(id).name));
     const t = o.ticket;
     const liked = stars[o.who.id] ?? 0;
+    const dogs = orderOf(o);
+    const { extras } = o;
+    const ribbon = o.special && specialName(o);
+    // A long name gets smaller to leave room for the tag beside it.
+    const size = t.middle || dogs.length > 1 ? Math.min(21, Math.floor(190 / o.who.name.length)) : 21;
     const names = { dusting: 'Roll in', sauce: 'Drizzle', topping: 'Shake on' } as Record<string, string>;
-    return h('div', { class: 'ticket' },
-      h('h2', {}, `#${o.id} ${o.who.name}`),
+    // The more there is on it, the closer together it goes.
+    const count = 3 + fillingsOn(t).length + t.finish.length + (extras.length ? 1 : 0);
+    return h('div', { class: `ticket${count > 11 ? ' packed' : count > 10 || extras.length ? ' full' : ''}${dogs.length > 1 ? ' pair' : ''}` },
+      h('h2', {}, h('span', { style: `font-size:${size}px` }, `#${o.id} ${o.who.name}`), t.middle && h('i', { class: 'xl', title: 'Three fillings' }, 'XL'), dogs.length > 1 && h('i', { title: 'One of two dogs for the same customer' }, `${dogs.indexOf(o) + 1} of 2`)),
+      ribbon && h('p', { class: 'ribbon', title: ribbon.text }, picture('specials', 22), ribbon.name),
       h('p', { class: 'meta', role: 'img', 'aria-label': o.exact ? 'Wants exact frying' : `${liked} of 5 stars` },
         ...(o.exact ? [picture(o.critic ? 'pen' : 'crown', 22), picture('clock', 22)] : [0, 1, 2, 3, 4].map((i) => picture('star', 20, i < liked ? '' : 'off')))),
-      h('ul', { class: station === 'prep' ? 'now' : '' }, row(t.top, 'Left filling'), row(t.bottom, 'Right filling'), row(t.batter, 'Batter'), row(t.coating, 'Coating')),
+      h('ul', { class: station === 'prep' ? 'now' : '' }, row(t.top, 'Left filling'), t.middle && row(t.middle, 'Middle filling'), row(t.bottom, 'Right filling'), row(t.batter, 'Batter'), row(t.coating, 'Coating')),
       h('ul', { class: station === 'fry' ? 'now' : '' },
         li(levels(t.fry), h('span', {}, h('small', {}, 'Fry both sides evenly'), fryLevel(t.fry).name))),
-      h('ol', { class: station === 'finish' ? 'now' : '' }, ...t.finish.map((id, i) => row(id, `${i + 1}. ${names[item(id).category]}`))));
+      h('ol', { class: station === 'finish' ? 'now' : '' }, ...t.finish.map((id, i) => row(id, `${i + 1}. ${names[item(id).category]}`))),
+      extras.length > 0 && h('ul', { class: `extras${station === 'extras' ? ' now' : ''}` },
+        li(...extras.map((e) => h('b', { class: e.score === null ? '' : 'made' }, h('img', { src: iconUrl(e.id), alt: '', width: 30, height: 30 }), e.score !== null && picture('check', 18))),
+          h('span', { class: extras.length > 1 ? 'two' : '' }, h('small', {}, 'With it'), extras.map((e) => (extras.length > 1 ? shortExtra(e.id) : extraItem(e.id).name)).join(' + ')))));
   }
 
   /** A way to the station where the order is. At Prep and Finish the dog itself is dragged out instead. */
   private buildActions(o: Order | null, station: StationId): void {
-    const to = o && o.stage !== 'served' && HOME[o.stage] !== station ? HOME[o.stage] : null;
+    const home = o && homeOf(o);
+    const to = o && o.stage !== 'served' && home !== station ? home : null;
     this.side.classList.toggle('open', !!o && !to && (station === 'prep' || station === 'finish'));
+    this.side.classList.toggle('pass', !!o && station === 'extras' && leadOf(o).extras.length > 0);
     if (!to) { this.actions.replaceChildren(); return; }
     const name = `Go to ${TABS.find(([id]) => id === to)![1]}`;
     this.actions.replaceChildren(h('button', { class: 'main go', onclick: () => this.act.go(to), 'aria-label': name, title: name }, symbol('arrow', 34), picture(to, 56)));

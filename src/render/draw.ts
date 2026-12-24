@@ -38,7 +38,7 @@ export function text(
   ctx.fillText(s, x, y);
 }
 
-export function wrapText(ctx: Ctx, s: string, x: number, y: number, size: number, width: number, color = CREAM, weight = 500): void {
+export function wrapText(ctx: Ctx, s: string, x: number, y: number, size: number, width: number, color = CREAM, weight = 500, middle = false): void {
   ctx.font = `${weight} ${size}px ${BODY}`;
   const lines: string[] = [];
   for (const word of s.split(' ')) {
@@ -46,7 +46,8 @@ export function wrapText(ctx: Ctx, s: string, x: number, y: number, size: number
     if (last !== undefined && ctx.measureText(`${last} ${word}`).width <= width) lines[lines.length - 1] = `${last} ${word}`;
     else lines.push(word);
   }
-  lines.forEach((l, i) => text(ctx, l, x, y + i * size * 1.15, size, color, { weight }));
+  const up = middle ? (lines.length - 1) / 2 : 0;
+  lines.forEach((l, i) => text(ctx, l, x, y + (i - up) * size * 1.15, size, color, { weight }));
 }
 
 export function neon(ctx: Ctx, s: string, x: number, y: number, size: number, color: string): void {

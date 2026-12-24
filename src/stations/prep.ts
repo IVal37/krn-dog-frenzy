@@ -3,11 +3,11 @@ import { item } from '../data/ingredients';
 import type { StepId } from '../data/lessons';
 import { HOW } from '../data/lessons';
 import { unlockedIn } from '../data/unlocks';
-import { canFry, coated, hasFillings } from '../logic/dog';
+import { canFry, coated, hasFillings, slotsOf } from '../logic/dog';
 import type { Order } from '../logic/shift';
 import { CREAM, ease, inside, text } from '../render/draw';
 import type { Ctx, Point } from '../render/draw';
-import { FILL_HL, HL, paintFilling } from '../render/dog';
+import { FILL_HL, halfOf, HL, paintFilling } from '../render/dog';
 import { IN_PILE } from '../render/food';
 import { middle } from '../render/pointers';
 import type { Cue } from '../render/pointers';
@@ -67,7 +67,7 @@ export class PrepStation implements Station {
         this.app.sound.tap();
         return;
       }
-      if (!hasFillings(dog)) { this.app.toast('Fill both halves of the skewer first'); this.app.sound.no(); return; }
+      if (!hasFillings(dog)) { this.app.toast(dog.xl ? 'An XL dog needs three fillings first' : 'Fill both halves of the skewer first'); this.app.sound.no(); return; }
       if (category === 'coating' && !dog.batter) { this.app.toast('Batter first, or the coating won’t stick'); this.app.sound.no(); return; }
       const slot = category as 'batter' | 'coating';
       if (dog[slot] && dog[slot] !== hit.id) { this.app.toast(`Already has ${item(dog[slot]!).name.toLowerCase()}. Bin it to change`); this.app.sound.no(); return; }
@@ -92,8 +92,11 @@ export class PrepStation implements Station {
     this.carry = null;
     if (!dog) return;
     const tapped = Math.hypot(p.x - carry.from.x, p.y - carry.from.y) < 14;
-    const overDog = Math.abs(p.x - this.board.cx) < HL + 60 && Math.abs(p.y - this.board.cy) < 110;
-    const slot = overDog && !tapped ? (p.x < this.board.cx ? 'top' : 'bottom') : null;
+    const half = halfOf(dog);
+    const along = (p.x - this.board.cx + half) / (half * 2);
+    const overDog = Math.abs(p.x - this.board.cx) < half + 60 && Math.abs(p.y - this.board.cy) < 110;
+    const slots = slotsOf(dog);
+    const slot = overDog && !tapped ? slots[Math.min(slots.length - 1, Math.max(0, Math.floor(along * slots.length)))] : null;
     if (slot) {
       if (!this.app.guard({ do: 'slot', slot })) { this.putBack(carry); return; }
       dog[slot] = carry.id;

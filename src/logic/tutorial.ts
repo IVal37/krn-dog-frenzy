@@ -3,7 +3,7 @@ import { item } from '../data/ingredients';
 import { STEP_IDS } from '../data/lessons';
 import type { StepId } from '../data/lessons';
 import { rowsFor } from './dog';
-import type { Dog } from './dog';
+import type { Dog, Slot } from './dog';
 import { mean, spreadPercent } from './grid';
 import type { Order, Stage } from './shift';
 
@@ -15,7 +15,7 @@ export const HOME: Record<Stage, StationId> = {
 /** Something the player is about to do that the tutorial may want done differently. */
 export type Act =
   | { do: 'pick'; id: string }
-  | { do: 'slot'; slot: 'top' | 'bottom' }
+  | { do: 'slot'; slot: Slot }
   | { do: 'flip' | 'pull' | 'send' | 'plate' };
 
 export interface Lesson {
@@ -40,8 +40,9 @@ export class Tutorial {
   /** Layers finished on this dog. Kept, so an extra swirl never sends the player back. */
   private settled = new Map<string, number>();
 
-  /** `green` is how long a side cooks before it reaches the green window. It may be flipped or taken out from then on. */
-  constructor(readonly order: Order, private green: number) { this.dog = order.dog; }
+  /** `green` is how long a side cooks before it reaches the green window. It may be flipped or taken out from then on.
+   *  `onBoard` says whether the dog has been pulled off the rack at Finish. */
+  constructor(readonly order: Order, private green: number, private onBoard: () => boolean = () => true) { this.dog = order.dog; }
 
   get done(): boolean { return this.over; }
   /** How even a finished layer was at the moment it counted as finished. */
@@ -82,6 +83,7 @@ export class Tutorial {
         return here ? (other ? 'pull' : 'flip') : other ? 'cook2' : 'cook1';
       }
       case 'finish':
+        if (!this.onBoard()) return 'choose';
         if (!this.covered(t.finish[0])) return tool === t.finish[0] ? 'drizzle' : 'sauce';
         return 'plate';
       case 'ready': return 'serve';

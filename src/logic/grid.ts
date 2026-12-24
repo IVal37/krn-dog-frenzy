@@ -61,13 +61,13 @@ export function addRolled(
     for (let c = 0; c < COLS; c++) grid[r * COLS + c] += amount * cw[c] * rw[r];
 }
 
-/** Sauces and toppings: land on the front face only. */
 /** Evens a layer out a little, for the smooth batter boost. */
 export function smooth(grid: Grid, share: number): void {
   const m = mean(grid);
   for (let i = 0; i < grid.length; i++) grid[i] += (m - grid[i]) * share;
 }
 
+/** Sauces and toppings: land on the front face only. */
 export function addFront(
   grid: Grid, pos: number, amount: number, sigma: number, jitter?: () => number,
 ): void {
