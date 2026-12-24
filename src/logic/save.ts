@@ -1,0 +1,93 @@
+import { BALANCE } from '../data/balance';
+import { BOOSTS } from '../data/boosts';
+import type { BoostId } from '../data/boosts';
+import { decor, SPOTS } from '../data/decor';
+import type { StallLook } from '../data/decor';
+import { GIFTS } from '../data/gifts';
+
+export interface Save {
+  v: 1;
+  day: number;
+  rank: number;
+  /** Points towards the next rank. */
+  points: number;
+  money: number;
+  served: number;
+  /** Customer id -> stars. A missing id means they have never visited. */
+  stars: Record<string, number>;
+  upgrades: string[];
+  /** Decorations owned, and which one each spot is showing. */
+  decor: string[];
+  wearing: StallLook;
+  /** Bought for the next day only. `prize` is one more, won in a minigame. */
+  boosts: BoostId[];
+  prize: BoostId | null;
+  /** Customers who have given their charm, and the charms on show. */
+  gifts: string[];
+  charms: string[];
+  /** Levels of Topping catch passed. */
+  catches: number;
+  /** The day whose evening-before minigame has been used up. */
+  played: number;
+}
+
+export const newSave = (): Save => ({
+  v: 1, day: 1, rank: 1, points: 0, money: 0, served: 0, stars: {}, upgrades: [],
+  decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], catches: 0, played: 0,
+});
+
+const KEY = 'krn-dog-frenzy';
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+const num = (v: unknown, min: number): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min;
+
+export function parseSave(text: string | null): Save | null {
+  if (!text) return null;
+  try {
+    const d = JSON.parse(text) as Partial<Save> | null;
+    if (!d || d.v !== 1 || !num(d.day, 1) || !num(d.rank, 1) || !num(d.points, 0) || !num(d.money, 0))
+      return null;
+    const known = <T extends string>(v: unknown, ok: (id: T) => boolean): T[] =>
+      Array.isArray(v) ? [...new Set(v as T[])].filter((id) => typeof id === 'string' && ok(id)) : [];
+    const isBoost = (id: string) => BOOSTS.some((b) => b.id === id);
+    const owned = known<string>(d.decor, (id) => !!decor(id));
+    const gifts = known<string>(d.gifts, (id) => Object.hasOwn(GIFTS, id));
+    const wearing: StallLook = {};
+    for (const { id } of SPOTS) {
+      const on = d.wearing && typeof d.wearing === 'object' ? d.wearing[id] : undefined;
+      if (on && owned.includes(on) && decor(on)!.spot === id) wearing[id] = on;
+    }
+    return {
+      ...newSave(), ...d,
+      decor: owned, wearing, gifts,
+      boosts: known<BoostId>(d.boosts, isBoost).slice(0, BALANCE.boosts.most),
+      prize: d.prize && isBoost(d.prize) ? d.prize : null,
+      charms: known<string>(d.charms, (id) => gifts.includes(id)).slice(0, BALANCE.charmsShown),
+      catches: num(d.catches, 0) ? Math.floor(d.catches) : 0,
+      played: num(d.played, 0) ? d.played : 0,
+      stars: d.stars && typeof d.stars === 'object' ? d.stars : {},
+      upgrades: Array.isArray(d.upgrades) ? d.upgrades : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Storage can be blocked in private windows; the game still plays, it just won't save. */
+export function loadSave(store: Store): Save | null {
+  try {
+    return parseSave(store.getItem(KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function writeSave(store: Store, save: Save): boolean {
+  try {
+    store.setItem(KEY, JSON.stringify(save));
+    return true;
+  } catch {
+    return false;
+  }
+}

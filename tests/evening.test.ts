@@ -1,0 +1,205 @@
+import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../src/data/balance';
+import { BOOSTS } from '../src/data/boosts';
+import { CLOSERS, CUSTOMERS } from '../src/data/customers';
+import { DECOR, PLUSHIES, SPOTS } from '../src/data/decor';
+import { festivalOn } from '../src/data/festivals';
+import { GIFTS } from '../src/data/gifts';
+import { newDog } from '../src/logic/dog';
+import { emptyGrid, addRolled, smooth, spreadPercent } from '../src/logic/grid';
+import { perksFor } from '../src/logic/perks';
+import { addDecor, boostState, buyBoost, buyDecor, collectGifts, toggleCharm, wear } from '../src/logic/progress';
+import { newSave, parseSave } from '../src/logic/save';
+import type { Save } from '../src/logic/save';
+import { fryScore, speedScore, tipFor } from '../src/logic/scoring';
+import { closeDay, crowdFor, planDay, Shift } from '../src/logic/shift';
+
+const save = (over: Partial<Save> = {}): Save => ({ ...newSave(), day: 6, rank: 6, money: 1000, ...over });
+const PLAIN = { wait: 1, queue: 1, tip: 1, closerTip: 1, points: 1, green: 1, smooth: false };
+
+/** Serves everyone at once with a dog that scores whatever it scores. */
+function finishDay(s: Save, set: (o: Shift['orders'][number]) => void = () => {}) {
+  const shift = new Shift(s);
+  for (let i = 0; i < 20000 && !shift.done; i++) {
+    shift.update(0.1);
+    for (const o of shift.open) { o.stage = 'ready'; o.takenAt = o.arrivedAt; shift.serve(o); set(o); }
+  }
+  return { shift, report: closeDay(shift) };
+}
+
+describe('perks', () => {
+  it('are nothing with nothing owned', () => expect(perksFor(save())).toEqual(PLAIN));
+
+  it('each come from one place', () => {
+    const only = (over: Partial<Save>) => perksFor(save(over));
+    expect(only({ upgrades: ['stools'] })).toEqual({ ...PLAIN, wait: 1.25 });
+    expect(only({ upgrades: ['sign'] })).toEqual({ ...PLAIN, tip: 1.1 });
+    expect(only({ decor: ['awning_pink'] })).toEqual({ ...PLAIN, wait: 1.03 });
+    expect(only({ decor: ['lights_star'] })).toEqual({ ...PLAIN, tip: 1.02 });
+    expect(only({ decor: ['counter_marble'] })).toEqual({ ...PLAIN, points: 1.02 });
+    expect(only({ decor: ['sign_mint'] })).toEqual({ ...PLAIN, closerTip: 1.05 });
+    expect(only({ decor: ['plush_duck'] })).toEqual({ ...PLAIN, green: 1.04 });
+    expect(only({ gifts: ['dae'] })).toEqual({ ...PLAIN, tip: 1.01 });
+    expect(only({ boosts: ['samples'] })).toEqual({ ...PLAIN, queue: 2 });
+    expect(only({ boosts: ['jar'] })).toEqual({ ...PLAIN, tip: 1.2 });
+    expect(only({ prize: 'oil' })).toEqual({ ...PLAIN, green: 1.5 });
+    expect(only({ boosts: ['smooth'] })).toEqual({ ...PLAIN, smooth: true });
+    expect(only({ day: 5 }).tip).toBeCloseTo(1.15);
+    expect(only({ day: 20 }).tip).toBe(2);
+  });
+
+  it('count whatever is owned, not what is showing', () => {
+    const s = save({ decor: ['awning_pink', 'awning_teal'], wearing: { awning: 'awning_teal' } });
+    expect(perksFor(s).wait).toBeCloseTo(1.06);
+    wear(s, 'awning', null);
+    expect(perksFor(s).wait).toBeCloseTo(1.06);
+  });
+
+  it('stay reasonable all together', () => {
+    const p = perksFor(save({ day: 20, decor: DECOR.map((d) => d.id), gifts: Object.keys(GIFTS), upgrades: ['stools', 'sign'], boosts: ['jar', 'oil'] }));
+    expect(p.wait).toBeCloseTo(1.34);
+    expect(p.tip).toBeCloseTo(3.26);
+    expect(p.green).toBeCloseTo(1.86);
+    const dog = newDog();
+    dog.cook = [30 + 3 * 1.86, 30];
+    expect(fryScore(dog, 'golden', false, p.green)).toBeCloseTo(100);
+    expect(fryScore(dog, 'golden')).toBeLessThan(100);
+  });
+
+  it('reach the score and the tip', () => {
+    expect(speedScore(30, 0, 1, 2)).toBe(100);
+    expect(speedScore(30, 0)).toBeLessThan(100);
+    expect(tipFor(100, { closer: true, perks: { tip: 1.1, closerTip: 1.05 } })).toBeCloseTo(11.55);
+    expect(tipFor(100, { perks: { tip: 1, closerTip: 2 } })).toBe(5);
+  });
+});
+
+describe('decorations', () => {
+  it('are bought once, go up straight away and can be swapped', () => {
+    const s = save({ money: 70 });
+    expect(buyDecor(s, 'awning_teal')).toBe(true);
+    expect([s.money, s.wearing.awning]).toEqual([30, 'awning_teal']);
+    expect([buyDecor(s, 'awning_teal'), buyDecor(s, 'awning_hanok'), buyDecor(s, 'plush_bear'), buyDecor(s, 'nope')]).toEqual([false, false, false, false]);
+    expect(buyDecor(s, 'awning_pink')).toBe(true);
+    wear(s, 'awning', 'awning_teal');
+    wear(s, 'awning', 'awning_hanok');
+    wear(s, 'sign', 'awning_pink');
+    expect(s.wearing).toEqual({ awning: 'awning_teal' });
+    addDecor(s, 'plush_bear');
+    expect(s.wearing.buddy).toBe('plush_bear');
+  });
+
+  it('cover every spot', () => {
+    for (const { id } of SPOTS) expect(DECOR.filter((d) => d.spot === id).length).toBeGreaterThanOrEqual(3);
+    expect(PLUSHIES).toHaveLength(5);
+    expect(new Set(DECOR.map((d) => d.id)).size).toBe(DECOR.length);
+  });
+});
+
+describe('boosts', () => {
+  it('allow two bought and one won, and last one day', () => {
+    const s = save({ prize: 'samples', money: 20 });
+    expect(boostState(s, 'samples')).toBe('active');
+    expect([buyBoost(s, 'jar'), buyBoost(s, 'jar'), buyBoost(s, 'oil'), buyBoost(s, 'smooth')]).toEqual([true, false, true, false]);
+    expect(s.money).toBe(9);
+    expect(boostState(s, 'smooth')).toBe('full');
+    finishDay(s);
+    expect([s.boosts, s.prize]).toEqual([[], null]);
+  });
+
+  it('flyers bring one more, and are not sold when nobody else could come', () => {
+    const s = save();
+    const before = crowdFor(s).people;
+    s.boosts = ['flyers'];
+    expect(planDay(s)).toHaveLength(before + 1);
+    expect(boostState(save({ rank: 1, day: 4 }), 'flyers')).toBe('useless');
+  });
+
+  it('smooth batter evens out a lazy swirl', () => {
+    const [rough, even] = [emptyGrid(), emptyGrid()];
+    const cfg = BALANCE.apply.batter;
+    for (let d = 0; d < cfg.travel; d += 10) {
+      for (const g of [rough, even]) addRolled(g, 0.5 + Math.sin(d / 200) * 0.25, d / 41, 10, cfg);
+      smooth(even, 10 * BALANCE.boosts.smooth);
+    }
+    expect(spreadPercent(even)).toBeGreaterThan(spreadPercent(rough) + 10);
+    expect(BOOSTS).toHaveLength(5);
+  });
+});
+
+describe('gifts', () => {
+  it('exist for every customer and closer', () => {
+    expect(Object.keys(GIFTS).sort()).toEqual([...CUSTOMERS, ...CLOSERS].map((c) => c.id).sort());
+  });
+
+  it('come once each, and are kept if stars drop', () => {
+    const s = save({ stars: { dae: 5, minji: 4 } });
+    expect(collectGifts(s)).toEqual(['dae']);
+    s.stars.dae = 2;
+    s.stars.minji = 5;
+    expect(collectGifts(s)).toEqual(['minji']);
+    s.stars.dae = 5;
+    expect(collectGifts(s)).toEqual([]);
+    expect([s.gifts, s.charms]).toEqual([['dae', 'minji'], ['dae', 'minji']]);
+  });
+
+  it('hang eight at a time', () => {
+    const s = save({ stars: Object.fromEntries(Object.keys(GIFTS).map((id) => [id, 5])) });
+    collectGifts(s);
+    expect([s.gifts.length, s.charms.length]).toEqual([27, 8]);
+    expect(toggleCharm(s, 'ruby')).toBe(false);
+    expect(toggleCharm(s, s.charms[0])).toBe(true);
+    expect(toggleCharm(s, 'ruby')).toBe(true);
+    expect(s.charms).toHaveLength(8);
+    expect(toggleCharm(save(), 'dae')).toBe(false);
+  });
+});
+
+describe('festivals', () => {
+  it('come every fifth day and repeat', () => {
+    expect([1, 4, 5, 10, 15, 20, 25, 30, 26].map(festivalOn)).toEqual([null, null, 'lantern', 'rain', 'critic', 'blackout', 'lantern', 'rain', null]);
+  });
+
+  it('lantern night brings two more, but never the same person twice', () => {
+    expect(crowdFor(save({ day: 25, rank: 10 })).people).toBe(crowdFor(save({ day: 24, rank: 10 })).people + 2);
+    for (let rank = 2; rank <= 23; rank++) {
+      const ids = planDay(save({ day: 5, rank, boosts: ['flyers'] })).map((v) => v.who.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids).toHaveLength(crowdFor(save({ day: 5, rank, boosts: ['flyers'] })).people);
+    }
+  });
+
+  it('rain brings pairs without changing the length of the night much', () => {
+    const gaps = planDay(save({ day: 10, rank: 10 })).map((v) => v.gap);
+    expect(gaps.slice(1, 5).map((g) => g < 5)).toEqual([true, false, true, false]);
+  });
+
+  it('the critic comes mid-evening, wants exact frying and counts triple, without stars', () => {
+    const s = save({ day: 15, rank: 8, points: 0 });
+    const visits = planDay(s);
+    const i = visits.findIndex((v) => v.critic);
+    expect(i).toBeGreaterThan(0);
+    expect(i).toBeLessThan(visits.length - 1);
+    const { shift, report } = finishDay(s, (o) => { o.result!.total = 50; });
+    expect(shift.orders.filter((o) => o.exact).map((o) => [o.critic, o.closer])).toEqual([[true, false], [false, true]]);
+    expect(report.points).toBe((shift.orders.length + 2) * 50);
+    expect('critic' in s.stars).toBe(false);
+  });
+});
+
+describe('saves', () => {
+  it('opens a save from before any of this', () => {
+    const old = parseSave('{"v":1,"day":9,"rank":7,"points":20,"money":40,"served":30,"stars":{"dae":5},"upgrades":["sign"]}')!;
+    expect(old).toMatchObject({ day: 9, money: 40, decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], played: 0 });
+    finishDay(old);
+    expect(old.gifts).toContain('dae');
+  });
+
+  it('drops anything that makes no sense', () => {
+    const bad = parseSave(JSON.stringify({
+      ...newSave(), decor: ['awning_pink', 'awning_pink', 'junk', 4], wearing: { awning: 'awning_teal', sign: 'awning_pink', lights: {} },
+      boosts: ['jar', 'nope', 'oil', 'smooth'], prize: 'x', gifts: ['dae', 'toString'], charms: ['ruby', 'dae'], played: 'soon',
+    }))!;
+    expect(bad).toMatchObject({ decor: ['awning_pink'], wearing: {}, boosts: ['jar', 'oil'], prize: null, gifts: ['dae'], charms: ['dae'], played: 0 });
+  });
+});

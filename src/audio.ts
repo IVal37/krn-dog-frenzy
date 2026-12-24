@@ -1,0 +1,202 @@
+import { Music } from './music';
+import sauceUrl from './sounds/sauce.wav';
+
+/** Sounds are synthesised, apart from the sauce, which is a recording. See sounds/CREDITS.md. */
+export class Sound {
+  private ctx: AudioContext | null = null;
+  private out: GainNode | null = null;
+  private loops = new Map<string, GainNode>();
+  private shookAt = 0;
+  private strong = false;
+  private music: Music | null = null;
+  muted = false;
+  musicOn = true;
+
+  /** Browsers only allow sound after a tap or key press. */
+  unlock(): void {
+    if (!this.ctx) {
+      try {
+        this.ctx = new AudioContext();
+      } catch {
+        return;
+      }
+      this.out = this.ctx.createGain();
+      this.out.gain.value = this.muted ? 0 : 0.5;
+      this.out.connect(this.ctx.destination);
+      this.hum('sizzle', 4200, 0.6);
+      this.hum('pour', 900, 1.4);
+      void this.load('sauce', sauceUrl);
+      this.music = new Music(this.ctx, this.out, this.musicOn);
+      this.music.tick();
+      setInterval(() => { if (this.ctx?.state === 'running') this.music?.tick(); }, 200);
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.ctx && this.out) this.out.gain.setTargetAtTime(muted ? 0 : 0.5, this.ctx.currentTime, 0.02);
+  }
+
+  setMusic(on: boolean): void {
+    this.musicOn = on;
+    this.music?.setOn(on);
+    this.music?.tick();
+  }
+
+  /** Silent while the page is out of sight. */
+  sleep(away: boolean): void {
+    if (this.ctx) void (away ? this.ctx.suspend() : this.ctx.resume());
+  }
+
+  private noise(seconds = 1): AudioBufferSourceNode {
+    const ctx = this.ctx!;
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    return src;
+  }
+
+  /** Noise round one pitch, going on for ever. */
+  private hum(name: string, freq: number, q: number): void {
+    const filter = this.ctx!.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    // Long enough that the ear can't pick out the repeat.
+    this.loop(name, this.noise(6).buffer!, filter);
+  }
+
+  /** Fetches a recording to play as a loop. The game carries on without it if it can't be had. */
+  private async load(name: string, url: string): Promise<void> {
+    try {
+      const file = await fetch(url);
+      this.loop(name, await this.ctx!.decodeAudioData(await file.arrayBuffer()));
+    } catch { /* stays silent */ }
+  }
+
+  private loop(name: string, sound: AudioBuffer, through?: AudioNode): void {
+    const src = this.ctx!.createBufferSource();
+    src.buffer = sound;
+    src.loop = true;
+    const gain = this.ctx!.createGain();
+    gain.gain.value = 0;
+    (through ? src.connect(through) : src).connect(gain).connect(this.out!);
+    src.start();
+    this.loops.set(name, gain);
+  }
+
+  setLoop(name: 'sizzle' | 'pour' | 'sauce', volume: number, fade = 0.08): void {
+    const gain = this.loops.get(name);
+    if (gain && this.ctx) gain.gain.setTargetAtTime(volume, this.ctx.currentTime, fade);
+  }
+
+  private tone(freq: number, at: number, length: number, type: OscillatorType = 'sine', volume = 0.3, to = freq): void {
+    if (!this.ctx || !this.out) return;
+    const t = this.ctx.currentTime + at;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + length);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    osc.connect(gain).connect(this.out);
+    osc.start(t);
+    osc.stop(t + length + 0.02);
+  }
+
+  private hiss(length: number, freq: number, volume: number): void {
+    if (!this.ctx || !this.out) return;
+    const t = this.ctx.currentTime;
+    const src = this.noise();
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = freq;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    src.connect(filter).connect(gain).connect(this.out);
+    src.start(t);
+    src.stop(t + length);
+  }
+
+  /** A burst of noise round one pitch that swells and dies away, sliding to `to`. */
+  private puff(at: number, swell: number, length: number, freq: number, q: number, volume: number, to = freq): void {
+    if (!this.ctx || !this.out) return;
+    const t = this.ctx.currentTime + at;
+    const src = this.noise();
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(freq, t);
+    filter.frequency.exponentialRampToValueAtTime(to, t + length);
+    // Takes the ringing top off.
+    const soft = this.ctx.createBiquadFilter();
+    soft.type = 'lowpass';
+    soft.frequency.value = 4200;
+    soft.Q.value = 0.5;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + swell);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    src.connect(filter).connect(soft).connect(gain).connect(this.out);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + length);
+  }
+
+  pop(): void { this.tone(320, 0, 0.09, 'sine', 0.35, 640); }
+  /** A pluck that climbs a cheerful scale with each one in a row. */
+  stack(n: number): void { const f = 392 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(n, 11) - 1] / 12); this.tone(f, 0, 0.16, 'triangle', 0.3); this.tone(f * 2, 0.03, 0.12, 'sine', 0.12); }
+  munch(): void { this.hiss(0.09, 1400, 0.2); this.tone(180, 0, 0.06, 'triangle', 0.12, 120); }
+  clink(): void { this.tone(1900, 0, 0.12, 'sine', 0.16); this.tone(2650, 0.015, 0.16, 'sine', 0.09); this.tone(220, 0, 0.05, 'triangle', 0.14, 150); }
+  bang(): void { this.hiss(0.14, 900, 0.45); this.tone(170, 0, 0.16, 'square', 0.12, 90); this.tone(640, 0.01, 0.2, 'triangle', 0.14, 560); }
+  plink(): void { this.tone(1480, 0, 0.09, 'triangle', 0.16, 1100); this.tone(2200, 0.05, 0.07, 'sine', 0.08); }
+  scribble(): void { this.hiss(0.07, 1800 + Math.random() * 1500, 0.16); }
+  tap(): void { this.tone(520, 0, 0.05, 'triangle', 0.18); }
+  no(): void { this.tone(200, 0, 0.16, 'square', 0.1, 140); }
+  ticket(): void { this.hiss(0.09, 2500, 0.25); this.tone(660, 0.05, 0.12, 'triangle', 0.22, 880); }
+  dunk(): void { this.hiss(0.7, 3000, 0.45); this.tone(140, 0, 0.2, 'sine', 0.3, 70); }
+  flip(): void { this.hiss(0.3, 3500, 0.35); this.tone(260, 0, 0.12, 'sine', 0.2, 480); }
+  crack(): void { this.hiss(0.16, 2200, 0.5); this.tone(900, 0, 0.06, 'square', 0.12, 200); }
+  /** Dry grains in a shaker: chk-a chk-a, loud on one stroke and soft on the next. */
+  shake(): void {
+    const now = this.ctx?.currentTime ?? 0;
+    if (now - this.shookAt < 0.1) return;
+    this.shookAt = now;
+    this.strong = !this.strong;
+    const v = this.strong ? 1 : 0.5;
+    const f = (this.strong ? 2300 : 2800) * (0.94 + Math.random() * 0.12);
+    this.puff(0, 0.03, 0.08, f, 0.7, 0.8 * v);
+    this.puff(0.03, 0.006, 0.06, f * 0.7, 0.8, 0.5 * v);
+  }
+  chime(): void { this.tone(988, 0, 0.5, 'sine', 0.25); this.tone(784, 0.16, 0.7, 'sine', 0.25); }
+  /** Beep beep beep, like a kitchen timer. */
+  beep(): void {
+    if (!this.ctx || !this.out) return;
+    for (let i = 0; i < 3; i++) {
+      const t = this.ctx.currentTime + i * 0.19;
+      const osc = this.ctx.createOscillator();
+      const soft = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = 1245;
+      soft.type = 'lowpass';
+      soft.frequency.value = 3200;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.17, t + 0.005);
+      gain.gain.setValueAtTime(0.17, t + 0.1);
+      gain.gain.linearRampToValueAtTime(0, t + 0.115);
+      osc.connect(soft).connect(gain).connect(this.out);
+      osc.start(t);
+      osc.stop(t + 0.13);
+    }
+  }
+  bell(): void { this.tone(1568, 0, 0.7, 'sine', 0.3); this.tone(2093, 0.02, 0.5, 'sine', 0.14); }
+  cash(): void { [784, 988, 1319].forEach((f, i) => this.tone(f, i * 0.07, 0.3, 'triangle', 0.25)); this.hiss(0.12, 6000, 0.15); }
+  sad(): void { this.tone(330, 0, 0.25, 'triangle', 0.22, 294); this.tone(247, 0.2, 0.4, 'triangle', 0.22, 196); }
+  fanfare(): void { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.12, 0.45, 'triangle', 0.25)); }
+}
