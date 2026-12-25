@@ -1,6 +1,7 @@
 import { BALANCE } from '../data/balance';
-import { CHATTER } from '../data/chatter';
+import { CHATTER, voicesOf } from '../data/chatter';
 import type { Chat, Role } from '../data/chatter';
+import { overheard } from './book';
 import type { Order, Shift } from './shift';
 import type { Rng } from './tickets';
 
@@ -11,7 +12,7 @@ type Night = Pick<Shift, 'save' | 'festival' | 'twist' | 'heard'>;
 const visited = (o: Order, { save }: Night): boolean => o.who.id in save.stars;
 
 function plays(role: Role, o: Order, night: Night): boolean {
-  if (role === o.who.id) return visited(o, night);
+  if (role === o.who.id) return visited(o, night) || o.critic;
   // A closer who is new to the stall, or a critic, keeps to themselves.
   if (o.exact && !visited(o, night)) return false;
   return role === 'any' || (role === 'new' ? !visited(o, night) : role === o.who.look.temper);
@@ -31,22 +32,30 @@ export function castings(line: Line, night: Night, chats = CHATTER): Casting[] {
     .flatMap((chat) => pairs.filter((pair) => pair.every((o, i) => plays(chat.cast[i], o, night))).map((cast) => ({ chat, cast })));
 }
 
+/** Whether hearing this would earn a stamp for the Gossip page. */
+export const earns = ({ chat, cast }: Casting, { save, heard }: Night): boolean =>
+  cast.some((o) => chat.cast.includes(o.who.id) && !overheard(save, o.who.id).length && !voicesOf(o.who.id).some((c) => heard.includes(c.id)));
+
 /** The rarer the chance to say something, the likelier it is to be picked. What was heard lately is unlikely. */
-function weigh({ cast, night, id }: Chat, { save }: Night): number {
-  const { weights, forget } = BALANCE.chatter;
-  const special = cast.filter((r) => r !== 'any').length + (night ? 1 : 0);
-  return weights[Math.min(special, weights.length - 1)] * (id in save.heard ? Math.min(1, Math.max(0.05, (save.day - save.heard[id]) / forget)) : 1);
+function weigh(casting: Casting, night: Night): number {
+  const { save } = night;
+  const { id, cast, night: only } = casting.chat;
+  const { named, mood, stamp, forget } = BALANCE.chatter;
+  const special = 1 + (only ? mood : 0) + cast.reduce((sum, role, i) => sum + (role === 'any' ? 0 : role === casting.cast[i].who.id ? named : mood), 0);
+  return special * (earns(casting, night) ? stamp : 1) * (id in save.heard ? Math.min(1, Math.max(0.05, (save.day - save.heard[id]) / forget)) : 1);
 }
 
 export function pickChat(line: Line, night: Night, rng: Rng, chats = CHATTER): Casting | null {
   const all = castings(line, night, chats);
-  const weights = all.map((x) => weigh(x.chat, night));
+  const weights = all.map((x) => weigh(x, night));
   let at = rng() * weights.reduce((a, b) => a + b, 0);
   return all.find((_, i) => (at -= weights[i]) < 0) ?? all[all.length - 1] ?? null;
 }
 
 /** What is being said, by whom, and for how many seconds so far out of how many. */
-export interface Saying { by: Order; text: string; t: number; lasts: number }
+export interface Saying { by: Order; text: string; t: number; lasts: number;
+  /** The last line of something that earns a stamp. */
+  stamps: boolean }
 
 /** Runs the chatter in the line, one conversation at a time, while the player is there to hear it. */
 export class Chatter {
@@ -62,7 +71,7 @@ export class Chatter {
     const { talk } = this;
     if (!talk) return null;
     const text = talk.chat.lines[talk.n];
-    return { by: talk.cast[talk.n % 2], text, t: talk.t, lasts: Chatter.lasts(text) };
+    return { by: talk.cast[talk.n % 2], text, t: talk.t, lasts: Chatter.lasts(text), stamps: talk.n === talk.chat.lines.length - 1 && earns(talk, this.shift) };
   }
 
   /** The player looked away, so whoever was speaking starts their line again. */

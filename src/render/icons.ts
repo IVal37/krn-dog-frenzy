@@ -1,5 +1,5 @@
 import { at, clearSprites, form, halo, oval, rod, rr, shine, stamp } from './art';
-import { ALERT, AMBER, CREAM, DISPLAY, INK, mix, noise, PINK, text } from './draw';
+import { ALERT, AMBER, CREAM, DISPLAY, INK, mix, noise, PINK, TEAL, text } from './draw';
 import type { Ctx } from './draw';
 import { paintFood, paintShaker } from './food';
 import { edge } from './people/brush';
@@ -239,6 +239,10 @@ const PICTURES = {
   book(ctx) {
     form(ctx, rr(-19, -22, 38, 44, 4), '#c22a6b'); form(ctx, rr(-14, -22, 33, 40, 2.5), CREAM, { line: 1.3 }); form(ctx, rr(-19, -22, 33, 44, 4), PINK);
     form(ctx, oval(-1, -2, 10.5), CREAM, { line: 1.4 }); at(ctx, -1, -2, 0.36, 0, () => star(ctx, '#e0322b')); rod(ctx, 'M-14-18V18', '#c22a6b', 2.4); rod(ctx, 'M-8 14H7', CREAM, 2.4);
+  },
+  gossip(ctx) {
+    form(ctx, 'M-15-21H11Q19-21 19-13V-6Q19 2 11 2H2L-7 10V2H-15Q-23 2-23-6V-13Q-23-21-15-21z', CREAM); for (const x of [-12, -2, 8]) form(ctx, oval(x, -9.5, 2.6), PINK, { line: 0.8 });
+    form(ctx, 'M6 6H16Q23 6 23 12V15Q23 21 17 21H16L11 26V21H6Q-1 21-1 15V12Q-1 6 6 6z', TEAL); rod(ctx, 'M5 13.5H17', INK, 2.2);
   },
   extras(ctx) {
     at(ctx, -9, -2, 0.86, -0.06, () => paintFood(ctx, 'strawberry_milk')); at(ctx, 9, 7, 0.66, 0.05, () => paintFood(ctx, 'butter_fries'));

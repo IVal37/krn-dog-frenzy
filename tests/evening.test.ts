@@ -61,7 +61,7 @@ describe('perks', () => {
     const p = perksFor(save({ day: 20, decor: DECOR.map((d) => d.id), gifts: Object.keys(GIFTS), upgrades: ['stools', 'sign'], boosts: ['jar', 'oil'] }));
     expect(p.wait).toBeCloseTo(1.37);
     expect(p.tip).toBeCloseTo(3.38);
-    expect(p.green).toBeCloseTo(1.86);
+    expect(p.green).toBeCloseTo(1.92);
     const dog = newDog();
     dog.cook = [30 + 3 * 1.86, 30];
     expect(fryScore(dog, 'golden', false, p.green)).toBeCloseTo(100);

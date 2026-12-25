@@ -466,6 +466,7 @@ export function closeDay(shift: Shift): DayReport {
   let recipe: string | null = null;
   const count = (into: Record<string, number>, id: string) => { into[id] = (into[id] ?? 0) + 1; };
   const { book } = save;
+  for (const id of shift.heard) save.heard[id] = save.day;
   for (const o of served) {
     const { total } = o.result!;
     points += total * (o.critic ? BALANCE.festival.criticPoints : 1) * o.perks.points;
@@ -508,7 +509,6 @@ export function closeDay(shift: Shift): DayReport {
   save.served += served.length;
   save.boosts = [];
   save.prize = null;
-  for (const id of shift.heard) save.heard[id] = save.day;
   const last = served.find((o) => o.closer)?.who.id;
   if (last) save.closers = [...save.closers.filter((id) => id !== last), last];
   save.day++;

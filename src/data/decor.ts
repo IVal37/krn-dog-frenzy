@@ -38,6 +38,7 @@ export const DECOR: Decor[] = [
   { id: 'sign_gold', spot: 'sign', name: 'Gold bulbs', price: 60 },
   { id: 'sign_crown', spot: 'sign', name: 'Crown sign', page: 'specials' },
   { id: 'buddy_cat', spot: 'buddy', name: 'Stall cat', price: 50 },
+  { id: 'buddy_magpie', spot: 'buddy', name: 'Lucky magpie', page: 'gossip' },
   { id: 'plush_bear', spot: 'buddy', name: 'Bear plushie' },
   { id: 'plush_duck', spot: 'buddy', name: 'Duck plushie' },
   { id: 'plush_rabbit', spot: 'buddy', name: 'Rabbit plushie' },

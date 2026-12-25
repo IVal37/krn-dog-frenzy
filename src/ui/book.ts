@@ -12,7 +12,8 @@ import { item } from '../data/ingredients';
 import { TWISTS } from '../data/nights';
 import { BONUSES, RECIPES } from '../data/recipes';
 import { rankFor } from '../data/unlocks';
-import { progressOn, stamped } from '../logic/book';
+import { voicesOf } from '../data/chatter';
+import { overheard, progressOn, stamped } from '../logic/book';
 import type { Save } from '../logic/save';
 import { fillingsOn, itemsOn, recipeTicket } from '../logic/tickets';
 import type { Ticket } from '../logic/tickets';
@@ -23,13 +24,13 @@ import { h, levels } from './h';
 import { decorPicture, dogPicture, spotOf } from './pictures';
 import { charmPicture, portrait } from './screens';
 
-const TAB_PICTURES: Record<PageId, PictureId> = { customers: 'person', food: 'order', nights: 'tonight', specials: 'specials' };
+const TAB_PICTURES: Record<PageId, PictureId> = { customers: 'person', food: 'order', nights: 'tonight', specials: 'specials', gossip: 'gossip' };
 const everyone = [...CUSTOMERS, ...CLOSERS];
 
 /** Whether something has been met, so that its entry can be read. */
 export function met(save: Save, on: PageId, id: string): boolean {
   switch (on) {
-    case 'customers': return id in save.stars || id in save.book.visits;
+    case 'customers': case 'gossip': return id in save.stars || id in save.book.visits;
     case 'food': return isExtra(id) ? extraItem(id).day <= save.day : rankFor(id) <= save.rank;
     case 'nights': return id in save.book.nights;
     case 'specials': return save.recipes.includes(id);
@@ -38,7 +39,7 @@ export function met(save: Save, on: PageId, id: string): boolean {
 
 export function entryName(on: PageId, id: string): string {
   switch (on) {
-    case 'customers': return customer(id).name;
+    case 'customers': case 'gossip': return customer(id).name;
     case 'food': return isExtra(id) ? extraItem(id).name : item(id).name;
     case 'nights': return [...FESTIVALS, ...TWISTS].find((n) => n.id === id)!.name;
     case 'specials': return RECIPES[id].name;
@@ -46,7 +47,7 @@ export function entryName(on: PageId, id: string): string {
 }
 
 export function entryPicture(on: PageId, id: string, size: number): HTMLElement {
-  if (on === 'customers') return portrait(customer(id).look);
+  if (on === 'customers' || on === 'gossip') return portrait(customer(id).look);
   if (on === 'food') return h('img', { src: iconUrl(id), alt: '', width: size, height: size });
   return on === 'nights' ? picture(id as PictureId, size) : dogPicture(recipeTicket(id), Math.round(size * 1.6), Math.round(size * 0.62));
 }
@@ -66,7 +67,7 @@ const fact = (name: string, value: string | HTMLElement) => h('div', {}, h('dt',
 function details(save: Save, on: PageId, id: string): HTMLElement[] {
   const { book } = save;
   if (!met(save, on, id)) {
-    const how = { customers: 'You haven’t met them yet.', food: on !== 'food' ? '' : isExtra(id) ? `Arrives on day ${extraItem(id).day}.` : `Unlocks at rank ${rankFor(id)}.`, nights: 'You haven’t worked one of these yet.', specials: 'A five-star customer who loves their dog may share this.' }[on];
+    const how = { customers: 'You haven’t met them yet.', gossip: 'You haven’t met them yet.', food: on !== 'food' ? '' : isExtra(id) ? `Arrives on day ${extraItem(id).day}.` : `Unlocks at rank ${rankFor(id)}.`, nights: 'You haven’t worked one of these yet.', specials: 'A five-star customer who loves their dog may share this.' }[on];
     return [h('h3', {}, '???'), h('p', {}, how)];
   }
   const { now, goal } = progressOn(save, on, id);
@@ -100,6 +101,13 @@ function details(save: Save, on: PageId, id: string): HTMLElement[] {
       return [name, h('p', {}, night.text), ...(twist ? [h('p', { class: 'pill' }, h('b', {}, twist.gain))] : []),
         h('dl', {}, ...(boost ? [fact('Good boost', h('span', { class: 'charm' }, picture(boost.id, 30), boost.name))] : []), fact('Best average', String(book.nights[id] ?? 0))), toGo];
     }
+    case 'gossip': {
+      const heard = overheard(save, id).sort((a, b) => save.heard[b.id] - save.heard[a.id]);
+      const all = voicesOf(id).length;
+      if (!heard.length) return [name, h('p', {}, `Nothing overheard yet. They have ${all} things to say while they wait next to somebody.`)];
+      return [name, h('p', { class: 'done' }, picture('check', 26), `${heard.length} of ${all} overheard`),
+        h('div', { class: 'overheard', tabindex: 0, role: 'group', 'aria-label': 'What you overheard' }, ...heard.map((c) => h('blockquote', {}, ...c.lines.map((line, i) => h('p', { class: c.cast[i % 2] === id ? 'own' : '' }, line)))))];
+    }
     case 'specials':
       return [name, h('p', {}, `Shared by ${customer(id).name}`), ticketRow(recipeTicket(id)), ...bonusPills(id),
         h('dl', {}, fact('Good ones served', String(book.specials[id] ?? 0))), toGo];
@@ -121,15 +129,15 @@ export function bookScreen(save: Save, close: () => void, from = 'Back'): HTMLEl
       h('p', {}, h('b', {}, won ? 'You won the ' : 'Fill this page to win the ', decor(prize)!.name.toLowerCase()), won ? '. Put it up under Decorate.' : `. ${SPOTS.find((s) => s.id === spotOf(prize))!.perk.replace('Each one you own: ', '').replace(/^./, (c) => c.toUpperCase())}`)), h('p', {}, how)];
     card.replaceChildren(...prizeCard());
     let picked: HTMLElement | null = null;
-    const grid = h('div', { class: `entries ${on}` }, ...entries.map((id) => {
+    const grid = h('div', { class: `entries ${on === 'gossip' ? 'customers' : on}` }, ...entries.map((id) => {
       const known = met(save, on, id);
       const mark = stamped(save, on, id);
-      const size = { customers: 50, food: 50, nights: 84, specials: 60 }[on];
+      const size = { customers: 50, food: 50, nights: 84, specials: 60, gossip: 50 }[on];
       const pick = () => {
         picked?.classList.remove('picked');
         picked = el;
         el.classList.add('picked');
-        card.replaceChildren(h('div', { class: `big${known ? '' : ' unmet'}${known && on === 'customers' && guest(id) ? ' star' : ''}` }, entryPicture(on, id, on === 'specials' ? 130 : 96)), ...details(save, on, id));
+        card.replaceChildren(h('div', { class: `big${known ? '' : ' unmet'}${known && ((on === 'customers' && guest(id)) || on === 'gossip') ? ' star' : ''}` }, entryPicture(on, id, on === 'specials' ? 130 : 96)), ...details(save, on, id));
       };
       const el: HTMLElement = h('button', { class: `entry-tile${known ? '' : ' unmet'}${mark ? ' marked' : ''}`, 'aria-label': `${known ? entryName(on, id) : 'Not met yet'}${mark ? ', stamped' : ''}`, onclick: pick, onpointerenter: (e) => { if ((e as PointerEvent).pointerType === 'mouse') pick(); }, onfocus: () => { if (el.matches(':focus-visible')) pick(); } },
         entryPicture(on, id, size), mark && inkStamp());

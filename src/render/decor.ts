@@ -227,6 +227,25 @@ function paintBuddy(ctx: Ctx, id: string): void {
       box(ctx, { x: -20, y: -46, w: 40, h: 6 }, 3, '#d93a55'); ellipse(ctx, 0, -40, 4.5, 4.5, AMBER);
       break;
     }
+    case 'buddy_magpie': {
+      // Side on, looking left, with the long tail that makes it a magpie.
+      const black = '#2b2c4e', white = '#fdf8f2';
+      const shape = (d: string, color: string) => { const p = new Path2D(d); ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.stroke(p); ctx.fillStyle = color; ctx.fill(p); };
+      ctx.translate(-9, 0);
+      shape('M12-44L56-96Q64-99 64-90L32-26z', '#2f6f9c');
+      ctx.strokeStyle = '#3fb0a4'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(31, -48); ctx.lineTo(58, -89); ctx.stroke();
+      for (const x of [-9, 8]) { ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.beginPath(); ctx.moveTo(x, -18); ctx.lineTo(x, -4); ctx.moveTo(x - 9, -3); ctx.lineTo(x + 6, -3); ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = '#6f7194'; ctx.stroke(); }
+      shape('M-32-56C-36-26-18-12 2-13C24-14 38-28 36-42C28-58-4-76-32-56z', white);
+      // The bib, and a folded wing with a white shoulder.
+      shape('M-33-54C-31-42-19-37-7-43C0-54-3-66-10-72L-34-70z', black);
+      shape('M-7-50C4-62 26-56 42-34C30-24 6-24-3-34C-8-40-9-45-7-50z', '#2f6f9c');
+      ctx.fillStyle = white; ctx.fill(new Path2D('M-3-47C5-55 17-51 21-44C13-39 3-39-3-47z'));
+      ctx.strokeStyle = '#7fd0ff'; ctx.lineWidth = 2; ctx.stroke(new Path2D('M8-33Q22-30 36-34'));
+      shape('M-40-84L-64-74L-39-69z', '#6f7194');
+      ellipse(ctx, -23, -80, 24.5, 22.5, INK); ellipse(ctx, -23, -80, 22, 20, black); ellipse(ctx, -20, -92, 9, 4.5, 'rgba(120,170,255,.4)', 0.2);
+      ellipse(ctx, -29, -82, 6.6, 7, white); ellipse(ctx, -30.5, -81.5, 4, 4.6, INK); ellipse(ctx, -32, -83.5, 1.5, 1.5, '#ffffff');
+      break;
+    }
     case 'plush_bear':
       body('#a9703f', '#e8c79a'); feet('#e8c79a');
       for (const d of [-1, 1]) { ellipse(ctx, d * 23, -86, 11.5, 11.5, INK); ellipse(ctx, d * 23, -86, 9, 9, '#a9703f'); ellipse(ctx, d * 23, -86, 5, 5, '#e8c79a'); }

@@ -268,6 +268,10 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .entry .fans .portrait { width: 40px; height: 45px; }
 .entry .to-go { display: flex; align-items: center; gap: 10px; width: 100%; font-weight: 700; white-space: nowrap; }
 .entry .to-go .meter { flex: 1; }
+.overheard { width: 100%; max-height: 300px; overflow-y: auto; display: grid; gap: 8px; text-align: left; }
+.overheard blockquote { margin: 0; padding: 9px 12px; display: grid; gap: 3px; border-radius: 12px; background: #1d1a55; }
+.overheard p { font-size: 15px; line-height: 1.3; color: #c9c4ee; padding-left: 14px; }
+.overheard .own { padding-left: 0; font-weight: 700; color: var(--cream); }
 .win { display: grid; justify-items: center; gap: 12px; }
 .win canvas { border-radius: 12px; border: 3px solid var(--amber); }
 /* A packed night has a lot to say, so everything sits a little closer. */

@@ -1,5 +1,7 @@
 import { BALANCE } from '../data/balance';
 import { PAGES } from '../data/book';
+import { voicesOf } from '../data/chatter';
+import type { Chat } from '../data/chatter';
 import type { PageId } from '../data/book';
 import { addDecor } from './progress';
 import type { Save } from './save';
@@ -26,6 +28,9 @@ export const newBook = (): Book => ({ visits: {}, best: {}, used: {}, good: {}, 
 export const stampKey = (page: PageId, id: string): string => `${page}:${id}`;
 export const stamped = (save: Save, page: PageId, id: string): boolean => save.book.stamps.includes(stampKey(page, id));
 
+/** What the player has overheard somebody say. */
+export const overheard = (save: Save, who: string): Chat[] => voicesOf(who).filter((c) => c.id in save.heard);
+
 /** How far along an entry is, as a count and a goal. */
 export function progressOn(save: Save, page: PageId, id: string): { now: number; goal: number } {
   const { book } = save;
@@ -35,6 +40,7 @@ export function progressOn(save: Save, page: PageId, id: string): { now: number;
     case 'food': return { now: book.good[id] ?? 0, goal: b.uses };
     case 'nights': return { now: book.nights[id] ?? 0, goal: b.night };
     case 'specials': return { now: book.specials[id] ?? 0, goal: b.special };
+    case 'gossip': return { now: overheard(save, id).length, goal: 1 };
   }
 }
 

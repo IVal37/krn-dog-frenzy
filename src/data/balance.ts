@@ -64,10 +64,11 @@ export const BALANCE = {
   /** An XL dog, with a third filling in the middle. `length` is next to a normal one, and `tip` multiplies what it earns. */
   xl: { day: 22, chance: 0.12, length: 1.3, tip: 1.4, seconds: 25 },
   /**
-   * Chatter in the line. Seconds before the first conversation and between them, how long a line stays up, how likely
-   * a conversation is by how particular it is, and how many days until one is as likely as if it were new.
+   * Chatter in the line. Seconds before the first conversation and between them, how long a line stays up, how much
+   * likelier a conversation is for naming somebody, for suiting a mood or the night, and for earning a stamp, and how
+   * many days until one is as likely as if it were new.
    */
-  chatter: { first: 1.5, gap: [4, 8], read: { base: 1.1, letter: 0.05 }, weights: [1, 3, 20], forget: 8 },
+  chatter: { first: 1.5, gap: [4, 8], read: { base: 1.1, letter: 0.05 }, named: 10, mood: 2, stamp: 2, forget: 8 },
   /** What earns a stamp in the book. */
   book: { good: 90, uses: 5, night: 85, special: 3 },
   /** The first day whose shop, the evening before it, has each part. */

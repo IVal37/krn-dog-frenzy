@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/data/balance';
-import { CHATTER } from '../src/data/chatter';
+import { CHATTER, voicesOf } from '../src/data/chatter';
+import { page } from '../src/data/book';
 import type { Chat } from '../src/data/chatter';
 import { CLOSERS, CRITIC, CUSTOMERS } from '../src/data/customers';
 import { FESTIVALS } from '../src/data/festivals';
 import { TWISTS } from '../src/data/nights';
-import { castings, Chatter, pickChat } from '../src/logic/chatter';
+import { overheard, stampAll, stamped } from '../src/logic/book';
+import { castings, Chatter, earns, pickChat } from '../src/logic/chatter';
 import { newSave, parseSave } from '../src/logic/save';
 import type { Save } from '../src/logic/save';
 import { closeDay, Shift } from '../src/logic/shift';
@@ -18,7 +20,7 @@ const stars = Object.fromEntries(everyone.map((c) => [c.id, 2]));
 const shift = (over: Partial<Save> = {}) => new Shift({ ...newSave(), day: 33, rank: 23, stars: { ...stars }, ...over }, () => 0.5);
 let n = 0;
 const at = (id: string, over: Partial<Order> = {}): Order =>
-  ({ id: ++n, who: [...everyone, CRITIC].find((c) => c.id === id)!, exact: CLOSERS.some((c) => c.id === id) || id === 'critic', stage: 'queue', ...over }) as Order;
+  ({ id: ++n, who: [...everyone, CRITIC].find((c) => c.id === id)!, exact: CLOSERS.some((c) => c.id === id) || id === 'critic', critic: id === 'critic', stage: 'queue', ...over }) as Order;
 const says = (line: (Order | null)[], s = shift(), chats?: Chat[]) => castings(line, s, chats).map((x) => x.chat.id);
 
 describe('conversations', () => {
@@ -29,7 +31,7 @@ describe('conversations', () => {
     for (const c of CHATTER) {
       expect(c.lines.length, c.id).toBeGreaterThan(1);
       for (const l of c.lines) expect(l.length, l).toBeLessThanOrEqual(60);
-      for (const role of c.cast) expect(['any', 'new'].includes(role) || tempers.has(role) || role in stars, `${c.id}: ${role}`).toBe(true);
+      for (const role of c.cast) expect(['any', 'new'].includes(role) || tempers.has(role) || role in stars || role === 'critic', `${c.id}: ${role}`).toBe(true);
       if (c.night) expect(nights.has(c.night), c.id).toBe(true);
       for (const id of c.after ?? []) expect(CHATTER.some((x) => x.id === id), id).toBe(true);
     }
@@ -53,7 +55,9 @@ describe('conversations', () => {
     expect(says([at('jun'), at('minji')], first)).not.toContain('homework');
     expect(says([at('jun'), at('minji')], first)).toContain('busy');
     expect(says([at('jun'), at('minji')])).not.toContain('busy');
-    expect(says([at('jun'), at('critic')])).toEqual([]);
+    // A critic has things to say, but no small talk.
+    expect(castings([at('jun'), at('critic')], shift()).every((x) => x.cast.some((o) => x.chat.cast.includes(o.who.id)))).toBe(true);
+    expect(says([at('jun'), at('critic')])).not.toContain('smell');
     expect(says([at('jun'), at('luna')], shift({ stars: { jun: 1 } }))).toEqual([]);
     expect(says([at('jun'), at('dae')])).not.toContain('umbrella');
     expect(says([at('jun'), at('dae')], shift({ day: 10 }))).toContain('umbrella');
@@ -110,6 +114,45 @@ describe('conversations', () => {
   it('survive old and damaged saves', () => {
     expect(parseSave('{"v":1,"day":9,"rank":7,"points":20,"money":40}')!.heard).toEqual({});
     expect(parseSave('{"v":1,"day":9,"rank":7,"points":20,"money":40,"heard":{"smell":3,"x":"no"}}')!.heard).toEqual({ smell: 3 });
+  });
+});
+
+describe('the Gossip page', () => {
+  it('has several things to overhear from everybody, whoever they stand next to', () => {
+    expect(page('gossip').entries).toHaveLength(32);
+    for (const id of page('gossip').entries) {
+      expect(voicesOf(id).filter((c) => c.cast.includes('any')).length, id).toBeGreaterThan(1);
+      expect(voicesOf(id).length, id).toBeGreaterThan(2);
+    }
+  });
+
+  it('stamps somebody once one of their lines has been heard, on the same night', () => {
+    const s = shift({ stars: { minji: 2, jun: 2, dae: 2 } });
+    const [talk] = castings([at('minji'), at('dae')], s).filter((x) => x.chat.id === 'minji-library');
+    expect(earns(talk, s)).toBe(true);
+    s.heard.push('smell', 'minji-library');
+    // Nothing more to earn from the same person tonight.
+    expect(castings([at('minji'), at('dae')], s).filter((x) => x.chat.id === 'minji-lucky-bow').some((x) => earns(x, s))).toBe(false);
+    expect(closeDay(s).stamps).toEqual([{ page: 'gossip', id: 'minji' }]);
+    expect(overheard(s.save, 'minji').map((c) => c.id)).toEqual(['minji-library']);
+    expect(stamped(s.save, 'gossip', 'dae')).toBe(false);
+    // Two friends talking stamps them both.
+    s.save.heard.homework = 34;
+    expect(stampAll(s.save).stamps).toEqual([{ page: 'gossip', id: 'jun' }]);
+  });
+
+  it('gives the magpie for a full page', () => {
+    const { save } = shift();
+    for (const id of page('gossip').entries) save.heard[voicesOf(id)[0].id] = 3;
+    expect(stampAll(save).pages).toEqual(['gossip']);
+    expect(save.decor).toEqual(['buddy_magpie']);
+  });
+
+  it('brings up what still earns a stamp more often', () => {
+    const line = [at('minji'), at('dae')];
+    const share = (s: Shift) => { let k = 0; for (let i = 0; i < 500; i++) if (/^minji-/.test(pickChat(line, s, () => (i + 0.5) / 500)!.chat.id)) k++; return k / 500; };
+    expect(share(shift())).toBeGreaterThan(0.25);
+    expect(share(shift({ heard: { homework: 20 } }))).toBeLessThan(share(shift()));
   });
 });
 

@@ -8,7 +8,8 @@ import { eatTime, isLead, leadOf, orderOf, verdictOf } from '../logic/shift';
 import type { Order, Shift } from '../logic/shift';
 import type { Extra } from '../logic/extras';
 import { fillingsOn } from '../logic/tickets';
-import { AMBER, box, clamp, CREAM, ease, ellipse, INK, mix, PINK, TEAL, text } from '../render/draw';
+import { at } from '../render/art';
+import { AMBER, box, clamp, CREAM, DISPLAY, ease, ellipse, INK, mix, PINK, TEAL, text } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
 import { drawBubble, placeBubble, rowsOf } from '../render/bubble';
 import { drawCustomer, heightOf } from '../render/customer';
@@ -361,7 +362,7 @@ export class OrderStation implements Station {
   }
 
   /** What somebody in the line is saying to the person next to them. */
-  private gossip(ctx: Ctx, { by, text: said, t, lasts }: Saying): void {
+  private gossip(ctx: Ctx, { by, text: said, t, lasts, stamps }: Saying): void {
     const x = this.spots.get(by.id);
     if (x === undefined) return;
     const top = (o: Order) => COUNTER_Y - (heightOf(o.who.look) + 8) * this.size;
@@ -392,6 +393,13 @@ export class OrderStation implements Station {
     ctx.globalAlpha = clamp((lasts - t) / 0.18, 0, 1);
     drawBubble(ctx, r, from, tip, { radius: 15, fill: CREAM, line: 3, tail: 9 });
     rows.forEach((row, i) => text(ctx, row, r.x + w / 2, y + 8 + SAY.row * (i + 0.5), SAY.size, INK, { weight: 600 }));
+    // The same ink as in the stamp book, thumped on the corner.
+    const thump = stamps ? clamp((t - 0.7) / 0.22, 0, 1) : 0;
+    if (thump) at(ctx, Math.min(r.x + w + 10, 990), Math.max(y + 4, 116), this.app.fx.calm ? 1 : 2 - thump, -0.28, () => {
+      ctx.globalAlpha *= thump;
+      ellipse(ctx, 0, 0, 17, 17, '#d8203a'); ellipse(ctx, 0, 0, 14.5, 14.5, '#fff3dc');
+      text(ctx, 'KRN', 0, 1, 12, '#d8203a', { font: DISPLAY, weight: 400 });
+    });
     ctx.restore();
   }
 

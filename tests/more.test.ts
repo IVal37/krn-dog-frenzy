@@ -452,10 +452,10 @@ describe('the stamp book', () => {
 
   it('has a page for everything, and prizes the claw machine never gives', () => {
     for (const p of PAGES) { expect(new Set(p.entries).size).toBe(p.entries.length); expect(decor(p.prize)).toMatchObject({ page: p.id }); }
-    expect(PAGES.map((p) => p.entries.length)).toEqual([32, 37, 10, 31]);
+    expect(PAGES.map((p) => p.entries.length)).toEqual([32, 37, 10, 31, 32]);
     expect(page('food').entries).not.toContain('plain');
     expect(PLUSHIES.some((id) => decor(id)!.page)).toBe(false);
-    expect(DECOR.filter((d) => d.page)).toHaveLength(4);
+    expect(DECOR.filter((d) => d.page)).toHaveLength(5);
   });
 
   it('survives old and damaged saves', () => {

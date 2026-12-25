@@ -5,7 +5,7 @@ import { INGREDIENTS } from './ingredients';
 import { TWISTS } from './nights';
 import { RECIPES } from './recipes';
 
-export type PageId = 'customers' | 'food' | 'nights' | 'specials';
+export type PageId = 'customers' | 'food' | 'nights' | 'specials' | 'gossip';
 
 /** The stamp book. A page is finished once everything on it is stamped, and wins its `prize`, a decoration. */
 export const PAGES: { id: PageId; name: string; how: string; prize: string; entries: string[] }[] = [
@@ -13,5 +13,6 @@ export const PAGES: { id: PageId; name: string; how: string; prize: string; entr
   { id: 'food', name: 'Ingredients', how: 'Use something in 5 orders that score 90 or more to stamp it.', prize: 'lights_chilli', entries: [...INGREDIENTS.filter((i) => i.id !== 'plain'), ...EXTRAS].map((i) => i.id) },
   { id: 'nights', name: 'Nights', how: 'Average 85 or more on a night to stamp it.', prize: 'counter_starry', entries: [...FESTIVALS, ...TWISTS].map((n) => n.id) },
   { id: 'specials', name: 'Specials', how: 'Serve a special 3 times with a score of 90 or more to stamp it.', prize: 'sign_crown', entries: Object.keys(RECIPES) },
+  { id: 'gossip', name: 'Gossip', how: 'Stay at the counter while people wait. Overhear somebody say something only they would say to stamp them.', prize: 'buddy_magpie', entries: [...CUSTOMERS, ...CLOSERS, CRITIC].map((c) => c.id) },
 ];
 export const page = (id: PageId) => PAGES.find((p) => p.id === id)!;
