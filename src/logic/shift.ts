@@ -240,6 +240,8 @@ export class Shift {
   readonly festival: FestivalId | null;
   readonly twist: TwistId | null;
   readonly craving: string | null;
+  /** Conversations in the line that the player has heard tonight. */
+  readonly heard: string[] = [];
   /** While true nobody new arrives. */
   hold = false;
   onArrive: (o: Order) => void = () => {};
@@ -373,10 +375,9 @@ export class Shift {
     return BALANCE.fry.target[o.ticket.fry] - fryZones(o.exact, o.perks.green).perfect;
   }
 
-  /** Whether any side in the oil has reached the green, so it wants flipping or taking out. */
-  get due(): boolean {
-    return this.at('frying').some((o) => o.dog.cook[o.dog.side] >= this.greenFrom(o));
-  }
+  /** Whether the side in the oil has reached the green, so it wants flipping or taking out. */
+  isDue(o: Order): boolean { return o.stage === 'frying' && o.dog.cook[o.dog.side] >= this.greenFrom(o); }
+  get due(): boolean { return this.at('frying').some((o) => this.isDue(o)); }
 
   /** Every drink and side being made, and who it is for. */
   get making(): { o: Order; e: Extra }[] { return this.tickets.flatMap((o) => o.extras.filter((e) => e.score === null).map((e) => ({ o, e }))); }
@@ -507,6 +508,7 @@ export function closeDay(shift: Shift): DayReport {
   save.served += served.length;
   save.boosts = [];
   save.prize = null;
+  for (const id of shift.heard) save.heard[id] = save.day;
   const last = served.find((o) => o.closer)?.who.id;
   if (last) save.closers = [...save.closers.filter((id) => id !== last), last];
   save.day++;

@@ -42,13 +42,15 @@ export interface Save {
   special: string | null;
   /** Closers in the order they last came, so that they take turns. */
   closers: string[];
+  /** Conversations between customers that have been heard, and the day they last were. */
+  heard: Record<string, number>;
   book: Book;
 }
 
 export const newSave = (): Save => ({
   v: 1, day: 1, rank: 1, points: 0, money: 0, served: 0, stars: {}, upgrades: [],
   decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], catches: 0, played: 0, toured: false,
-  seen: [], recipes: [], special: null, closers: [], book: newBook(),
+  seen: [], recipes: [], special: null, closers: [], heard: {}, book: newBook(),
 });
 
 const KEY = 'krn-dog-frenzy';
@@ -101,6 +103,7 @@ export function parseSave(text: string | null): Save | null {
       seen: known<string>(d.seen, () => true),
       recipes, special: d.special && recipes.includes(d.special) ? d.special : null,
       closers: known<string>(d.closers, () => true),
+      heard: counts(d.heard),
       book: parseBook(d.book),
       stars: d.stars && typeof d.stars === 'object' ? d.stars : {},
       upgrades: Array.isArray(d.upgrades) ? d.upgrades : [],

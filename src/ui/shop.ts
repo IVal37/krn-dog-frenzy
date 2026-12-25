@@ -157,14 +157,14 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
       },
       paint: () => {
         const state = save.upgrades.includes(u.id) ? 'owned' : u.needs && !save.upgrades.includes(u.needs) ? 'locked' : save.money < u.price ? 'short' : 'can';
-        const status = { owned: 'owned', locked: 'needs the third fryer', short: `${money(u.price)}, not enough money`, can: `buy for ${money(u.price)}` }[state];
+        const status = { owned: 'owned', locked: `needs the ${UPGRADES.find((x) => x.id === u.needs)?.name.toLowerCase()}`, short: `${money(u.price)}, not enough money`, can: `buy for ${money(u.price)}` }[state];
         return {
           state, label: `${u.name}. ${u.text} ${status}`,
           inside: [picture(u.id, 92), state === 'owned' ? price(picture('check', 32)) : state === 'locked' ? price(picture('lock', 26), `$${u.price}`) : price(`$${u.price}`)],
         };
       },
     }));
-    body.replaceChildren(h('div', { class: `shop${tiles.length > 8 ? ' five' : ''}` }, ...tiles.map((t) => t.el)), strip);
+    body.replaceChildren(h('div', { class: `shop${tiles.length > 10 ? ' six' : tiles.length > 8 ? ' five' : ''}` }, ...tiles.map((t) => t.el)), strip);
     return all;
   };
 

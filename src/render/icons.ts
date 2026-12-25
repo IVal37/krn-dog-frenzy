@@ -1,5 +1,5 @@
 import { at, clearSprites, form, halo, oval, rod, rr, shine, stamp } from './art';
-import { AMBER, CREAM, DISPLAY, INK, mix, noise, PINK, text } from './draw';
+import { ALERT, AMBER, CREAM, DISPLAY, INK, mix, noise, PINK, text } from './draw';
 import type { Ctx } from './draw';
 import { paintFood, paintShaker } from './food';
 import { edge } from './people/brush';
@@ -146,6 +146,10 @@ const PICTURES = {
     form(ctx, rr(-22, 8, 44, 9, 4), '#7f86b4');
     form(ctx, rr(-2, -14, 4, 5, 1.5), STEEL); form(ctx, oval(0, -15, 4.6, 3.8), PINK);
     for (const d of [-1, 1]) rod(ctx, `M${d * 15}-12L${d * 20}-17M${d * 19}-5L${d * 24}-7`, CREAM, 2.6);
+  },
+  baskets(ctx) {
+    ctx.translate(-1, 2); basket(ctx, () => cornDog(ctx, -8, -8, 0.7, 1.75));
+    form(ctx, oval(15, -14, 11), ALERT); text(ctx, '!', 15, -13.4, 18, '#ffffff', { weight: 700 });
   },
   timer(ctx) {
     form(ctx, rr(-6, -24, 12, 7, 2.5), STEEL); form(ctx, oval(0, 2, 20), PINK); form(ctx, oval(0, 2, 14.5), CREAM, { line: 1.4 });

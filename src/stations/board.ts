@@ -1,7 +1,7 @@
 import type { App, DropArea } from '../app';
 import { BALANCE } from '../data/balance';
 import { item } from '../data/ingredients';
-import { rowsFor, startLayer } from '../logic/dog';
+import { isEmpty, rowsFor, startLayer } from '../logic/dog';
 import type { Dog } from '../logic/dog';
 import { addFront, addRolled, smooth } from '../logic/grid';
 import { AMBER, box, clamp, DISPLAY, ease, ellipse, INK, inside, TEAL, text } from '../render/draw';
@@ -9,10 +9,9 @@ import type { Ctx, Point, Rect } from '../render/draw';
 import { drawDog, halfOf, HL, R, roomFor, stickOf } from '../render/dog';
 import { drawIcon, drawShaker, SHELF } from '../render/food';
 import { seat } from '../render/drops';
-import { drawPan } from '../render/pan';
-import { middle } from '../render/pointers';
+import { drawBoard, drawPan } from '../render/pan';
 import type { Cue } from '../render/pointers';
-import { AREAS, areaAt, drawAreas, drawSpreadMap, LEAVES, SPOT } from './common';
+import { areaAt, binAt, BINS, drawAreas, drawSpreadMap, LEAVES, SPOT } from './common';
 
 /** These are laid out in a tray and the dog is rolled in them. Sauces and toppings are used by hand. */
 const ROLLED = ['batter', 'coating', 'dusting'];
@@ -90,6 +89,8 @@ export class Board {
     const x = this.cx + this.hl * this.scale + 40;
     return { x, y: this.cy - 46, w: (this.reach + 12 - this.hl) * this.scale - 40, h: 92 };
   }
+  /** The dog is off the board, in the player's hand. */
+  get lifted(): boolean { return !!this.held?.moved && !this.held.back; }
   private measure(dog: Dog): void { this.hl = halfOf(dog); this.reach = stickOf(dog); }
 
   private get rolled(): boolean { return !!this.tool && isRolled(this.tool); }
@@ -100,11 +101,11 @@ export class Board {
     return pos > -0.1 && pos < 1.1 && Math.abs(p.y - this.cy) < R * this.scale + pad;
   }
 
-  /** Whether a bottle or shaker held here has the dog under it. There is plenty of room above, but the shelf is close below. */
+  /** Whether a bottle or shaker held here has the dog under it. Others stand close behind it and in front of it. */
   private under(p: Point): boolean {
     const pos = this.posOf(p.x);
     const dy = p.y - this.cy;
-    return pos > -0.1 && pos < 1.1 && dy > -R * this.scale - 130 && dy < R * this.scale + 60;
+    return pos > -0.1 && pos < 1.1 && dy > -R * this.scale - 74 && dy < R * this.scale + 60;
   }
 
   /** Whether a bottle or shaker is away from its shelf. */
@@ -204,6 +205,16 @@ export class Board {
     if (this.rolled && this.over(p)) startLayer(dog, this.tool!);
   }
 
+  /** Starts rolling with a pointer that came down elsewhere, once it reaches the dog. Says whether it has. */
+  join(p: Point, dog: Dog): boolean {
+    this.measure(dog);
+    if (!this.rolled || !this.over(p, 10)) return false;
+    this.p = p;
+    this.pressed = true;
+    startLayer(dog, this.tool!);
+    return true;
+  }
+
   move(p: Point, dog: Dog): void {
     const { held } = this;
     if (this.hand) {
@@ -269,7 +280,8 @@ export class Board {
       return;
     }
     // Over an area the dog settles into it, so it is clear where it will land.
-    const place = area === 'on' ? seat(LEAVES[this.to].on, SPOT) : area ? { at: { x: middle(AREAS.trash).x - 4, y: AREAS.trash.y + 22 }, size: 0.17 } : null;
+    const bin = binAt(BINS.floor);
+    const place = area === 'on' ? seat(LEAVES[this.to].on, SPOT) : area ? { at: { x: bin.x - 4, y: bin.y - 10 }, size: 0.143 * bin.size } : null;
     held.size = ease(held.size, place ? place.size * roomFor(dog) : HELD, dt, 16);
     const k = held.size / this.scale;
     const to = place?.at ?? { x: held.at.x - held.grip.x * k, y: held.at.y - held.grip.y * k };
@@ -377,15 +389,7 @@ export class Board {
   }
 
   private wood(ctx: Ctx, area: Rect): void {
-    const { cx } = this;
-    ctx.fillStyle = 'rgba(20,18,45,.35)';
-    ctx.beginPath(); ctx.roundRect(area.x + 4, area.y + 10, area.w, area.h, 26); ctx.fill();
-    box(ctx, area, 22, '#f0cf98', '#b67c42', 3);
-    ctx.strokeStyle = 'rgba(150,90,40,.22)'; ctx.lineWidth = 2;
-    for (let i = 1; i < 6; i++) {
-      const y = area.y + i * 31;
-      ctx.beginPath(); ctx.moveTo(area.x + 12, y); ctx.bezierCurveTo(cx - 100, y + 7, cx + 80, y - 7, area.x + area.w - 12, y); ctx.stroke();
-    }
+    drawBoard(ctx, area);
   }
 
   draw(ctx: Ctx, dog: Dog, { slots, ready, can }: { slots: boolean; ready: boolean; can: boolean }): void {
@@ -410,7 +414,7 @@ export class Board {
     }
 
     // The number on its ticket, so the two are easy to match.
-    const tag = { x: area.x + 14, y: area.y + 12 };
+    const tag = { x: area.x + 8, y: area.y + 30 };
     ellipse(ctx, tag.x, tag.y, 23, 23, INK); ellipse(ctx, tag.x, tag.y, 20, 20, AMBER);
     text(ctx, String(this.app.active!.id), tag.x, tag.y + 1, 23, INK, { font: DISPLAY, weight: 400 });
 
@@ -426,6 +430,16 @@ export class Board {
       ctx.save();
       ctx.shadowColor = TEAL; ctx.shadowBlur = 14 + pulse * 14;
       box(ctx, { x, y: cy - 15, w: cx + (this.reach + 6) * s - x, h: 30 }, 15, 'rgba(46,230,214,.3)', TEAL, 4);
+      ctx.restore();
+    }
+    if (this.pan && out > 0.5) {
+      // It lies in the tray, not on the picture of one.
+      const now = ctx.getTransform().a;
+      ctx.save();
+      ctx.shadowColor = 'rgba(44,14,24,.6)'; ctx.shadowBlur = 16 * now; ctx.shadowOffsetY = 9 * now;
+      ctx.fillStyle = 'rgba(44,14,24,.5)';
+      const r = (isEmpty(dog) ? 7 : dog.batter ? R - 6 : 28) * s;
+      ctx.beginPath(); ctx.roundRect(cx + dx - hl * s + 8, cy + dy - r, hl * 2 * s - 16, r * 2, r); ctx.fill();
       ctx.restore();
     }
     drawDog(ctx, dog, cx + dx, cy + dy, s, this.roll, slots);

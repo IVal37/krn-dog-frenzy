@@ -2,12 +2,15 @@ import type { App, Station } from '../app';
 import { BALANCE } from '../data/balance';
 import type { StepId } from '../data/lessons';
 import { falloff } from '../logic/scoring';
+import { Chatter } from '../logic/chatter';
+import type { Saying } from '../logic/chatter';
 import { eatTime, isLead, leadOf, orderOf, verdictOf } from '../logic/shift';
 import type { Order, Shift } from '../logic/shift';
 import type { Extra } from '../logic/extras';
 import { fillingsOn } from '../logic/tickets';
 import { AMBER, box, clamp, CREAM, ease, ellipse, INK, mix, PINK, TEAL, text } from '../render/draw';
-import type { Ctx, Point } from '../render/draw';
+import type { Ctx, Point, Rect } from '../render/draw';
+import { drawBubble, placeBubble, rowsOf } from '../render/bubble';
 import { drawCustomer, heightOf } from '../render/customer';
 import type { Mood } from '../render/customer';
 import { drawDog, roomFor } from '../render/dog';
@@ -31,6 +34,9 @@ const WALK = 2.8;
 /** Where people let go of their stick as they walk past the tin. */
 const LET_GO = 185;
 
+/** Size of what people say to each other, and how far apart its rows are, and how long the bubble's tail is. */
+const SAY = { size: 17, row: 21, tail: 13 };
+
 /** What stands on the counter: a dog on its plate, or a finished drink or side. */
 interface Placed { o: Order; extra: Extra | null; at: Point }
 
@@ -50,10 +56,13 @@ export class OrderStation implements Station {
   private tosses = new Map<number, number>();
   private jolt = 1;
   private day: Shift | null = null;
+  private chatter: Chatter | null = null;
+  /** Where the line being said is shown, next to whoever says it. */
+  private bubble: { of: string; rows: string[]; dx: number; y: number; w: number; h: number } | null = null;
 
   constructor(private app: App) {}
 
-  enter(): void { this.carry = null; }
+  enter(): void { this.carry = null; this.chatter?.again(); }
 
   /** How far through their food a customer is, or null when they aren't eating. */
   private meal(o: Order): number | null {
@@ -177,6 +186,7 @@ export class OrderStation implements Station {
       // Order numbers start again each day.
       this.day = this.app.shift;
       for (const m of [this.spots, this.hops, this.bites, this.slips, this.slipX, this.grips, this.tosses]) m.clear();
+      this.chatter = new Chatter(this.day);
     }
     this.jolt += dt;
     for (const [id, t] of this.tosses) {
@@ -203,6 +213,9 @@ export class OrderStation implements Station {
     const gap = Math.min(178, 800 / Math.max(1, staying.length));
     this.size = ease(this.size, Math.min(1, gap / 135), dt, 5);
     staying.forEach((o, i) => this.spots.set(o.id, ease(this.spots.get(o.id) ?? 1120, 150 + i * gap, dt, 5)));
+    // Nobody talks over an order, or while the tutorial is explaining things.
+    if (this.app.writing) this.chatter?.again();
+    else if (!this.app.shift.open.some((o) => o.guided)) this.chatter?.update(dt, staying.map((o) => (o.stage === 'served' || (this.spots.get(o.id) ?? 1120) > 990 ? null : o)));
     for (const o of shown) {
       if (!this.leaving(o)) continue;
       const x = (this.spots.get(o.id) ?? 0) - 420 * dt;
@@ -233,6 +246,7 @@ export class OrderStation implements Station {
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, 1010, COUNTER_Y); ctx.clip();
     festivalBehind(ctx, shift.festival, this.app.fx.calm ? 3 : clock);
+    const saying = this.app.writing ? null : this.chatter?.saying;
     for (const o of this.shown()) {
       const x = this.spots.get(o.id);
       if (x === undefined) continue;
@@ -241,7 +255,7 @@ export class OrderStation implements Station {
       const score = o.stage === 'served' ? verdictOf(o).total : 0;
       const meal = this.meal(o);
       const mood: Mood = meal !== null ? 'calm' : o.stage === 'served' ? (score >= 80 ? 'happy' : score < 50 ? 'sad' : 'calm') : o === this.talking ? 'happy' : this.patience(o) < 50 ? 'waiting' : 'calm';
-      drawCustomer(ctx, o.who.look, x, COUNTER_Y + 4 + bob, this.size * (1 + hop), mood, (clock + o.id * 1.3) % 4 < 0.13, meal === null ? null : this.app.fx.calm ? 0.4 : chewing(this.course(o).part));
+      drawCustomer(ctx, o.who.look, x, COUNTER_Y + 4 + bob, this.size * (1 + hop), mood, (clock + o.id * 1.3) % 4 < 0.13, meal !== null ? (this.app.fx.calm ? 0.4 : chewing(this.course(o).part)) : saying?.by === o && !this.app.fx.calm && saying.t < saying.lasts - 0.9 ? 0.12 + 0.3 * Math.abs(Math.sin(saying.t * 9)) : null);
       if (shift.festival === 'rain') drawUmbrella(ctx, x, COUNTER_Y - (heightOf(o.who.look) + 6) * this.size + bob, this.size * 0.95, o.id);
     }
     // Food goes in front of everyone, or the next customer along would hide it.
@@ -267,6 +281,7 @@ export class OrderStation implements Station {
     for (const o of this.waiting) if (o !== this.talking) this.label(ctx, o);
     const { talking } = this;
     if (talking) { this.label(ctx, talking); this.speech(ctx, talking); }
+    if (saying) this.gossip(ctx, saying);
 
     const { placed } = this;
     const badge = (o: Order, x: number, y: number) => {
@@ -333,13 +348,7 @@ export class OrderStation implements Station {
     const head = COUNTER_Y - (heightOf(o.who.look) + 8) * this.size;
     const left = clamp(x - 40, 10, 1000 - w);
     const top = Math.max(102, head - h - 14);
-    ctx.beginPath();
-    ctx.moveTo(x - 4, top + h - 6); ctx.lineTo(x + 26, top + h - 6); ctx.lineTo(x + 2, top + h + 20); ctx.closePath();
-    ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.stroke();
-    box(ctx, { x: left, y: top, w, h }, 20, '#ffffff', INK, 4);
-    ctx.beginPath();
-    ctx.moveTo(x - 2, top + h - 4); ctx.lineTo(x + 24, top + h - 4); ctx.lineTo(x + 3, top + h + 17); ctx.closePath();
-    ctx.fillStyle = '#ffffff'; ctx.fill();
+    drawBubble(ctx, { x: left, y: top, w, h }, x + 11, { x: x + 2, y: top + h + 20 });
     all.slice(0, writing.lines).forEach((id, i) => {
       const cx = left + 35 + (i % perRow) * 50;
       const cy = top + 33 + Math.floor(i / perRow) * 50;
@@ -351,12 +360,55 @@ export class OrderStation implements Station {
     });
   }
 
+  /** What somebody in the line is saying to the person next to them. */
+  private gossip(ctx: Ctx, { by, text: said, t, lasts }: Saying): void {
+    const x = this.spots.get(by.id);
+    if (x === undefined) return;
+    const top = (o: Order) => COUNTER_Y - (heightOf(o.who.look) + 8) * this.size;
+    const of = `${by.id}:${said}`;
+    if (this.bubble?.of !== of) {
+      ctx.font = `600 ${SAY.size}px "IBM Plex Sans KR"`;
+      const ways = [1, 2, 3].map((n) => rowsOf(said, n)).filter((rows, i, all) => !i || rows.length > all[i - 1].length);
+      const sizes = ways.map((rows) => ({ w: Math.max(...rows.map((r) => ctx.measureText(r).width)) + 28, h: rows.length * SAY.row + 14 + SAY.tail }));
+      // It keeps off order numbers first, then faces.
+      const { n, r } = placeBubble(sizes, { x, y: top(by) - 14 }, { x: 8, y: 99, w: 994, h: 200 }, this.shown().flatMap((o) => {
+        const at = this.spots.get(o.id) ?? -200;
+        const head = { r: { x: at - 62 * this.size, y: top(o), w: 124 * this.size, h: COUNTER_Y - top(o) }, matters: 1 };
+        return o.stage === 'served' ? [head] : [head, { r: this.tag(o, at), matters: 5 }];
+      }));
+      this.bubble = { of, rows: ways[n], dx: r.x - x, y: r.y, w: r.w, h: r.h - SAY.tail };
+    }
+    const { rows, dx, y, w, h } = this.bubble;
+    const r = { x: clamp(x + dx, 8, 1002 - w), y, w, h };
+    const from = clamp(x, r.x + 26, r.x + w - 26);
+    // The tail is shorter when there is no room above their order number.
+    const tip = { x: clamp(x, from - 16, from + 16), y: clamp(this.tag(by, x).y + 5, y + h + 5, y + h + SAY.tail) };
+    ctx.save();
+    if (!this.app.fx.calm) {
+      // It pops up from its tail, and fades at the end.
+      const grown = 1 - (1 - clamp(t / 0.16, 0, 1)) ** 3;
+      ctx.translate(tip.x, tip.y); ctx.scale(grown, grown); ctx.translate(-tip.x, -tip.y);
+    }
+    ctx.globalAlpha = clamp((lasts - t) / 0.18, 0, 1);
+    drawBubble(ctx, r, from, tip, { radius: 15, fill: CREAM, line: 3, tail: 9 });
+    rows.forEach((row, i) => text(ctx, row, r.x + w / 2, y + 8 + SAY.row * (i + 0.5), SAY.size, INK, { weight: 600 }));
+    ctx.restore();
+  }
+
+  /** Where a customer's order number is, or the sign that they want to order. */
+  private tag(o: Order, x: number): Rect {
+    const y = this.tagY(o);
+    if (o.stage === 'queue') return { x: x - 36, y: y - 27, w: 72, h: 66 };
+    const w = orderOf(o).length > 1 ? 96 : 60;
+    return { x: x - w / 2, y: y - 9, w, h: 40 };
+  }
+  private tagY(o: Order): number { return Math.max(108, COUNTER_Y - (heightOf(o.who.look) + 8) * this.size - 30); }
+
   private label(ctx: Ctx, o: Order): void {
     const x = this.spots.get(o.id);
     if (x === undefined) return;
     const waiting = o.stage === 'queue';
-    const top = COUNTER_Y - (heightOf(o.who.look) + 8) * this.size - 8;
-    const y = Math.max(108, top - 22);
+    const y = this.tagY(o);
     if (waiting) {
       const pulse = this.app.fx.calm ? 0 : Math.sin(this.app.clock * 6) * 2.5;
       const cy = y + 2 - pulse;

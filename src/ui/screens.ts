@@ -19,6 +19,7 @@ import { decor } from '../data/decor';
 import { page } from '../data/book';
 import { RECIPES } from '../data/recipes';
 import { recipeTicket } from '../logic/tickets';
+import { pausedNote } from './coach';
 import { entryName, entryPicture, inkStamp } from './book';
 import { h, levels, money, statBar } from './h';
 import { dogPicture } from './pictures';
@@ -43,7 +44,7 @@ export function guestScreen(g: Guest, ready: () => void): HTMLElement {
       h('h2', { id: 'guest-name' }, who.name), h('p', { class: 'job' }, g.title),
       h('blockquote', { id: 'guest-line' }, g.line),
       h('p', { class: 'fine' }, `${g.text} Like every closer, ${who.name} tips double but wants exact frying.`),
-      h('button', { class: 'main', onclick: ready }, 'Welcome!'))));
+      h('button', { class: 'main', onclick: ready }, 'Welcome!'), pausedNote())));
 }
 
 export function charmPicture(id: string, size: number): HTMLCanvasElement {

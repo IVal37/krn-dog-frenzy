@@ -8,7 +8,7 @@ import { BONUSES, RECIPES } from '../data/recipes';
 import { isLead, leadOf, orderOf, toMake } from '../logic/shift';
 import type { Order, Result, Shift } from '../logic/shift';
 import { hasBoost, specialOf } from '../logic/perks';
-import { fillingsOn } from '../logic/tickets';
+import { fillingsOn, linesOn } from '../logic/tickets';
 import { HOME } from '../logic/tutorial';
 import { iconUrl } from '../render/food';
 import { picture, symbol } from '../render/icons';
@@ -208,7 +208,7 @@ export class Hud {
     return h('button', { class: `mini${o.special ? ' special' : ''}${dogs.length > 1 ? ' pair' : ''}`, 'data-order': o.id, onclick: () => this.act.select(o), 'aria-label': `Order ${o.id}, ${o.who.name}: ${all}`, title: all },
       h('b', {}, `#${o.id}`), h('span', { class: 'who' }, h('span', {}, dogs.length > 1 ? `${dogs.indexOf(o) + 1}/2` : o.who.name), ...o.extras.map((e) => icon(e.id))),
       h('span', { class: `list${t.middle ? ' six' : ''}` }, ...[...fillingsOn(t), t.batter, t.coating].map(icon), levels(t.fry)),
-      h('span', { class: 'list' }, ...t.finish.map(icon)));
+      h('span', { class: `list${t.finish.length > 5 ? ' six' : ''}` }, ...(t.finish.length ? t.finish.map(icon) : [h('em', {}, 'Nothing on it')])));
   }
 
   /** Flies the picked ticket from its place on the rail to the big spot, and the old one the other way. */
@@ -266,7 +266,7 @@ export class Hud {
     const size = t.middle || dogs.length > 1 ? Math.min(21, Math.floor(190 / o.who.name.length)) : 21;
     const names = { dusting: 'Roll in', sauce: 'Drizzle', topping: 'Shake on' } as Record<string, string>;
     // The more there is on it, the closer together it goes.
-    const count = 3 + fillingsOn(t).length + t.finish.length + (extras.length ? 1 : 0);
+    const count = linesOn(t) + (extras.length ? 1 : 0);
     return h('div', { class: `ticket${count > 11 ? ' packed' : count > 10 || extras.length ? ' full' : ''}${dogs.length > 1 ? ' pair' : ''}` },
       h('h2', {}, h('span', { style: `font-size:${size}px` }, `#${o.id} ${o.who.name}`), t.middle && h('i', { class: 'xl', title: 'Three fillings' }, 'XL'), dogs.length > 1 && h('i', { title: 'One of two dogs for the same customer' }, `${dogs.indexOf(o) + 1} of 2`)),
       ribbon && h('p', { class: 'ribbon', title: ribbon.text }, picture('specials', 22), ribbon.name),
@@ -275,10 +275,11 @@ export class Hud {
       h('ul', { class: station === 'prep' ? 'now' : '' }, row(t.top, 'Left filling'), t.middle && row(t.middle, 'Middle filling'), row(t.bottom, 'Right filling'), row(t.batter, 'Batter'), row(t.coating, 'Coating')),
       h('ul', { class: station === 'fry' ? 'now' : '' },
         li(levels(t.fry), h('span', {}, h('small', {}, 'Fry both sides evenly'), fryLevel(t.fry).name))),
-      h('ol', { class: station === 'finish' ? 'now' : '' }, ...t.finish.map((id, i) => row(id, `${i + 1}. ${names[item(id).category]}`))),
+      h('ol', { class: station === 'finish' ? 'now' : '' }, ...t.finish.map((id, i) => row(id, `${i + 1}. ${names[item(id).category]}`)),
+        !t.finish.length && li(picture('finish', 32), h('span', {}, h('small', {}, 'Finish'), 'Nothing on it'))),
       extras.length > 0 && h('ul', { class: `extras${station === 'extras' ? ' now' : ''}` },
         li(...extras.map((e) => h('b', { class: e.score === null ? '' : 'made' }, h('img', { src: iconUrl(e.id), alt: '', width: 30, height: 30 }), e.score !== null && picture('check', 18))),
-          h('span', { class: extras.length > 1 ? 'two' : '' }, h('small', {}, 'With it'), extras.map((e) => (extras.length > 1 ? shortExtra(e.id) : extraItem(e.id).name)).join(' + ')))));
+          h('span', { class: extras.length < 2 ? '' : extras.reduce((n, e) => n + shortExtra(e.id).length, 0) > 17 ? 'two long' : 'two' }, h('small', {}, 'With it'), extras.map((e) => (extras.length > 1 ? shortExtra(e.id) : extraItem(e.id).name)).join(' + ')))));
   }
 
   /** A way to the station where the order is. At Prep and Finish the dog itself is dragged out instead. */

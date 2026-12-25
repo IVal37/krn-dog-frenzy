@@ -2,33 +2,35 @@ import type { App, Station } from '../app';
 import { BALANCE } from '../data/balance';
 import { EXTRAS, extraItem, extrasOn, shortExtra, stepsFor } from '../data/extras';
 import type { ExtraKind } from '../data/extras';
-import { BURNERS, cooking, evenOf, ICE, isHot, letGo, pouring, putDown, remake, shake, started, stepOf } from '../logic/extras';
+import { BURNERS, cooking, evenOf, ICE, isHot, letGo, newExtra, pouring, putDown, remake, shake, started, stepOf } from '../logic/extras';
 import type { Extra } from '../logic/extras';
 import { leadOf } from '../logic/shift';
 import type { Order } from '../logic/shift';
-import { AMBER, box, clamp, CREAM, DISPLAY, ease, ellipse, INK, inside, mix, PINK, TEAL, text, wrapText } from '../render/draw';
+import { AMBER, box, clamp, CREAM, DISPLAY, ease, ellipse, INK, inside, mix, PINK, TEAL, text } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
-import { cupAt, cupY, CUP, drawBay, drawBurner, drawCups, drawHeat, drawMachine, drawTopper, halfAt, panAt, PANR } from '../render/extras';
+import { cupAt, cupY, CUP, drawBarMat, drawBay, drawBurner, drawFreshCup, drawHeat, drawHob, drawMachine, drawSkillet, drawTopper, halfAt, panAt, PANR } from '../render/extras';
 import { drawIcon } from '../render/food';
 import { drawPicture, drawSymbol } from '../render/icons';
 import { middle } from '../render/pointers';
 import type { Cue } from '../render/pointers';
-import { backdrop, tray } from '../render/scene';
+import { backdrop } from '../render/scene';
+import { card, drawSideTin } from '../render/table';
 import { BINS, drawBinArea, drawEmpty, flashing, STEEL_EDGE, steelTop } from './common';
 import type { Bin } from './common';
 
-/** The trash is up on the left, as at every station, and finished things leave at the bottom right. */
-const BIN = BINS.extras;
-const CUPS: Rect = { x: 18, y: 276, w: 112, h: 368 };
-const MACHINE: Rect = { x: 142, y: 108, w: 536, h: 280 };
-const SHELF: Rect = { x: 692, y: 134, w: 304, h: 254 };
-const MAT: Rect = { x: 142, y: 402, w: 420, h: 242 };
-const STOVE: Rect = { x: 574, y: 402, w: 422, h: 242 };
+/** The trash is on the floor at the left, and finished things leave at the bottom right. Everything else stands on the table:
+ *  the cup, the machine and the tins of sides along the back, and the mat and the stove in front. */
+const BIN = BINS.floor;
+const FRESH: Rect = { x: 200, y: 232, w: 104, h: 162 };
+const MACHINE: Rect = { x: 310, y: 104, w: 480, h: 280 };
+const SHELF: Rect = { x: 798, y: 226, w: 208, h: 172 };
+const MAT: Rect = { x: 192, y: 402, w: 382, h: 230 };
+const STOVE: Rect = { x: 586, y: 402, w: 416, h: 230 };
 const PASS: Rect = { x: 1019, y: 580, w: 255, h: 60 };
 /** Sizes of a cup under the machine and on the mat, and of a pan on the stove and on the mat. */
-const CUP_SIZE = { bay: 0.48, mat: 0.62 };
+const CUP_SIZE = { bay: 0.44, mat: 0.62 };
 const PAN_SIZE = { stove: 0.38, mat: 0.5 };
-const ON_MAT = { drink: { x: 236, y: 624 }, side: { x: 414, y: 540 } };
+const ON_MAT = { drink: { x: 266, y: 614 }, side: { x: 430, y: 534 } };
 const DRAG = 8;
 const FLY = 0.4;
 
@@ -38,6 +40,19 @@ interface Held { e: Extra; o: Order; from: Point; at: Point; src: From; spot: st
 
 const isDrink = (e: Extra): boolean => extraItem(e.id).kind === 'drink';
 const nameOf = (e: Extra): string => extraItem(e.id).name.toLowerCase();
+
+/** Everything here that is slow to paint, for doing ahead of time. */
+export function extrasArt(ctx: Ctx, day: number): (() => void)[] {
+  if (!extrasOn(day).length) return [];
+  const w = (MACHINE.w - 16) / (extrasOn(day, 'drink').length + (stepsFor('drink', day).includes('ice') ? 1 : 0) || 1);
+  const each = (kind: ExtraKind, draw: (e: Extra, i: number) => void) => extrasOn(day, kind).map((x, i) => () => draw(newExtra(x.id, day), i));
+  const bay = (id: string | null, lit = false) => () => drawBay(ctx, { x: 0, y: 0, w, h: MACHINE.h - 12 }, id, { lit });
+  return [
+    () => drawMachine(ctx, MACHINE), () => drawBarMat(ctx, MAT), () => drawFreshCup(ctx, 0, 0, CUP_SIZE.bay, false), bay(null), bay(ICE), bay(ICE, true), () => cupAt(ctx, { ...newExtra('banana_milk', day), ice: 1 }, 0, 0, CUP_SIZE.mat), ...each('drink', (e) => drawTopper(ctx, e.id, 0, 0, 1, 1.25)),
+    ...(extrasOn(day, 'side').length ? [() => { ctx.save(); ctx.scale(PAN_SIZE.mat, PAN_SIZE.mat); drawSkillet(ctx); ctx.restore(); }, () => drawHob(ctx, STOVE, false), () => drawHob(ctx, STOVE, true), () => drawBurner(ctx, 0, 0, false, false, 0), () => drawBurner(ctx, 0, 0, false, true, 0)] : []),
+    ...each('side', (e) => drawSideTin(ctx, e.id, '', { x: 0, y: 0, w: 104, h: 86 }, false)), ...each('side', (e) => panAt(ctx, e, 0, 0, PAN_SIZE.stove)), ...each('side', (e) => drawTopper(ctx, e.id, 0, 0, 1, 1.25)),
+  ];
+}
 
 /** Drinks and sides. Both get on with it by themselves, whatever else is going on in the stall. */
 export class ExtrasStation implements Station {
@@ -73,7 +88,7 @@ export class ExtrasStation implements Station {
     const ids = [...(stepsFor('drink', day).includes('ice') ? [ICE] : []), ...EXTRAS.filter((e) => e.kind === 'drink').map((e) => (open.includes(e) ? e.id : null))];
     const w = (MACHINE.w - 16) / ids.length;
     this.bays = ids.map((id, i) => ({ id, r: { x: MACHINE.x + 8 + i * w, y: MACHINE.y + 6, w, h: MACHINE.h - 12 } }));
-    this.shelf = extrasOn(day, 'side').map(({ id }, i) => ({ id, r: { x: SHELF.x + (i % 2) * 156, y: SHELF.y + Math.floor(i / 2) * 130, w: 148, h: 122 } }));
+    this.shelf = extrasOn(day, 'side').map(({ id }, i) => ({ id, r: { x: SHELF.x + (i % 2) * 104, y: SHELF.y + Math.floor(i / 2) * 86, w: 104, h: 86 } }));
     this.held = this.topping = null;
     this.flies = [];
     this.app.trash.hover = false;
@@ -85,8 +100,8 @@ export class ExtrasStation implements Station {
     if (id !== this.orderId) { this.orderId = id; this.topping = null; }
   }
 
-  private burner(i: number): Point { return { x: STOVE.x + 92 + i * 208, y: STOVE.y + 96 }; }
-  private burnerRect(i: number): Rect { return { x: STOVE.x + 6 + i * 208, y: STOVE.y + 6, w: 204, h: STOVE.h - 12 }; }
+  private burner(i: number): Point { return { x: STOVE.x + 100 + i * 198, y: STOVE.y + 96 }; }
+  private burnerRect(i: number): Rect { return { x: STOVE.x + 6 + i * 202, y: STOVE.y + 6, w: 202, h: STOVE.h - 12 }; }
   private cupUnder(r: Rect): Point { return { x: r.x + r.w / 2, y: r.y + r.h - 24 }; }
   private passSpot(i: number): Point { return { x: PASS.x + 48 + i * 104, y: PASS.y + 30 }; }
   private matRect(e: Extra): Rect { const m = ON_MAT[extraItem(e.id).kind]; return isDrink(e) ? { x: m.x - 72, y: MAT.y + 8, w: 144, h: MAT.h - 16 } : { x: m.x - 130, y: MAT.y + 8, w: 240, h: MAT.h - 16 }; }
@@ -128,7 +143,7 @@ export class ExtrasStation implements Station {
       if (stepOf(on) === 'shake') { this.topping = on; this.shaken = 0; } else this.grab(on, order!, p, 'mat');
       return;
     }
-    if (inside(p, CUPS, 3)) { const e = this.ask('drink'); if (e) this.grab(e, order!, p, 'new'); return; }
+    if (inside(p, FRESH, 3)) { const e = this.ask('drink'); if (e) this.grab(e, order!, p, 'new'); return; }
     const bin = this.shelf.find((b) => inside(p, b.r, 3));
     if (bin) { const e = this.ask('side', bin.id); if (e) this.grab(e, order!, p, 'new'); return; }
     if (spot && order) this.app.toast(BURNERS.includes(spot) ? 'Drag a side onto the stove' : 'Drag a cup under it');
@@ -289,7 +304,7 @@ export class ExtrasStation implements Station {
     if (!next) return null;
     if (isDrink(next)) {
       const bay = this.bays.find((b) => b.id === (stepOf(next) === 'ice' ? ICE : next.id));
-      return bay ? { kind: 'drag', from: started(next) ? { x: ON_MAT.drink.x, y: 560 } : middle(CUPS), to: this.cupUnder(bay.r) } : null;
+      return bay ? { kind: 'drag', from: started(next) ? { x: ON_MAT.drink.x, y: 560 } : middle(FRESH), to: this.cupUnder(bay.r) } : null;
     }
     const bin = this.shelf.find((b) => b.id === next.id);
     const free = BURNERS.findIndex((id) => !this.find(id));
@@ -301,14 +316,14 @@ export class ExtrasStation implements Station {
   draw(ctx: Ctx, scale: number): void {
     const { app, held } = this;
     const { calm } = app.fx;
-    backdrop(ctx, 'kitchen', scale);
+    backdrop(ctx, 'table', scale);
     drawBinArea(ctx, app, BIN, !!held?.moved && held.src !== 'new');
     const cup = held?.moved && isDrink(held.e) && held.src !== 'done';
     const pan = held?.moved && !isDrink(held.e) && held.src !== 'done';
 
-    tray(ctx, CUPS, held?.src === 'new' && !!cup);
-    drawCups(ctx, CUPS.x + CUPS.w / 2, CUPS.y + CUPS.h - 48, held?.src === 'new' && !!cup);
-    text(ctx, 'Cups', CUPS.x + CUPS.w / 2, CUPS.y + CUPS.h - 22, 17, INK, { weight: 700 });
+    const fresh = held?.src === 'new' && held.moved;
+    drawFreshCup(ctx, FRESH.x + FRESH.w / 2, FRESH.y + FRESH.h - 38, CUP_SIZE.bay, fresh && !!cup);
+    card(ctx, 'Cup', FRESH.x + FRESH.w / 2, FRESH.y + FRESH.h - 12, FRESH.w, fresh && !!cup, 15);
 
     drawMachine(ctx, MACHINE);
     for (const { id, r } of this.bays) {
@@ -324,16 +339,8 @@ export class ExtrasStation implements Station {
     }
 
     if (this.sides) {
-      text(ctx, 'Sides', SHELF.x + 4, 118, 17, CREAM, { align: 'left', weight: 700 });
-      for (const { id, r } of this.shelf) {
-        tray(ctx, r, held?.src === 'new' && held.e.id === id);
-        drawIcon(ctx, id, r.x + r.w / 2, r.y + 44, 1.35);
-        const { name } = extraItem(id);
-        ctx.font = '700 15px "IBM Plex Sans KR"';
-        wrapText(ctx, name, r.x + r.w / 2, r.y + r.h - (ctx.measureText(name).width > r.w - 10 ? 31 : 20), 15, r.w - 10, INK, 700);
-      }
-      steelTop(ctx, STOVE);
-      box(ctx, STOVE, 18, undefined, pan ? TEAL : STEEL_EDGE, pan ? 5 : 3);
+      for (const { id, r } of this.shelf) drawSideTin(ctx, id, shortExtra(id), r, fresh && held.e.id === id);
+      drawHob(ctx, STOVE, !!pan);
       BURNERS.forEach((id, i) => this.drawStove(ctx, id, i, !!pan));
     }
     this.drawMat(ctx);
@@ -363,7 +370,8 @@ export class ExtrasStation implements Station {
   private drawMat(ctx: Ctx): void {
     const { app, order, onMat, held } = this;
     const put = held?.moved && held.src !== 'new' && held.src !== 'done';
-    box(ctx, MAT, 20, 'rgba(24,20,66,.86)', put ? TEAL : mix(INK, CREAM, 0.3), put ? 5 : 2);
+    drawBarMat(ctx, MAT);
+    if (put) box(ctx, MAT, 16, undefined, TEAL, 5);
     const mid = middle(MAT);
     if (!order || !order.extras.length) { drawEmpty(ctx, order && app.active, mid.x, mid.y); return; }
     if (!onMat.length) { this.drawAsk(ctx, order); return; }

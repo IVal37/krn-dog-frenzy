@@ -11,6 +11,8 @@ export const CREAM = '#fff3dc';
 export const PINK = '#ff4f9a';
 export const TEAL = '#2ee6d6';
 export const AMBER = '#ffc24b';
+/** Only for something that needs seeing to right now. */
+export const ALERT = '#e0202c';
 export const DISPLAY = '"Black Han Sans", "Malgun Gothic", sans-serif';
 export const BODY = '"IBM Plex Sans KR", "Malgun Gothic", system-ui, sans-serif';
 
@@ -36,18 +38,6 @@ export function text(
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color;
   ctx.fillText(s, x, y);
-}
-
-export function wrapText(ctx: Ctx, s: string, x: number, y: number, size: number, width: number, color = CREAM, weight = 500, middle = false): void {
-  ctx.font = `${weight} ${size}px ${BODY}`;
-  const lines: string[] = [];
-  for (const word of s.split(' ')) {
-    const last = lines.at(-1);
-    if (last !== undefined && ctx.measureText(`${last} ${word}`).width <= width) lines[lines.length - 1] = `${last} ${word}`;
-    else lines.push(word);
-  }
-  const up = middle ? (lines.length - 1) / 2 : 0;
-  lines.forEach((l, i) => text(ctx, l, x, y + (i - up) * size * 1.15, size, color, { weight }));
 }
 
 export function neon(ctx: Ctx, s: string, x: number, y: number, size: number, color: string): void {

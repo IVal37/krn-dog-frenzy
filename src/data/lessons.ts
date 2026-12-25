@@ -42,7 +42,7 @@ export const STEPS: Record<StepId, { title: string; text: string }> = {
   flip: { title: 'Flip it', text: 'The needle is in the green. Tap the dog to flip it over.' },
   cook2: { title: 'Now the other side', text: 'Same again: it is ready when the needle reaches the flashing green window.' },
   pull: { title: 'Take it out', text: 'Both sides are in the green. Drag the dog to the Finish tray.' },
-  choose: { title: 'Onto the board', text: 'Fried dogs wait on this rack until you pull one off. Drag it onto the board.' },
+  choose: { title: 'Onto the board', text: 'Fried dogs wait on this rack until you pull one off. Drag it onto the board. Until something is on it, you can put it back and choose another.' },
   sauce: { title: 'Pick the sauce', text: 'The ticket asks for ketchup. Drag the bottle over the dog and let go. It floats there, ready.' },
   drizzle: { title: 'Drizzle it on', text: `Now ${HOW.line[0].toLowerCase()}${HOW.line.slice(1)} ${HOW.more}` },
   plate: { title: 'Looks delicious', text: 'Everything on the ticket is done. Drag the dog by its stick to the plate.' },
@@ -51,7 +51,7 @@ export const STEPS: Record<StepId, { title: string; text: string }> = {
 };
 export const STEP_IDS = Object.keys(STEPS) as StepId[];
 
-export const YOUR_TURN = { title: 'Your turn!', text: 'The next customer is all yours. Press ? if you get stuck. The game pauses while you read.' };
+export const YOUR_TURN = { title: 'Your turn!', text: 'The next customer is all yours, and comes once you press Got it. Press ? if you get stuck. That pauses the game too.' };
 
 /** The short tour of the shop, the first time it opens. `touch` replaces the text on a phone. */
 export const SHOP_TOUR: Record<'till' | 'tools' | 'open', { title: string; text: string; touch?: string; next: string }> = {
@@ -118,11 +118,11 @@ export const HELP: Record<Exclude<HelpTab, 'scoring'>, { name: string; cards: { 
     name: 'Prep',
     cards: [
       { picture: 'fill', title: 'Fill the skewer', text: 'Match the ticket: left filling on the left, right filling on the right. An XL dog has one in the middle too.' },
-      { picture: 'swirl', title: 'Batter', text: 'Tap a batter. Then hold and swirl on the dog, end to end, until the map is full.' },
-      { picture: 'rub', title: 'Coating', text: 'Tap a coating. Then hold and rub back and forth, end to end.' },
+      { picture: 'swirl', title: 'Batter', text: 'Tap a batter, or drag it to the dog. Then hold and swirl, end to end, until the map is full.' },
+      { picture: 'rub', title: 'Coating', text: 'Tap a coating, or drag it to the dog. Then hold and rub back and forth, end to end.' },
       { picture: 'map', title: 'Watch the map', text: 'Teal is good, dark needs more, pink with a line is too much.' },
     ],
-    tip: 'When it is ready, drag the dog by its stick to the tray in the corner. The trash can in the top left starts the dog again.',
+    tip: 'When it is ready, drag the dog by its stick to the tray in the corner. The trash can on the floor starts the dog again.',
   },
   fry: {
     name: 'Fry',
@@ -142,7 +142,7 @@ export const HELP: Record<Exclude<HelpTab, 'scoring'>, { name: string; cards: { 
       { picture: 'line', title: 'Sauce', text: 'Drag a bottle over the dog and let go. It floats there. Then hold and draw one slow line. It goes back when you let go.' },
       { picture: 'shake', title: 'Toppings', text: 'Drag a shaker over the dog and let go. Then hold and shake back and forth until the map is full.' },
     ],
-    tip: 'Drag a dog off the rack to start on it. Only the side facing you counts for sauces and toppings. When it is done, drag it by its stick to the plate. The rack opens again once it is served.',
+    tip: 'Drag a dog off the rack to start on it. Only the side facing you counts for sauces and toppings. When it is done, drag it by its stick to the plate. Until something is on it, you can put it back and swap.',
   },
   extras: {
     name: 'Extras',

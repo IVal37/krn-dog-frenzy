@@ -7,12 +7,13 @@ export type BenchId = 'prep' | 'finish';
 export const isBench = (id: string): id is BenchId => id === 'prep' || id === 'finish';
 
 /** Something has already been put on it at the station it is at. */
-const begun = (o: Order): boolean => (o.stage === 'finish' ? o.dog.log.length > 0 : !isEmpty(o.dog));
+export const begun = (o: Order): boolean => (o.stage === 'finish' ? o.dog.log.some((id) => o.dog.layers[id]?.some((v) => v > 0)) : !isEmpty(o.dog));
+export const FINISH_THIS = 'Finish this dog before choosing another one';
 
 /**
  * Remembers which dog is on each board, so that looking after another one elsewhere doesn't swap it out.
- * At Finish the player pulls one off the rack. It holds the board until it leaves for the counter, and the
- * rack opens again once that one is served.
+ * At Finish the player pulls one off the rack. Until something is put on it, it can go back for another one.
+ * After that it holds the board until it leaves for the counter, and the rack opens again once it is served.
  */
 export class Bench {
   private on: Record<BenchId, Order | null> = { prep: null, finish: null };
@@ -41,6 +42,14 @@ export class Bench {
     return true;
   }
 
+  /** Lifts the dog off the Finish board and back onto the rack, so another can be chosen. Not once anything is on it. */
+  putBack(): Order | null {
+    const o = this.held('finish');
+    if (!o || begun(o) || this.toServe) return null;
+    this.on.finish = null;
+    return o;
+  }
+
   /** The ticket to bring up on arriving at a board. */
   arrive(at: BenchId, active: Order | null): Order | null {
     const held = this.held(at);
@@ -58,7 +67,7 @@ export class Bench {
     const held = this.held(at);
     if (at === 'finish') {
       if (held && held !== o) {
-        if (begun(held)) return `Finish #${held.id} first`;
+        if (begun(held)) return FINISH_THIS;
         if (o.stage !== at) return `#${o.id} isn’t ready for Finish yet`;
       }
       if (!held && this.toServe && o.stage === at) return `Serve #${this.toServe.id} first`;

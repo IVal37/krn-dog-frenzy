@@ -13,7 +13,7 @@ export interface Ticket {
   batter: string;
   coating: string;
   fry: FryLevel;
-  /** Dusting, then sauces, then toppings, in the order they go on. */
+  /** Dusting, then sauces, then toppings, in the order they go on. Empty for someone who likes it bare. */
   finish: string[];
 }
 
@@ -29,6 +29,9 @@ export const fillingsOn = (t: Ticket): string[] => [t.top, ...(t.middle ? [t.mid
 
 /** The same order as an XL dog, with any filling you have in the middle. */
 export const asXl = (t: Ticket, rank: number, rng: Rng): Ticket => ({ ...t, middle: pick(unlockedIn(rank, 'filling'), rng) });
+
+/** How many lines a ticket has, before any drinks and sides. A dog with nothing on it says so on a line of its own. */
+export const linesOn = (t: Ticket): number => 3 + fillingsOn(t).length + Math.max(1, t.finish.length);
 
 /** Every ingredient on a ticket, once each. */
 export const itemsOn = (t: Ticket): string[] => [...new Set([...fillingsOn(t), t.batter, t.coating, ...t.finish])];
@@ -79,7 +82,7 @@ export function makeTicket(who: Customer, rank: number, rng: Rng = Math.random):
   };
   const t = BALANCE.ticket;
   const { fav } = who;
-  const toppings = rank >= t.secondToppingRank ? 2 : rank >= t.toppingRank ? 1 : 0;
+  const toppings = rank >= t.thirdToppingRank ? 3 : rank >= t.secondToppingRank ? 2 : rank >= t.toppingRank ? 1 : 0;
   const dusting = fav.dusting && rank >= t.dustingRank ? swap(fav.dusting) : null;
   return {
     top: swap(fav.top)!,

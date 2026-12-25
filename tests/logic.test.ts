@@ -199,6 +199,23 @@ describe('unlocks and tickets', () => {
     }
   });
 
+  it('spreads finishing steps along a bell curve', () => {
+    const steps = (from: typeof CUSTOMERS, rank: number) => {
+      const out = [0, 0, 0, 0, 0, 0, 0];
+      for (const who of from) out[makeTicket(who, rank).finish.length]++;
+      return out;
+    };
+    const top = steps(CUSTOMERS, BALANCE.rank.max);
+    // Up to the peak and down again, with most at 3 or 4 and somebody at every number from none to 5.
+    const peak = top.indexOf(Math.max(...top));
+    expect(top.slice(0, 6).every((n) => n > 0)).toBe(true);
+    for (let i = 1; i <= 5; i++) if (i <= peak) expect(top[i]).toBeGreaterThanOrEqual(top[i - 1]); else expect(top[i]).toBeLessThanOrEqual(top[i - 1]);
+    expect(top[3] + top[4]).toBeGreaterThanOrEqual(CUSTOMERS.length / 2);
+    expect(steps(CLOSERS, BALANCE.rank.max)[6]).toBe(1);
+    // Nobody starts out with a pile of steps.
+    expect(steps(CUSTOMERS, 1).slice(2).every((n) => !n)).toBe(true);
+  });
+
   it('only asks for unlocked items, without repeats', () => {
     for (let r = 1; r <= BALANCE.rank.max; r++) {
       const have = unlockedItems(r);

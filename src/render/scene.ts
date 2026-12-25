@@ -1,8 +1,9 @@
 import type { StallLook } from '../data/decor';
 import { drawCharms } from './charms';
 import { COUNTER_TOP, drawAwning, drawBuddy, drawCounter, drawLights, signBulbs, signColor, signCrown } from './decor';
-import { box, CREAM, H, INK, neon, noise, PINK, TEAL, W } from './draw';
+import { box, H, neon, noise, PINK, TEAL, W } from './draw';
 import type { Ctx } from './draw';
+import { drawTable } from './table';
 
 export const COUNTER_Y = COUNTER_TOP;
 
@@ -17,7 +18,7 @@ export function dress(look: StallLook, charms: string[]): void {
 const cache = new Map<string, HTMLCanvasElement>();
 let cachedScale = 0;
 
-export function backdrop(ctx: Ctx, name: 'street' | 'kitchen', scale: number): void {
+export function backdrop(ctx: Ctx, name: 'street' | 'kitchen' | 'table', scale: number): void {
   if (scale !== cachedScale) { cache.clear(); cachedScale = scale; }
   let canvas = cache.get(name);
   if (!canvas) {
@@ -26,7 +27,7 @@ export function backdrop(ctx: Ctx, name: 'street' | 'kitchen', scale: number): v
     canvas.height = Math.ceil(H * scale);
     const c = canvas.getContext('2d')!;
     c.scale(scale, scale);
-    if (name === 'street') drawStall(c, worn.look, worn.charms); else kitchen(c);
+    if (name === 'street') drawStall(c, worn.look, worn.charms); else if (name === 'table') drawTable(c, tiles); else kitchen(c);
     cache.set(name, canvas);
   }
   ctx.drawImage(canvas, 0, 0, W, H);
@@ -84,13 +85,18 @@ export function drawStall(ctx: Ctx, look: StallLook, charms: string[]): void {
   if (look.buddy) drawBuddy(ctx, look.buddy, 948, 644, 0.98);
 }
 
-function kitchen(ctx: Ctx): void {
+/** The tiled wall behind the counters. */
+function tiles(ctx: Ctx): void {
   const wall = ctx.createLinearGradient(0, 0, 0, 260);
   wall.addColorStop(0, '#0d0f34'); wall.addColorStop(1, '#241b5a');
   ctx.fillStyle = wall; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = 'rgba(130,120,255,.13)'; ctx.lineWidth = 2;
-  for (let y = 100; y < 240; y += 28)
+  for (let y = 100; y < 300; y += 28)
     for (let x = ((y / 28) % 2 | 0) * 38 - 40; x < W; x += 76) ctx.strokeRect(x, y, 76, 28);
+}
+
+function kitchen(ctx: Ctx): void {
+  tiles(ctx);
   // Stainless steel, a grey no dog has, so the food stands out.
   const bench = ctx.createLinearGradient(0, 210, 0, H);
   bench.addColorStop(0, '#98a1ba'); bench.addColorStop(0.35, '#7c849f'); bench.addColorStop(0.7, '#5b627d'); bench.addColorStop(1, '#3d4360');
@@ -102,12 +108,4 @@ function kitchen(ctx: Ctx): void {
   ctx.shadowColor = PINK; ctx.shadowBlur = 20;
   ctx.fillStyle = '#ffb3d1'; ctx.fillRect(0, 206, W, 4);
   ctx.restore();
-}
-
-/** Round button-like container that holds an ingredient. */
-export function tray(ctx: Ctx, r: { x: number; y: number; w: number; h: number }, active: boolean): void {
-  // Pale, so it stands out from the dark wall and the steel alike.
-  box(ctx, { ...r, y: r.y + 4 }, 16, 'rgba(20,15,46,.45)');
-  if (active) { ctx.save(); ctx.shadowColor = TEAL; ctx.shadowBlur = 22; box(ctx, r, 16, TEAL); ctx.restore(); }
-  box(ctx, r, 16, active ? '#c8f7ee' : CREAM, active ? '#12a99c' : INK, active ? 4 : 2.5);
 }

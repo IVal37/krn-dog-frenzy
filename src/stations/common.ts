@@ -7,80 +7,57 @@ import type { Order } from '../logic/shift';
 import { HOME } from '../logic/tutorial';
 import { BALANCE } from '../data/balance';
 import type { FryLevel } from '../data/balance';
-import { AMBER, box, CREAM, DISPLAY, ellipse, INK, inside, mix, PINK, TEAL, text, wrapText } from '../render/draw';
+import { ALERT, AMBER, box, CREAM, DISPLAY, ellipse, INK, inside, mix, PINK, TEAL, text } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
 import { BURNT, cookColor, drawDog, roomFor } from '../render/dog';
-import { drawIcon, drawPile, drawShaker, SHELF } from '../render/food';
 import { drawCarrier, drawTray } from '../render/drops';
 import type { Landing } from '../render/drops';
 import { drawPicture, drawSymbol } from '../render/icons';
-import { tray } from '../render/scene';
+import { drawFloorSpot } from '../render/table';
 
-export const shortName = (id: string): string => item(id).name.replace(/ batter| \(no coating\)/, '');
+export const shortName = (id: string): string => item(id).name.replace(/ batter| \(no coating\)| powder| flakes| seeds| sugar$/, '').replace('chip crumbs', 'chips');
 
 export interface Bin { id: string; r: Rect }
-
-/** The middle of a bottle or shaker standing in its place. */
-export const onShelf = ({ id, r }: Bin): Point => ({ x: r.x + r.w / 2, y: r.y + (item(id).category === 'sauce' ? 41 : 37) });
-
-/** `out` is set while the bottle, shaker or piece of filling is away from its place. */
-export function drawBin(ctx: Ctx, b: Bin, active: boolean, out = false): void {
-  tray(ctx, b.r, active);
-  const cx = b.r.x + b.r.w / 2;
-  ctx.save();
-  const { category } = item(b.id);
-  if (category === 'filling') drawPile(ctx, b.id, cx, b.r.y + 40, out);
-  else if (category === 'sauce' || category === 'topping') {
-    const { scale, base } = SHELF[category];
-    const at = onShelf(b);
-    ellipse(ctx, at.x, at.y + base * scale, 15 * scale, 4 * scale, 'rgba(80,50,60,.24)');
-    if (!out) (category === 'sauce' ? drawIcon : drawShaker)(ctx, b.id, at.x, at.y, scale);
-  } else drawIcon(ctx, b.id, cx, b.r.y + 34, 1.1);
-  ctx.restore();
-  const name = shortName(b.id);
-  ctx.font = '700 16px "IBM Plex Sans KR"';
-  const room = b.r.w - 10;
-  const { width } = ctx.measureText(name);
-  const two = (width * 15) / 16 > room;
-  wrapText(ctx, name, cx, b.r.y + b.r.h - (two ? 32 : 20), width > room ? 15 : 16, room, INK, 700);
-}
 
 /** Where the spread map sits for a board centred on cx. */
 export const mapRect = (cx: number, y: number): Rect => ({ x: cx - 182, y, w: 364, h: 126 });
 
-/** The trash can is always up on the left, as far as can be from the way on at the bottom right. */
-export const BINS: Record<'board' | 'fry' | 'extras', Rect> = {
-  board: { x: 184, y: 108, w: 106, h: 134 }, fry: { x: 14, y: 112, w: 206, h: 130 }, extras: { x: 18, y: 108, w: 112, h: 156 },
-};
+/** The trash can is always on the left, as far as can be from the way on at the bottom right. It stands on the floor beside the table, except at Fry. */
+export const BINS: Record<'floor' | 'fry', Rect> = { floor: { x: 4, y: 428, w: 150, h: 216 }, fry: { x: 14, y: 112, w: 206, h: 130 } };
 
-export function drawBinArea(ctx: Ctx, { trash, fx }: App, r: Rect, awake: boolean): void {
-  box(ctx, r, 18, 'rgba(24,20,66,.92)', PINK, trash.hover ? 7 : awake ? 5 : 2);
-  const size = Math.min(1.5, (r.h - 34) / 84);
-  trash.draw(ctx, r.x + r.w / 2, r.y + r.h - 14 - 74 * size, size * (trash.hover ? 1.06 : 1), fx.calm);
+/** The middle of the trash can's rim, and its size. On the floor it has no frame round it. */
+export function binAt(r: Rect): { x: number; y: number; size: number } {
+  const size = r === BINS.floor ? 1.66 : Math.min(1.36, (r.h - 34) / 84);
+  return { x: r.x + r.w / 2, y: r.y + r.h - 14 - 74 * size, size };
+}
+
+export function drawBinArea(ctx: Ctx, { trash, fx, clock }: App, r: Rect, awake: boolean): void {
+  const { x, y, size } = binAt(r);
+  if (r !== BINS.floor) box(ctx, r, 18, 'rgba(24,20,66,.92)', PINK, trash.hover ? 7 : awake ? 5 : 2);
+  else if (awake) drawFloorSpot(ctx, x, y + 72 * size, trash.hover, fx.calm ? 0.5 : (Math.sin(clock * 5) + 1) / 2);
+  trash.draw(ctx, x, y, size * (trash.hover ? 1.06 : 1), fx.calm);
 }
 
 /** Where a dog goes from Prep and Finish: on to the next station from under the ticket, or in the trash. */
-export const AREAS: Record<DropArea, Rect> = {
-  on: { x: 1019, y: 578, w: 255, h: 136 },
-  trash: BINS.board,
-};
-
+export const AREAS = { on: { x: 1019, y: 578, w: 255, h: 136 } };
 export function areaAt(p: Point): DropArea | null {
-  return inside(p, AREAS.on, 8) ? 'on' : inside(p, AREAS.trash, 8) ? 'trash' : null;
+  return inside(p, AREAS.on, 8) ? 'on' : inside(p, BINS.floor, 8) ? 'trash' : null;
 }
 
-/** The rack of fried dogs. It leaves Fry on the right and comes into Finish on the left. */
-export const DONE: Record<'fry' | 'finish', Rect> = { fry: { x: 846, y: 112, w: 150, h: 532 }, finish: { x: 16, y: 112, w: 150, h: 532 } };
+/** The rack of fried dogs. It leaves Fry on the right, and lies at the left end of the table at Finish. */
+export const DONE: Record<'fry' | 'finish', Rect> = { fry: { x: 846, y: 112, w: 150, h: 532 }, finish: { x: 186, y: 228, w: 148, h: 404 } };
+/** Its tray. At Finish that is all there is, lying on the table. */
+export const rackTray = (r: Rect): Rect => (r === DONE.finish ? r : { x: r.x + 9, y: r.y + 62, w: r.w - 18, h: r.h - 74 });
 /** How many dogs it shows. */
 const SHOWN = 9;
-const doneSpot = (r: Rect, i: number): Point => ({ x: r.x + 62, y: r.y + 96 + i * 48 });
+const doneSpot = (r: Rect, i: number): Point => (r === DONE.finish ? { x: r.x + 62, y: r.y + 33 + i * 42.5 } : { x: r.x + 62, y: r.y + 96 + i * 48 });
 /** Where a dog lies on it, or null past the last place. */
 export function doneLanding({ bench }: App, r: Rect, o: Order): Landing | null {
   const i = bench.rack.indexOf(o);
   return i >= 0 && i < SHOWN ? { at: doneSpot(r, i), scale: 0.25 * roomFor(o.dog) } : null;
 }
 export const doneAt = ({ bench, flying }: App, r: Rect, p: Point): Order | undefined =>
-  bench.rack.slice(0, SHOWN).find((o, i) => o !== flying && inside(p, r) && Math.abs(p.y - doneSpot(r, i).y) < 24);
+  bench.rack.slice(0, SHOWN).find((o, i) => o !== flying && inside(p, r) && Math.abs(p.y - doneSpot(r, i).y) < (r === DONE.finish ? 21 : 24));
 
 /** An order's number, lit up when its ticket is the one showing. */
 export function drawNumber(ctx: Ctx, { active }: App, o: Order, x: number, y: number): void {
@@ -88,12 +65,24 @@ export function drawNumber(ctx: Ctx, { active }: App, o: Order, x: number, y: nu
   text(ctx, String(o.id), x, y + 1, 17, INK, { weight: 700 });
 }
 
+/** The same red ! as on the station tabs. `pulse` swells its ring, from 0 to 1. */
+export function drawAlert(ctx: Ctx, x: number, y: number, pulse: number): void {
+  if (pulse) ellipse(ctx, x, y, 18 + pulse * 8, 18 + pulse * 8, 'rgba(255,75,85,.5)');
+  ellipse(ctx, x, y, 18, 18, INK); ellipse(ctx, x, y, 16, 16, ALERT);
+  text(ctx, '!', x, y + 1, 25, '#ffffff', { weight: 700 });
+}
+
 /** `lifted` is a dog in the player's hand. `lit` is set while one can be dropped here, and `over` once it is held above. */
 export function drawDone(ctx: Ctx, app: App, r: Rect, lifted: Order | null, lit = false, over = false): void {
-  box(ctx, r, 18, lit ? '#1d6b62' : 'rgba(24,20,66,.92)', TEAL, lit ? (over ? 7 : 5) : 2);
-  drawSymbol(ctx, 'arrow', r.x + 40, r.y + 36, 30, TEAL);
-  drawPicture(ctx, 'finish', r.x + 96, r.y + 36, 1.05);
-  drawTray(ctx, { x: r.x + 9, y: r.y + 62, w: r.w - 18, h: r.h - 74 });
+  if (r === DONE.finish) {
+    drawTray(ctx, rackTray(r));
+    if (lit) { ctx.save(); ctx.shadowColor = TEAL; ctx.shadowBlur = 18; box(ctx, r, 13, undefined, TEAL, over ? 7 : 4); ctx.restore(); }
+  } else {
+    box(ctx, r, 18, lit ? '#1d6b62' : 'rgba(24,20,66,.92)', TEAL, lit ? (over ? 7 : 5) : 2);
+    drawSymbol(ctx, 'arrow', r.x + 40, r.y + 36, 30, TEAL);
+    drawPicture(ctx, 'finish', r.x + 96, r.y + 36, 1.05);
+    drawTray(ctx, rackTray(r));
+  }
   app.bench.rack.slice(0, SHOWN).forEach((o, i) => {
     if (app.flying === o) return;
     const s = doneSpot(r, i);
@@ -130,7 +119,7 @@ export function drawAreas(ctx: Ctx, app: App, { to, can, ready, held, over, puls
     drawSymbol(ctx, 'arrow', SPOT.at.x, y, 22, TEAL, Math.PI / 2);
   }
   text(ctx, label, SPOT.at.x, 698, 16, INK, { weight: 700 });
-  drawBinArea(ctx, app, AREAS.trash, held);
+  drawBinArea(ctx, app, BINS.floor, held);
 }
 
 /** The counters are stainless steel, a colour no dog has. */

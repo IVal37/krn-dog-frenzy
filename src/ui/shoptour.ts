@@ -1,3 +1,4 @@
+import { pausedNote } from './coach';
 import { h } from './h';
 
 export interface TourStop {
@@ -33,7 +34,7 @@ export function lightTour(screen: HTMLElement, stops: TourStop[], done: () => vo
     const on = h('button', { class: 'main', onclick: () => go(i + 1) }, stop.next);
     bubble.className = `bubble tour-${stop.place}`;
     bubble.replaceChildren(h('h3', { id: 'tour-title' }, stop.title), h('p', { id: 'tour-text' }, (touch && stop.touch) || stop.text),
-      h('div', { class: 'row' }, on, !last && h('button', { class: 'skip', onclick: end }, 'Skip'), stops.length > 1 && h('span', {}, `${i + 1} of ${stops.length}`)));
+      h('div', { class: 'row' }, on, !last && h('button', { class: 'skip', onclick: end }, 'Skip'), stops.length > 1 && h('span', {}, `${i + 1} of ${stops.length}`)), ...(block ? [pausedNote()] : []));
     // The stage is scaled to fit the window, so sizes on screen are scaled back.
     const s = screen.getBoundingClientRect();
     const k = s.width / screen.offsetWidth;

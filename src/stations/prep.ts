@@ -5,7 +5,7 @@ import { HOW } from '../data/lessons';
 import { unlockedIn } from '../data/unlocks';
 import { canFry, coated, hasFillings, slotsOf } from '../logic/dog';
 import type { Order } from '../logic/shift';
-import { CREAM, ease, inside, text } from '../render/draw';
+import { ease, inside } from '../render/draw';
 import type { Ctx, Point } from '../render/draw';
 import { FILL_HL, halfOf, HL, paintFilling } from '../render/dog';
 import { IN_PILE } from '../render/food';
@@ -13,17 +13,24 @@ import { middle } from '../render/pointers';
 import type { Cue } from '../render/pointers';
 import { backdrop } from '../render/scene';
 import { Board } from './board';
-import { AREAS, drawBin, drawEmpty, mapRect } from './common';
+import { drawOnTable, drawScoop, row, ROWS } from '../render/table';
+import { AREAS, BINS, drawBinArea, drawEmpty, mapRect, shortName } from './common';
 import type { Bin } from './common';
 
+/** The board lies in the middle of the table, and its map hangs on the wall above. */
+const CX = 590;
+const CY = 410;
+const MAP_Y = 98;
 export class PrepStation implements Station {
   private board: Board;
   /** A piece of filling taken from its pile. `back` is set once it is let go of anywhere but the skewer. */
   private carry: { id: string; from: Point; at: Point; size: number; back: boolean } | null = null;
+  /** A batter or coating being dragged over from its tin. Its tray is already under the dog. */
+  private scoop: { id: string; from: Point; at: Point; again: boolean } | null = null;
   private bins: Bin[] = [];
   private orderId = -1;
 
-  constructor(private app: App) { this.board = new Board(app, 590, 366, 1, 'fry'); }
+  constructor(private app: App) { this.board = new Board(app, CX, CY, 1, 'fry'); }
 
   get tool(): string | null { return this.board.tool; }
 
@@ -34,21 +41,16 @@ export class PrepStation implements Station {
 
   enter(): void {
     this.board.reset();
-    this.carry = null;
+    this.carry = this.scoop = null;
     const { rank } = this.app.shift.save;
-    const rows: Bin[] = unlockedIn(rank, 'filling').map((id, i) => ({ id, r: { x: 18, y: 112 + i * 106, w: 146, h: 98 } }));
     const batters = unlockedIn(rank, 'batter');
     const coatings = unlockedIn(rank, 'coating').filter((id) => id !== 'plain');
-    let x = 190;
-    for (const id of batters) { rows.push({ id, r: { x, y: 540, w: 95, h: 104 } }); x += 101; }
-    x += 6;
-    for (const id of coatings) { rows.push({ id, r: { x, y: 540, w: 95, h: 104 } }); x += 101; }
-    this.bins = rows;
+    this.bins = [...row({ ...ROWS.back, most: 156 }, unlockedIn(rank, 'filling')), ...row({ ...ROWS.front, most: 112 }, [...batters, ...coatings], batters.length, 14)];
   }
 
   private sync(): void {
     const id = this.app.active?.id ?? -1;
-    if (id !== this.orderId) { this.orderId = id; this.board.reset(); }
+    if (id !== this.orderId) { this.orderId = id; this.board.reset(); this.scoop = null; }
   }
 
   down(p: Point): void {
@@ -72,8 +74,10 @@ export class PrepStation implements Station {
       const slot = category as 'batter' | 'coating';
       if (dog[slot] && dog[slot] !== hit.id) { this.app.toast(`Already has ${item(dog[slot]!).name.toLowerCase()}. Bin it to change`); this.app.sound.no(); return; }
       if (category === 'batter' && dog.coating) { this.app.toast('The coating is already on'); this.app.sound.no(); return; }
-      if (this.board.tool === hit.id) { this.app.toast('That is already under the dog'); return; }
-      this.board.lay(hit.id);
+      // A tap lays its tray out. It can also be dragged to the dog, and goes straight on.
+      const again = this.board.tool === hit.id;
+      if (!again) this.board.lay(hit.id);
+      this.scoop = { id: hit.id, from: p, at: p, again };
       return;
     }
     this.board.down(p, dog);
@@ -81,12 +85,21 @@ export class PrepStation implements Station {
 
   move(p: Point): void {
     if (this.carry && !this.carry.back) { this.carry.at = p; return; }
-    if (this.dog) this.board.move(p, this.dog);
+    const { dog, scoop } = this;
+    if (!dog) return;
+    if (scoop) {
+      scoop.at = p;
+      if (this.board.join(p, dog)) this.scoop = null;
+      return;
+    }
+    this.board.move(p, dog);
   }
 
   up(p: Point): void {
+    const { carry, dog, scoop } = this;
+    this.scoop = null;
+    if (scoop?.again && Math.hypot(p.x - scoop.from.x, p.y - scoop.from.y) < 14) this.app.toast('That is already under the dog');
     const area = this.board.up(p);
-    const { carry, dog } = this;
     if (area && dog) { this.app.drop(this.app.active!, area); return; }
     if (!carry || carry.back) return;
     this.carry = null;
@@ -94,7 +107,8 @@ export class PrepStation implements Station {
     const tapped = Math.hypot(p.x - carry.from.x, p.y - carry.from.y) < 14;
     const half = halfOf(dog);
     const along = (p.x - this.board.cx + half) / (half * 2);
-    const overDog = Math.abs(p.x - this.board.cx) < half + 60 && Math.abs(p.y - this.board.cy) < 110;
+    // The fillings are close behind the board, so it takes a real move to count.
+    const overDog = Math.abs(p.x - CX) < half + 60 && p.y > CY - 82 && p.y < CY + 110;
     const slots = slotsOf(dog);
     const slot = overDog && !tapped ? slots[Math.min(slots.length - 1, Math.max(0, Math.floor(along * slots.length)))] : null;
     if (slot) {
@@ -137,7 +151,7 @@ export class PrepStation implements Station {
   cue(step: StepId, o: Order): Cue | null {
     const { cx, cy } = this.board;
     const bin = (id: string) => this.bins.find((b) => b.id === id)!.r;
-    const map = [mapRect(cx, 118)];
+    const map = [mapRect(cx, MAP_Y)];
     const t = o.ticket;
     switch (step) {
       case 'top': return { kind: 'drag', from: middle(bin(t.top)), to: { x: cx - HL / 2, y: cy }, rings: [bin(t.top)] };
@@ -159,20 +173,19 @@ export class PrepStation implements Station {
   }
 
   draw(ctx: Ctx, scale: number): void {
-    backdrop(ctx, 'kitchen', scale);
-    for (const b of this.bins) drawBin(ctx, b, this.board.tool === b.id || (this.carry?.id === b.id && !this.carry.back), this.carry?.id === b.id);
-    const batters = this.bins.filter((b) => item(b.id).category === 'batter');
-    const coatings = this.bins.filter((b) => item(b.id).category === 'coating');
-    text(ctx, 'Batter', batters[0].r.x + 4, 526, 17, CREAM, { align: 'left', weight: 700 });
-    if (coatings[0]) text(ctx, 'Coating', coatings[0].r.x + 4, 526, 17, CREAM, { align: 'left', weight: 700 });
+    backdrop(ctx, 'table', scale);
+    for (const { id, r } of this.bins) drawOnTable(ctx, id, shortName(id), r, this.board.tool === id || (this.carry?.id === id && !this.carry.back), this.carry?.id === id);
     const { dog } = this;
     if (dog) {
       this.board.draw(ctx, dog, { slots: true, ready: this.ready, can: !this.app.locked && canFry(dog) });
-      this.board.drawMap(ctx, dog, 118);
+      this.board.drawMap(ctx, dog, MAP_Y);
       this.board.drawTool(ctx);
     } else {
       drawEmpty(ctx, this.app.active, this.board.cx, this.board.cy);
+      drawBinArea(ctx, this.app, BINS.floor, false);
     }
+    const { scoop } = this;
+    if (scoop && Math.hypot(scoop.at.x - scoop.from.x, scoop.at.y - scoop.from.y) > 14) drawScoop(ctx, scoop.id, scoop.at.x, scoop.at.y);
     if (this.carry) {
       const { id, at, size } = this.carry;
       ctx.save();

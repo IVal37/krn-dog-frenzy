@@ -11,43 +11,43 @@ const sprites = new Map<string, HTMLCanvasElement>();
 /** Lettering is painted with whatever font is loaded, so this runs again once the real one is. */
 export const clearSprites = (): void => sprites.clear();
 
-function sheet(res: number, half: number): [HTMLCanvasElement, Ctx] {
+function sheet(res: number, half: number, tall: number): [HTMLCanvasElement, Ctx] {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = half * 2 * res;
+  canvas.width = half * 2 * res; canvas.height = tall * 2 * res;
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(res, res); ctx.translate(half, half);
+  ctx.scale(res, res); ctx.translate(half, tall);
   return [canvas, ctx];
 }
-const lay = (ctx: Ctx, img: HTMLCanvasElement, half: number, dx = 0): void => ctx.drawImage(img, dx - half, -half, half * 2, half * 2);
+const lay = (ctx: Ctx, img: HTMLCanvasElement, half: number, tall: number, dx = 0): void => ctx.drawImage(img, dx - half, -tall, half * 2, tall * 2);
 
 /** Pink light down the left edge, teal down the right. */
-function edgeLight(art: HTMLCanvasElement, ctx: Ctx, res: number, half: number): void {
+function edgeLight(art: HTMLCanvasElement, ctx: Ctx, res: number, half: number, tall: number): void {
   const rims = ([[PINK, 1.3], [TEAL, -1.3]] as const).map(([color, dx]) => {
-    const [rim, r] = sheet(res, half);
-    lay(r, art, half);
-    r.globalCompositeOperation = 'destination-out'; lay(r, art, half, (dx * half) / HALF);
-    r.globalCompositeOperation = 'source-in'; r.fillStyle = color; r.fillRect(-half, -half, half * 2, half * 2);
+    const [rim, r] = sheet(res, half, tall);
+    lay(r, art, half, tall);
+    r.globalCompositeOperation = 'destination-out'; lay(r, art, half, tall, (dx * half) / HALF);
+    r.globalCompositeOperation = 'source-in'; r.fillStyle = color; r.fillRect(-half, -tall, half * 2, tall * 2);
     return rim;
   });
   ctx.globalCompositeOperation = 'source-atop'; ctx.globalAlpha = 0.5;
-  for (const rim of rims) lay(ctx, rim, half);
+  for (const rim of rims) lay(ctx, rim, half, tall);
 }
 
-/** Draws a painted icon, keeping it so it is only painted once for each size. `half` is how far it reaches from its middle. */
-export function stamp(ctx: Ctx, key: string, x: number, y: number, scale: number, draw: (ctx: Ctx) => void, half = HALF): void {
+/** Draws a painted icon, keeping it so it is only painted once for each size. `half` is how far it reaches from its middle, and `tall` how far up and down. */
+export function stamp(ctx: Ctx, key: string, x: number, y: number, scale: number, draw: (ctx: Ctx) => void, half = HALF, { tall = half, glow = true, most = 8 }: { tall?: number; glow?: boolean; most?: number } = {}): void {
   const now = ctx.getTransform();
   const need = Math.hypot(now.a, now.b) * scale;
-  const res = need <= 1 ? 1 : need <= 2 ? 2 : need <= 4 ? 4 : 8;
+  const res = Math.min(most, need <= 1 ? 1 : need <= 2 ? 2 : need <= 4 ? 4 : 8);
   const id = `${key}@${res}`;
   let art = sprites.get(id);
   if (!art) {
-    const made = sheet(res, half);
+    const made = sheet(res, half, tall);
     made[1].save(); draw(made[1]); made[1].restore();
-    edgeLight(made[0], made[1], res, half);
+    if (glow) edgeLight(made[0], made[1], res, half, tall);
     sprites.set(id, art = made[0]);
   }
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(art, x - half * scale, y - half * scale, half * 2 * scale, half * 2 * scale);
+  ctx.drawImage(art, x - half * scale, y - tall * scale, half * 2 * scale, tall * 2 * scale);
 }
 
 // Shapes

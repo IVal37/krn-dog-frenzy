@@ -6,7 +6,7 @@ import { fryZones } from '../logic/scoring';
 import type { FryZones } from '../logic/scoring';
 import type { Order } from '../logic/shift';
 import { drawBasket, drawClosedSign, drawTank, LIFT } from '../render/basket';
-import { AMBER, box, CREAM, ease, ellipse, INK, inside, mix, TEAL, text } from '../render/draw';
+import { ALERT, AMBER, box, CREAM, ease, ellipse, INK, inside, mix, TEAL, text } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
 import { BURNT, drawDog, roomFor } from '../render/dog';
 import type { Dog } from '../logic/dog';
@@ -16,7 +16,7 @@ import { drawPicture, drawSymbol } from '../render/icons';
 import { middle } from '../render/pointers';
 import type { Cue } from '../render/pointers';
 import { backdrop } from '../render/scene';
-import { BINS, DONE as RACKS, doneAt, doneLanding, drawBinArea, drawDone, drawNumber, drawFryBar, drawLevels, flashing, STEEL_EDGE, steelTop } from './common';
+import { BINS, DONE as RACKS, doneAt, doneLanding, drawAlert, drawBinArea, drawDone, drawNumber, drawFryBar, drawLevels, flashing, STEEL_EDGE, steelTop } from './common';
 
 const SCALE = 0.5;
 /** A flip: how long it takes, and how high the dog hops out of the oil. */
@@ -223,7 +223,9 @@ export class FryStation implements Station {
     const flash = o ? this.flash.get(o.id) ?? 0 : 0;
     const dropHere = !o && !!this.carry?.moved && this.carry.o.stage !== 'frying';
     steelTop(ctx, r);
-    box(ctx, r, 18, undefined, flash ? AMBER : dropHere ? TEAL : STEEL_EDGE, flash || dropHere ? 5 : 3);
+    // Not while it is in the hand: then it is being seen to.
+    const due = !!o && this.app.has('baskets') && this.app.shift.isDue(o) && !(this.carry?.o === o && this.carry.moved);
+    box(ctx, r, 18, undefined, due ? ALERT : flash ? AMBER : dropHere ? TEAL : STEEL_EDGE, due || flash || dropHere ? 5 : 3);
     const vat = vatRect(r);
     const up = this.lifts[i] ?? 1;
     drawTank(ctx, vat);
@@ -245,6 +247,7 @@ export class FryStation implements Station {
     box(ctx, { x: r.x + 48, y: r.y + 7, w: 128, h: 30 }, 9, CREAM, INK, 2);
     drawLevels(ctx, r.x + 81, r.y + 22, 52, 21, level.id);
     text(ctx, level.name, r.x + 114, r.y + 23, 17, INK, { align: 'left', weight: 700 });
+    if (due) drawAlert(ctx, r.x + 193, r.y + 11, this.app.fx.calm ? 0 : (1 - Math.cos((this.app.clock * Math.PI * 2) / 0.7)) / 2);
     const dark = this.app.shift.festival === 'blackout';
     const { teaching, fx, clock } = this.app;
     const learning = o.guided && !!teaching && ['cook1', 'flip', 'cook2'].includes(teaching);
