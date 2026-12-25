@@ -99,7 +99,6 @@ export class FinishStation implements Station {
     if (carry) {
       carry.at = p;
       if (Math.hypot(p.x - carry.from.x, p.y - carry.from.y) > 14) carry.moved = true;
-      this.app.trash.hover = carry.moved && areaAt(p) === 'trash';
       return;
     }
     const { dog, board, app } = this;
@@ -159,6 +158,7 @@ export class FinishStation implements Station {
       carry.size = glide(carry.size, on?.size ?? IN_HAND);
     }
     this.board.update(dt, this.dog);
+    if (carry?.moved && areaAt(carry.at) === 'trash') this.app.trash.hover = true;
   }
 
   hint(): string | null {
@@ -204,7 +204,7 @@ export class FinishStation implements Station {
       this.board.drawTool(ctx);
     } else {
       drawEmpty(ctx, this.app.active, this.board.cx, this.board.cy);
-      drawBinArea(ctx, this.app, BINS.floor, false);
+      drawBinArea(ctx, this.app, BINS.table, false);
     }
   }
 
@@ -226,7 +226,7 @@ export class FinishStation implements Station {
     } else drawEmpty(ctx, app.active, CX, CY);
     drawAreas(ctx, app, { to: 'serve', can: !!lifted?.off && !app.locked, ready: false, held: !!lifted, over: lifted?.off ? areaAt(lifted.at) : null, pulse: 0 });
     drawDone(ctx, app, RACK, lifted?.o ?? null);
-    if (lifted) drawDog(ctx, lifted.o.dog, lifted.pos.x, lifted.pos.y, lifted.size * roomFor(lifted.o.dog));
+    if (lifted) drawDog(ctx, lifted.o.dog, lifted.pos.x, lifted.pos.y, lifted.size * roomFor(lifted.o.dog) * app.trash.fit);
   }
 
   drawHeld(ctx: Ctx): void { if (this.dog) this.board.drawHeld(ctx, this.dog); }

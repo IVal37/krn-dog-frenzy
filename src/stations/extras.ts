@@ -18,9 +18,9 @@ import { card, drawSideTin } from '../render/table';
 import { BINS, drawBinArea, drawEmpty, flashing, STEEL_EDGE, steelTop } from './common';
 import type { Bin } from './common';
 
-/** The trash is on the floor at the left, and finished things leave at the bottom right. Everything else stands on the table:
+/** The trash is let into the table at the left, and finished things leave at the bottom right. Everything else stands on the table:
  *  the cup, the machine and the tins of sides along the back, and the mat and the stove in front. */
-const BIN = BINS.floor;
+const BIN = BINS.table;
 const FRESH: Rect = { x: 200, y: 232, w: 104, h: 162 };
 const MACHINE: Rect = { x: 310, y: 104, w: 480, h: 280 };
 const SHELF: Rect = { x: 798, y: 226, w: 208, h: 172 };

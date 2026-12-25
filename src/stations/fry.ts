@@ -193,7 +193,7 @@ export class FryStation implements Station {
 
     if (this.carry?.moved) {
       const { o, at } = this.carry;
-      drawDog(ctx, o.dog, at.x, at.y, sizeOf(o.dog), o.stage === 'frying' && o.dog.side === 0 ? Math.PI : 0);
+      drawDog(ctx, o.dog, at.x, at.y, sizeOf(o.dog) * this.app.trash.fit, o.stage === 'frying' && o.dog.side === 0 ? Math.PI : 0);
     }
   }
 

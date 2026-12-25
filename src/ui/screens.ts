@@ -6,6 +6,8 @@ import { FRY_LEVELS, item } from '../data/ingredients';
 import { UNLOCKS } from '../data/unlocks';
 import { GIFTS } from '../data/gifts';
 import { pointsForNext } from '../logic/progress';
+import type { ModeId } from '../data/modes';
+import type { Bests } from '../logic/best';
 import type { Save } from '../logic/save';
 import { hasCloser } from '../logic/shift';
 import type { DayReport } from '../logic/shift';
@@ -22,6 +24,7 @@ import { recipeTicket } from '../logic/tickets';
 import { pausedNote } from './coach';
 import { entryName, entryPicture, inkStamp } from './book';
 import { h, levels, money, statBar } from './h';
+import { modeButtons, modeNotes } from './modes';
 import { dogPicture } from './pictures';
 
 export function portrait(look: Look, mood: Mood = 'happy'): HTMLCanvasElement {
@@ -74,7 +77,7 @@ const giftBasket = (ids: string[]): HTMLElement | null => (ids.length ? h('div',
 export const iconButton = (icon: SymbolId, name: string, onclick: () => void, kind = '', size = 34) =>
   h('button', { class: `icon ${kind}`.trim(), onclick, 'aria-label': name, title: name }, symbol(icon, size));
 
-export function titleScreen(save: Save | null, on: { fresh(): void; resume(): void }): HTMLElement {
+export function titleScreen(save: Save | null, bests: Bests, on: { fresh(): void; resume(): void; mode(id: ModeId): void }): HTMLElement {
   const start = h('button', { class: save ? 'ghost' : 'main', onclick: () => {
     if (save && start.dataset.sure !== 'yes') {
       start.dataset.sure = 'yes';
@@ -89,7 +92,8 @@ export function titleScreen(save: Save | null, on: { fresh(): void; resume(): vo
     h('div', { class: 'row' },
       save && h('button', { class: 'main', onclick: on.resume, 'aria-label': `Continue: day ${save.day}, rank ${save.rank}` },
         symbol('play', 30), `Day ${save.day}`, picture('star', 30), String(save.rank)),
-      start));
+      start),
+    modeButtons(save?.rank ?? 1, bests, on.mode));
 }
 
 /** When the hand that acts out the next move is shown. */
@@ -105,7 +109,7 @@ function choice<T>(name: string, options: readonly (readonly [T, string])[], now
   return h('div', { class: 'choice', role: 'group', 'aria-label': name }, h('span', {}, name), h('div', {}, ...buttons));
 }
 
-/** `help` and `book` are left out in minigames, which show how to play as they start. */
+/** `help` and `book` are left out in minigames, which show how to play as they start, and `book` in time attack and arcade. */
 export function pauseScreen(now: { hand: HandMode; music: boolean }, on: { resume(): void; help?: () => void; book?: () => void; quit(): void; hand(mode: HandMode): void; music(on: boolean): void }): HTMLElement {
   return h('section', { class: 'screen dim' }, h('div', { class: 'sheet narrow' },
     h('h2', {}, 'Paused'),
@@ -116,7 +120,7 @@ export function pauseScreen(now: { hand: HandMode; music: boolean }, on: { resum
       iconButton('exit', on.help ? 'Quit to title' : 'Give up and go to the shop', on.quit, 'big', 46)),
     choice('Music', [[true, 'On'], [false, 'Off']], now.music, on.music),
     choice('Pointing hand', HAND_MODES, now.hand, on.hand),
-    h('p', { class: 'fine' }, on.help ? 'Quitting loses today’s orders. Finished days are saved.' : 'Leaving uses up tonight’s game and wins nothing.')));
+    h('p', { class: 'fine' }, on.book ? 'Quitting loses today’s orders. Finished days are saved.' : on.help ? 'Quitting ends this run, and its score won’t count.' : 'Leaving uses up tonight’s game and wins nothing.')));
 }
 
 /** Counts up to the amount, unless the player prefers less movement. */
@@ -163,6 +167,7 @@ export function summaryScreen(r: DayReport, save: Save, saved: boolean, calm: bo
     stamps,
     h('div', { class: 'unlocks' }, ...unlockCards(r.ranks), ...shared, ...(r.ranks.length + r.gifts.length + shared.length > 3 ? [giftBasket(r.gifts)] : giftCards(r.gifts)),
       h('button', { class: 'main icon next', onclick: next, 'aria-label': 'Next', title: 'Next' }, symbol('arrow', 40))),
+    ...modeNotes(r.ranks),
     ...FRY_LEVELS.filter(({ id }) => r.ranks.includes(BALANCE.ticket.fryRank[id])).map(({ id, name }) =>
       h('p', { class: 'note' }, levels(id), `From tomorrow some customers want their dog ${name.toLowerCase()}. The green window moves to match.`)),
     firstCloser && h('p', { class: 'note' }, picture('crown', 34), 'From tomorrow a closer ends each day. They tip double but want exact frying.'),

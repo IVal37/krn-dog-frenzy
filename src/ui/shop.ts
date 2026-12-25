@@ -42,6 +42,8 @@ export interface ShopActions {
   open(): void;
   /** The tour was finished or skipped. */
   toured(): void;
+  /** Back to the title screen. Everything bought is already saved. */
+  quit(): void;
   /** Set while tonight's minigame has not been played. */
   play: { picture: PictureId; name: string; start(): void } | null;
 }
@@ -384,7 +386,7 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
       tomorrow,
       crowd,
       on.play && h('button', { class: 'game', onclick: on.play.start, 'aria-label': `Play ${on.play.name}`, title: `Play ${on.play.name}` }, picture(on.play.picture, 44), symbol('play', 22))));
-  const screen = h('section', { class: 'screen dim' }, shop);
+  const screen = h('section', { class: 'screen dim' }, h('button', { class: 'icon leave', onclick: on.quit, 'aria-label': 'Main menu', title: 'Main menu' }, symbol('exit', 30)), shop);
   go(buttons[0], kitchen);
   paintTop();
   const tour = () => {

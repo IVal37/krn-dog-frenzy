@@ -122,7 +122,7 @@ export const HELP: Record<Exclude<HelpTab, 'scoring'>, { name: string; cards: { 
       { picture: 'rub', title: 'Coating', text: 'Tap a coating, or drag it to the dog. Then hold and rub back and forth, end to end.' },
       { picture: 'map', title: 'Watch the map', text: 'Teal is good, dark needs more, pink with a line is too much.' },
     ],
-    tip: 'When it is ready, drag the dog by its stick to the tray in the corner. The trash can on the floor starts the dog again.',
+    tip: 'When it is ready, drag the dog by its stick to the tray in the corner. The trash on the left starts it again. Before the batter, a filling can also be dragged back to its pile.',
   },
   fry: {
     name: 'Fry',
@@ -152,6 +152,6 @@ export const HELP: Record<Exclude<HelpTab, 'scoring'>, { name: string; cards: { 
       { picture: 'warm', title: 'Sides', text: 'Drag the side onto the stove. Drag it off while the needle is in the green. There is plenty of time.' },
       { picture: 'together', title: 'Serve it all', text: 'Drinks and sides wait on the counter and go over with the dog.' },
     ],
-    tip: 'Drag one to the trash can to make it again. A stove timer from the shop beeps when a side is ready. Later on, drinks get ice and a topping, and sides get a topping.',
+    tip: 'Drag one to the trash to make it again. A stove timer from the shop beeps when a side is ready. Later on, drinks get ice and a topping, and sides get a topping.',
   },
 };

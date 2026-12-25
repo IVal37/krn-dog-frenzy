@@ -3,9 +3,10 @@ import type { StepId } from './data/lessons';
 import type { Bench } from './logic/bench';
 import type { Order, Shift } from './logic/shift';
 import type { Act } from './logic/tutorial';
-import type { Carrier, Landing, TrashCan } from './render/drops';
+import type { Carrier, Landing } from './render/drops';
+import type { TrashBin } from './render/trash';
 import type { Effects } from './render/effects';
-import type { Ctx, Point } from './render/draw';
+import type { Ctx, Point, Rect } from './render/draw';
 import type { Cue } from './render/pointers';
 
 export type StationId = 'order' | 'prep' | 'fry' | 'finish' | 'extras';
@@ -22,7 +23,7 @@ export interface App {
   readonly sound: Sound;
   readonly fx: Effects;
   readonly clock: number;
-  readonly trash: TrashCan;
+  readonly trash: TrashBin;
   /** The order whose dog is in the air, on its way to its next place. */
   readonly flying: Order | null;
   /** Sends a dog from where it was dropped to where it goes next. */
@@ -40,6 +41,8 @@ export interface App {
   tell(o: Order): void;
   /** The order being written down, and how many of its lines have been said. */
   readonly writing: { o: Order; lines: number } | null;
+  /** The part of the stall hidden by a score card, if one is showing. */
+  readonly covered: Rect | null;
   /** True while the tutorial isn't ready for the dog to move on. */
   readonly locked: boolean;
   /** The tutorial step to do at this station, if there is one. */
@@ -53,6 +56,8 @@ export interface Station {
   enter?(): void;
   /** Where a dog that has just arrived is put down. */
   landing?(o: Order): Landing | null;
+  /** How far along the counter a customer stands. */
+  standing?(o: Order): number | undefined;
   down(p: Point): void;
   move(p: Point): void;
   up(p: Point): void;

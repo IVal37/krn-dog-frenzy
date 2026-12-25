@@ -21,7 +21,7 @@ import { hasBonus, hasBoost, perksFor, specialOf, withSpecial } from './perks';
 import type { Perks } from './perks';
 import { addPoints, collectGifts, fryerCount, isRegular, unlockedCustomers, updateStars } from './progress';
 import type { Save } from './save';
-import { fryZones, scoreOrder, tipFor } from './scoring';
+import { falloff, fryZones, scoreOrder, tipFor } from './scoring';
 import type { Score } from './scoring';
 import { asXl, canMake, cravingOn, itemsOn, makeTicket, pick, recipeTicket, withCraving } from './tickets';
 import type { Rng, Ticket } from './tickets';
@@ -84,7 +84,7 @@ export function verdictOf(o: Order): Result {
   };
 }
 
-interface Visit {
+export interface Visit {
   who: Customer;
   closer: boolean;
   critic?: boolean;
@@ -251,15 +251,15 @@ export class Shift {
   onHot: (o: Order) => void = () => {};
   /** A customer has finished eating. */
   onEaten: (o: Order) => void = () => {};
-  private visits: Visit[];
-  private nextIn: number;
+  protected visits: Visit[];
+  protected nextIn: number;
 
-  constructor(readonly save: Save, private rng: Rng = Math.random) {
+  constructor(readonly save: Save, protected rng: Rng = Math.random, visits?: Visit[]) {
     this.perks = perksFor(save);
     this.festival = festivalOn(save.day);
     ({ twist: this.twist, craving: this.craving } = crowdFor(save));
-    this.visits = planDay(save, rng);
-    this.nextIn = this.visits[0].gap;
+    this.visits = visits ?? planDay(save, rng);
+    this.nextIn = this.visits[0]?.gap ?? 0;
     this.fryers = new Array(fryerCount(save)).fill(null);
   }
 
@@ -282,6 +282,7 @@ export class Shift {
     for (const o of this.eating) {
       if (this.time - o.servedAt < eatTime(o)) continue;
       o.eaten = true;
+      this.finished(o);
       if (isLead(o)) this.onEaten(o);
     }
     for (const o of this.tickets) for (const e of o.extras) if (run(e, dt)) this.onHot(o);
@@ -297,7 +298,10 @@ export class Shift {
     }
   }
 
-  private arrive(): void {
+  /** A dog has just been eaten. */
+  protected finished(_: Order): void {}
+
+  protected arrive(): void {
     const v = this.visits.shift()!;
     const who = v.guided ? v.who : { ...v.who, look: lookOn(v.who.look, v.who.id, this.save.day) };
     const board = specialOf(this.save);
@@ -403,6 +407,21 @@ export class Shift {
     return orderOf(o).find((x) => x.stage !== 'ready') ?? orderOf(o)[0].extras.find((e) => e.score === null) ?? null;
   }
 
+  /** How much of the current part of the speed score is left, in percent, or null when nobody is counting. */
+  patience(o: Order): number | null {
+    if (o.guided) return 100;
+    const { wait, queue } = o.perks;
+    const { take, fulfil } = BALANCE.speed;
+    return o.stage === 'queue'
+      ? falloff(this.time - o.arrivedAt, take.full * wait * queue, take.zero * wait * queue)
+      : falloff(Math.max(0, this.time - o.takenAt - o.grace), fulfil.full * wait, fulfil.zero * wait);
+  }
+
+  /** Seconds a served customer waited to order, and then for their food. */
+  protected waits(o: Order): [number, number] { return o.guided ? [0, 0] : [o.takenAt - o.arrivedAt, Math.max(0, o.servedAt - o.takenAt - o.grace)]; }
+  /** What each part of a score is worth tonight, if that isn't the usual. */
+  protected get weights(): typeof BALANCE.weights | undefined { return this.twist ? BALANCE.twists[this.twist].weights : undefined; }
+
   /** Hands over everything a customer ordered, once all of it is ready. */
   serve(o: Order): Result | null {
     if (this.missing(o)) return null;
@@ -411,10 +430,7 @@ export class Shift {
     for (const x of all) {
       x.servedAt = this.time;
       const extras = x.extras.map((e) => e.score!);
-      const waits = x.guided ? [0, 0] : [x.takenAt - x.arrivedAt, Math.max(0, x.servedAt - x.takenAt - x.grace)];
-      const score = scoreOrder(x.ticket, x.dog, waits[0], waits[1], {
-        exact: x.exact, perks: x.perks, extras, weights: this.twist ? BALANCE.twists[this.twist].weights : undefined,
-      });
+      const score = scoreOrder(x.ticket, x.dog, ...this.waits(x), { exact: x.exact, perks: x.perks, extras, weights: this.weights });
       const tip = tipFor(score.total, { closer: x.closer, regular: isRegular(this.save, x.who.id), perks: x.perks, extras, xl: x.dog.xl });
       x.result = { ...score, tip, starChange: 0 };
       x.stage = 'served';

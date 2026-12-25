@@ -4,17 +4,18 @@ import type { StepId } from '../data/lessons';
 import { HOW } from '../data/lessons';
 import { unlockedIn } from '../data/unlocks';
 import { canFry, coated, hasFillings, slotsOf } from '../logic/dog';
+import type { Dog, Slot } from '../logic/dog';
 import type { Order } from '../logic/shift';
 import { ease, inside } from '../render/draw';
 import type { Ctx, Point } from '../render/draw';
-import { FILL_HL, halfOf, HL, paintFilling } from '../render/dog';
+import { FILL_HL, halfOf, HL, paintFilling, R } from '../render/dog';
 import { IN_PILE } from '../render/food';
 import { middle } from '../render/pointers';
 import type { Cue } from '../render/pointers';
 import { backdrop } from '../render/scene';
 import { Board } from './board';
-import { drawOnTable, drawScoop, row, ROWS } from '../render/table';
-import { AREAS, BINS, drawBinArea, drawEmpty, mapRect, shortName } from './common';
+import { drawOnTable, drawScoop, row, ROWS, standing } from '../render/table';
+import { areaAt, AREAS, BINS, drawBinArea, drawEmpty, mapRect, shortName } from './common';
 import type { Bin } from './common';
 
 /** The board lies in the middle of the table, and its map hangs on the wall above. */
@@ -23,8 +24,9 @@ const CY = 410;
 const MAP_Y = 98;
 export class PrepStation implements Station {
   private board: Board;
-  /** A piece of filling taken from its pile. `back` is set once it is let go of anywhere but the skewer. */
-  private carry: { id: string; from: Point; at: Point; size: number; back: boolean } | null = null;
+  /** A piece of filling in the hand, taken from its pile, or off the skewer if it has a `home`. It is `off` this far from
+   *  the pointer. `back` is set while it flies to its pile, once it is let go of anywhere but the skewer. */
+  private carry: { id: string; from: Point; at: Point; off: Point; size: number; back: boolean; home: { dog: Dog; slot: Slot } | null } | null = null;
   /** A batter or coating being dragged over from its tin. Its tray is already under the dog. */
   private scoop: { id: string; from: Point; at: Point; again: boolean } | null = null;
   private bins: Bin[] = [];
@@ -65,7 +67,7 @@ export class PrepStation implements Station {
       if (category === 'filling') {
         if (dog.batter) { this.app.toast('Already battered. Bin it to change the filling'); this.app.sound.no(); return; }
         this.board.tool = null;
-        this.carry = { id: hit.id, from: p, at: p, size: this.app.fx.calm ? 1 : IN_PILE, back: false };
+        this.carry = { id: hit.id, from: p, at: p, off: { x: 0, y: 0 }, size: this.app.fx.calm ? 1 : IN_PILE, back: false, home: null };
         this.app.sound.tap();
         return;
       }
@@ -80,11 +82,38 @@ export class PrepStation implements Station {
       this.scoop = { id: hit.id, from: p, at: p, again };
       return;
     }
+    if (this.lift(p, dog)) return;
     this.board.down(p, dog);
   }
 
+  /** The half of the skewer, or the third of an XL one, at a point along it. */
+  private slotAt(p: Point, dog: Dog): Slot {
+    const slots = slotsOf(dog);
+    const half = halfOf(dog);
+    return slots[Math.min(slots.length - 1, Math.max(0, Math.floor(((p.x - CX + half) / (half * 2)) * slots.length)))];
+  }
+
+  /** Takes a filling off the skewer, which can be done until the batter goes on. The stick still lifts the whole dog. */
+  private lift(p: Point, dog: Dog): boolean {
+    if (dog.batter || this.board.tool || Math.abs(p.x - CX) > halfOf(dog) || Math.abs(p.y - CY) > R + 6) return false;
+    const slot = this.slotAt(p, dog);
+    const id = dog[slot];
+    if (!id) return false;
+    const slots = slotsOf(dog);
+    const half = halfOf(dog);
+    const mid = { x: CX - half + ((slots.indexOf(slot) + 0.5) * half * 2) / slots.length, y: CY };
+    dog[slot] = null;
+    this.carry = { id, from: p, at: mid, off: { x: mid.x - p.x, y: mid.y - p.y }, size: 1, back: false, home: { dog, slot } };
+    this.app.sound.tap();
+    return true;
+  }
+
   move(p: Point): void {
-    if (this.carry && !this.carry.back) { this.carry.at = p; return; }
+    const { carry } = this;
+    if (carry && !carry.back) {
+      carry.at = { x: p.x + carry.off.x, y: p.y + carry.off.y };
+      return;
+    }
     const { dog, scoop } = this;
     if (!dog) return;
     if (scoop) {
@@ -103,25 +132,40 @@ export class PrepStation implements Station {
     if (area && dog) { this.app.drop(this.app.active!, area); return; }
     if (!carry || carry.back) return;
     this.carry = null;
-    if (!dog) return;
     const tapped = Math.hypot(p.x - carry.from.x, p.y - carry.from.y) < 14;
+    const { home } = carry;
+    if (home) {
+      this.app.trash.hover = false;
+      // Way off the stage means the drag was cut short, such as by pausing.
+      if (tapped || p.x < -100 || home.dog !== dog) {
+        home.dog[home.slot] = carry.id;
+        if (tapped) this.app.toast('Drag it back to its pile to take it off');
+        return;
+      }
+      if (areaAt(p) === 'trash') { this.app.trash.toss(carry.id); return; }
+    }
+    if (!dog) return;
     const half = halfOf(dog);
-    const along = (p.x - this.board.cx + half) / (half * 2);
     // The fillings are close behind the board, so it takes a real move to count.
     const overDog = Math.abs(p.x - CX) < half + 60 && p.y > CY - 82 && p.y < CY + 110;
-    const slots = slotsOf(dog);
-    const slot = overDog && !tapped ? slots[Math.min(slots.length - 1, Math.max(0, Math.floor(along * slots.length)))] : null;
+    const slot = overDog && !tapped ? this.slotAt(p, dog) : null;
     if (slot) {
-      if (!this.app.guard({ do: 'slot', slot })) { this.putBack(carry); return; }
+      if (slot !== home?.slot && !this.app.guard({ do: 'slot', slot })) { if (home) dog[home.slot] = carry.id; else this.putBack(carry); return; }
+      // One moved along the skewer changes places with whatever was there.
+      if (home) dog[home.slot] = dog[slot];
       dog[slot] = carry.id;
       this.app.sound.pop();
     } else if (tapped) this.app.toast('Drag it onto the skewer');
-    else this.putBack(carry);
+    else {
+      this.putBack(carry);
+      if (home) this.app.sound.pop();
+    }
   }
 
   private putBack(carry: NonNullable<PrepStation['carry']>): void {
-    // Way off the stage means the drag was cut short, such as by pausing.
-    if (!this.app.fx.calm && carry.at.x > -100) this.carry = { ...carry, back: true };
+    if (this.app.fx.calm || carry.at.x < -100) return;
+    const pile = this.bins.find((b) => b.id === carry.id);
+    this.carry = { ...carry, from: carry.home && pile ? standing(carry.id, pile.r) : carry.from, back: true };
   }
 
   update(dt: number): void {
@@ -129,6 +173,7 @@ export class PrepStation implements Station {
     this.board.update(dt, this.dog);
     const { carry } = this;
     if (!carry) return;
+    if (carry.home && !carry.back && areaAt({ x: carry.at.x - carry.off.x, y: carry.at.y - carry.off.y }) === 'trash') this.app.trash.hover = true;
     // Pieces grow to full size as they come off the pile.
     if (!this.app.fx.calm) carry.size = ease(carry.size, carry.back ? IN_PILE : 1, dt, 14);
     if (!carry.back) return;
@@ -174,20 +219,21 @@ export class PrepStation implements Station {
 
   draw(ctx: Ctx, scale: number): void {
     backdrop(ctx, 'table', scale);
-    for (const { id, r } of this.bins) drawOnTable(ctx, id, shortName(id), r, this.board.tool === id || (this.carry?.id === id && !this.carry.back), this.carry?.id === id);
+    for (const { id, r } of this.bins) drawOnTable(ctx, id, shortName(id), r, this.board.tool === id || (this.carry?.id === id && !this.carry.back), this.carry?.id === id && !this.carry.home);
     const { dog } = this;
     if (dog) {
-      this.board.draw(ctx, dog, { slots: true, ready: this.ready, can: !this.app.locked && canFry(dog) });
+      this.board.draw(ctx, dog, { slots: true, ready: this.ready, can: !this.app.locked && canFry(dog), loose: !!this.carry?.home && !this.carry.back });
       this.board.drawMap(ctx, dog, MAP_Y);
       this.board.drawTool(ctx);
     } else {
       drawEmpty(ctx, this.app.active, this.board.cx, this.board.cy);
-      drawBinArea(ctx, this.app, BINS.floor, false);
+      drawBinArea(ctx, this.app, BINS.table, false);
     }
     const { scoop } = this;
     if (scoop && Math.hypot(scoop.at.x - scoop.from.x, scoop.at.y - scoop.from.y) > 14) drawScoop(ctx, scoop.id, scoop.at.x, scoop.at.y);
     if (this.carry) {
-      const { id, at, size } = this.carry;
+      const { id, at, home } = this.carry;
+      const size = this.carry.size * (home ? this.app.trash.fit : 1);
       ctx.save();
       ctx.translate(at.x, at.y); ctx.scale(size, size);
       paintFilling(ctx, id, -FILL_HL, FILL_HL);

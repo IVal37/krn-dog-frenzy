@@ -6,6 +6,7 @@ import { fryLevel, item } from '../data/ingredients';
 import { TWISTS } from '../data/nights';
 import { BONUSES, RECIPES } from '../data/recipes';
 import { isLead, leadOf, orderOf, toMake } from '../logic/shift';
+import { Run } from '../logic/run';
 import type { Order, Result, Shift } from '../logic/shift';
 import { hasBoost, specialOf } from '../logic/perks';
 import { fillingsOn, linesOn } from '../logic/tickets';
@@ -68,6 +69,7 @@ export class Hud {
   private hintEl = h('p', { class: 'hint', 'aria-live': 'polite' });
   private toastEl = h('p', { class: 'toast', role: 'status' });
   private cards = h('div', { class: 'cards' });
+  private bannerEl = h('div', { class: 'banner', role: 'alert' });
   private muteBtn: HTMLButtonElement;
   private keys: Record<string, string> = {};
   private toastTimer = 0;
@@ -94,7 +96,7 @@ export class Hud {
           h('button', { class: 'ask', onclick: () => act.help(), 'aria-label': 'Help', title: 'Help (press ? or H)' }, '?'))),
       this.side,
       h('footer', { class: 'bottom' }, tabRow, this.hintEl),
-      this.toastEl, this.cards);
+      this.toastEl, this.cards, this.bannerEl);
   }
 
   private changed(part: string, key: string): boolean {
@@ -109,7 +111,23 @@ export class Hud {
     this.row = [];
     for (const g of this.el.querySelectorAll('.ghost')) g.remove();
     this.cards.replaceChildren();
+    this.bannerEl.replaceChildren();
     this.toastEl.classList.remove('show');
+  }
+
+  /** Says how a run ended, across the stall. */
+  banner(message: string): void { this.bannerEl.replaceChildren(h('p', {}, message)); }
+
+  /** The score of a run, with the clock if there is one, and the best score to beat. */
+  private tally(run: Run): void {
+    const secs = run.left === null ? null : Math.ceil(run.left);
+    const big = secs === null ? String(run.points) : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+    if (!this.changed('info', `${big}|${run.served}`)) return;
+    this.info.className = `info run${secs !== null && secs <= 30 ? ' hurry' : ''}`;
+    this.info.replaceChildren(
+      h('strong', { role: 'img', 'aria-label': secs === null ? `${big} points` : `${big} left` }, big),
+      h('span', { role: 'img', 'aria-label': `${run.served} served`, title: 'Dogs served' }, picture('serve', 28), String(run.served)),
+      h('span', { role: 'img', 'aria-label': `Best score ${run.best}`, title: 'Your best' }, picture('crown', 24), run.best ? String(run.best) : '–'));
   }
 
   setMuted(muted: boolean): void {
@@ -128,7 +146,10 @@ export class Hud {
   update(shift: Shift, { active, station, hint, nudge, writing, alarms }: HudView): void {
     const tips = shift.at('served').reduce((s, o) => s + (o.eaten ? o.result!.tip : 0), 0);
     const { save } = shift;
-    if (this.changed('info', `${save.day}|${save.rank}|${tips}|${shift.toCome}`)) {
+    const run = shift instanceof Run ? shift : null;
+    if (run) this.tally(run);
+    else if (this.changed('info', `${save.day}|${save.rank}|${tips}|${shift.toCome}`)) {
+      this.info.className = 'info';
       this.info.replaceChildren(
         h('strong', {}, `Day ${save.day}`),
         h('span', { role: 'img', 'aria-label': `Rank ${save.rank}`, title: 'Your rank' }, picture('star', 24), String(save.rank)),
@@ -166,6 +187,11 @@ export class Hud {
       this.rail.replaceChildren(...this.row.map((id) => this.buildMini(others.find((o) => o.id === id)!)));
       if (!this.row.length) this.rail.append(...[0, 1, 2].map(() => h('i', { class: 'slot', 'aria-hidden': 'true' })));
     }
+
+    // Tickets of customers who are about to leave stand out wherever you are.
+    const late = run?.late ?? [];
+    if (this.changed('late', `${late.map((o) => o.id).join()}|${this.keys.rail}`)) for (const id of this.row) this.rail.querySelector(`[data-order="${id}"]`)?.classList.toggle('late', late.some((o) => o.id === id));
+    this.ticket.classList.toggle('late', !!active && late.includes(active));
 
     const lines = writing && writing.o === active ? writing.lines : null;
     if (this.changed('busy', String(!!writing))) this.el.classList.toggle('busy', !!writing);
@@ -302,20 +328,21 @@ export class Hud {
 
   closeResult(): void { this.cards.replaceChildren(); }
 
-  /** `stay` keeps the card up until it is closed. With a `slip`, it opens out of the receipt on the counter. */
-  showResult(o: Order, r: Result, { stay = false, slip }: { stay?: boolean; slip?: Slip } = {}): void {
+  /** `stay` keeps the card up until it is closed. With a `slip`, it opens out of the receipt on the counter. It goes on the `left` when its customer is on the right. In a run, `worth` takes the place of the tip. */
+  showResult(o: Order, r: Result, { stay = false, slip, left = false, worth }: { stay?: boolean; slip?: Slip; left?: boolean; worth?: string } = {}): void {
     const how = verdict(r.total);
     const card = h('div', { class: `card ${how}`, role: 'status' },
       h('div', { class: 'card-top' },
         portrait(o.who.look, how === 'good' ? 'happy' : how === 'fair' ? 'calm' : 'sad'),
-        h('div', {}, h('h3', {}, o.who.name), h('p', { class: 'tip' }, r.tip ? `Tip ${money(r.tip)}` : 'No tip')),
+        h('div', {}, h('h3', {}, o.who.name), h('p', { class: 'tip' }, worth ?? (r.tip ? `Tip ${money(r.tip)}` : 'No tip'))),
         h('div', { class: 'dial', style: `--v:${r.total}`, role: 'img', 'aria-label': `Score ${r.total} out of 100` }, h('b', {}, String(r.total))),
         h('button', { class: 'x', 'aria-label': 'Close', onclick: () => card.remove() }, symbol('close', 18))),
       statBar('even', 'Spread', r.spread), statBar('flame', 'Frying', r.fry), statBar('clock', 'Speed', r.speed),
       ...r.mistakes.map((m) => h('p', { class: 'miss' }, h('span', {}, m.label), h('span', {}, `−${m.points}`))));
     this.cards.replaceChildren(card);
+    this.cards.classList.toggle('left', left);
     if (slip && !calm) this.unfold(card, o, r, slip);
-    if (!stay) window.setTimeout(() => card.remove(), 7000);
+    if (!stay) window.setTimeout(() => card.remove(), worth ? 4000 : 7000);
   }
 
   /** Flies a receipt from the counter to where the card goes, growing until it becomes the card. */

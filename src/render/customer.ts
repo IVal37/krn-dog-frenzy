@@ -16,6 +16,10 @@ const headY = (l: Look): number => -172 - (shapeOf(l).c - 54) * 0.9;
 
 /** How tall they are from the counter, hat included. */
 export const heightOf = (l: Look): number => (crownOf(l) - headY(l)) * l.size;
+const PIPES: Record<Look['build'], number> = { small: 0.06, slim: 0.03, average: 0, broad: -0.06, round: -0.06, giant: -0.3 };
+/** How high their voice is, where 1 is ordinary. Big, bearded and older people have deeper ones. */
+export const voiceOf = (l: Look): number =>
+  Math.min(1.2, Math.max(0.68, 1.06 - (l.size - 1) * 1.1 + PIPES[l.build] - (l.beard === 'none' ? 0 : 0.12) - l.age * 0.03 + ((l.hair.charCodeAt(2) + l.skin.charCodeAt(4)) % 7 - 3) * 0.02));
 /** Where their mouth is, from where they stand at the counter. */
 export const mouthAt = (l: Look) => ({ x: MOUTH_X * wide(l), y: (headY(l) + mouthY(l)) * l.size });
 

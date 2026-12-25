@@ -1,13 +1,19 @@
 import { Music } from './music';
+import mumbleUrl from './sounds/mumble.wav';
 import sauceUrl from './sounds/sauce.wav';
 
-/** Sounds are synthesised, apart from the sauce, which is a recording. See sounds/CREDITS.md. */
+/** Sounds are synthesised, apart from the sauce and the voices, which are recordings. See sounds/CREDITS.md. */
+/** Where each phrase starts in the recording of voices, and how long it is, in seconds. */
+const PHRASES = [[0.1, 0.78], [0.88, 1.3], [2.25, 0.95], [3.2, 1.05]];
+
 export class Sound {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
   private loops = new Map<string, GainNode>();
   private shookAt = 0;
   private strong = false;
+  private voices: AudioBuffer | null = null;
+  private phrase = 0;
   private music: Music | null = null;
   muted = false;
   musicOn = true;
@@ -25,7 +31,8 @@ export class Sound {
       this.out.connect(this.ctx.destination);
       this.hum('sizzle', 4200, 0.6);
       this.hum('pour', 900, 1.4);
-      void this.load('sauce', sauceUrl);
+      void this.load(sauceUrl).then((x) => { if (x) this.loop('sauce', x); });
+      void this.load(mumbleUrl).then((x) => { this.voices = x; });
       this.music = new Music(this.ctx, this.out, this.musicOn);
       this.music.tick();
       setInterval(() => { if (this.ctx?.state === 'running') this.music?.tick(); }, 200);
@@ -69,12 +76,12 @@ export class Sound {
     this.loop(name, this.noise(6).buffer!, filter);
   }
 
-  /** Fetches a recording to play as a loop. The game carries on without it if it can't be had. */
-  private async load(name: string, url: string): Promise<void> {
+  /** Fetches a recording. The game carries on without it if it can't be had. */
+  private async load(url: string): Promise<AudioBuffer | null> {
     try {
       const file = await fetch(url);
-      this.loop(name, await this.ctx!.decodeAudioData(await file.arrayBuffer()));
-    } catch { /* stays silent */ }
+      return await this.ctx!.decodeAudioData(await file.arrayBuffer());
+    } catch { return null; }
   }
 
   private loop(name: string, sound: AudioBuffer, through?: AudioNode): void {
@@ -146,6 +153,26 @@ export class Sound {
     src.connect(filter).connect(soft).connect(gain).connect(this.out);
     src.start(t, Math.random() * 0.5);
     src.stop(t + length);
+  }
+
+  /** Somebody saying something you can't make out. `voice` is 1 for an ordinary voice, and lower for a deeper one. */
+  mumble(voice: number): void {
+    if (!this.ctx || !this.out || !this.voices) return;
+    // Never the same phrase twice running.
+    this.phrase = (this.phrase + 1 + Math.floor(Math.random() * (PHRASES.length - 1))) % PHRASES.length;
+    const [from, length] = PHRASES[this.phrase];
+    const t = this.ctx.currentTime + 0.05;
+    const end = t + length / voice;
+    const src = this.ctx.createBufferSource();
+    const gain = this.ctx.createGain();
+    src.buffer = this.voices;
+    src.playbackRate.value = voice;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.8, t + 0.05);
+    gain.gain.setValueAtTime(0.8, end - 0.12);
+    gain.gain.linearRampToValueAtTime(0, end);
+    src.connect(gain).connect(this.out);
+    src.start(t, from, length);
   }
 
   pop(): void { this.tone(320, 0, 0.09, 'sine', 0.35, 640); }

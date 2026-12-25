@@ -1,6 +1,6 @@
 import { item } from '../data/ingredients';
 import { at, form, oval, stamp } from './art';
-import { AMBER, box, CREAM, ellipse, H, INK, mix, noise, PINK, TEAL, text, W } from './draw';
+import { box, CREAM, ellipse, H, INK, mix, noise, TEAL, text, W } from './draw';
 import type { Ctx, Rect } from './draw';
 import { paintRaw } from './extras';
 import { drawIcon, drawPile, drawShaker, paintBatter, paintFill, SHELF } from './food';
@@ -16,61 +16,33 @@ export function row({ x, w, y, h, most }: Rect & { most: number }, ids: string[]
   return ids.map((id, i) => ({ id, r: { x: from + i * wide + (after >= 0 && i >= after ? gap : 0), y, w: wide, h } }));
 }
 
-/** The table top, from the wall to the front edge. It runs on to the right, under the ticket. */
-const BACK = { x: 196, y: 224 };
-const FRONT = { x: 166, y: 638 };
-/** Where the wall meets the floor. */
-const FLOOR = 306;
+/** The table top, from the wall to the front edge. It runs the whole width of the stall, and on under the ticket. */
+const BACK = 224;
+const FRONT = 638;
 
-/** A steel table standing on a tiled floor. `wall` paints what is behind it. */
+/** A long steel table against the wall that `wall` paints. */
 export function drawTable(ctx: Ctx, wall: (ctx: Ctx) => void): void {
   wall(ctx);
-  // The floor, its tiles running away to the wall.
-  const floor = ctx.createLinearGradient(0, FLOOR, 0, H);
-  floor.addColorStop(0, '#2a2458'); floor.addColorStop(1, '#4a4180');
-  ctx.fillStyle = floor; ctx.fillRect(0, FLOOR, W, H - FLOOR);
-  const rows = [0, 26, 60, 104, 160, 230, 318, 420];
-  const lane = (n: number, y: number) => 420 + (n * 74 - 420) * (0.55 + (y / 420) * 0.75);
-  for (let r = 0; r < rows.length - 1; r++) for (let n = -4; n < 9; n++) {
-    if ((r + n) % 2) continue;
-    const [a, b] = [rows[r], rows[r + 1]];
-    ctx.fillStyle = 'rgba(20,16,58,.5)';
-    ctx.beginPath(); ctx.moveTo(lane(n, a), FLOOR + a); ctx.lineTo(lane(n + 1, a), FLOOR + a); ctx.lineTo(lane(n + 1, b), FLOOR + b); ctx.lineTo(lane(n, b), FLOOR + b); ctx.fill();
-  }
-  ctx.fillStyle = '#171340'; ctx.fillRect(0, FLOOR - 12, W, 12);
-  ctx.save(); ctx.shadowColor = PINK; ctx.shadowBlur = 16; ctx.fillStyle = '#ffb3d1'; ctx.fillRect(0, FLOOR - 15, W, 3); ctx.restore();
-
-  // The table's shadow on the floor, then its legs.
-  ctx.save();
-  ctx.filter = 'blur(12px)';
-  ctx.fillStyle = 'rgba(8,6,30,.6)';
-  ctx.beginPath(); ctx.moveTo(BACK.x - 8, FLOOR + 6); ctx.lineTo(FRONT.x - 26, H); ctx.lineTo(W, H); ctx.lineTo(W, FLOOR); ctx.fill();
-  ctx.restore();
-  for (const [x, y, w] of [[BACK.x + 1, BACK.y + 10, 9], [FRONT.x + 10, FRONT.y, 20]]) {
-    const leg = ctx.createLinearGradient(x, 0, x + w, 0);
-    leg.addColorStop(0, '#5d6482'); leg.addColorStop(0.4, '#b9c1d8'); leg.addColorStop(1, '#474d6b');
-    ctx.fillStyle = leg; ctx.fillRect(x, y, w, H - y);
-  }
-
-  // The top: brushed steel with a thick front edge.
-  const slab = (dy: number) => { ctx.beginPath(); ctx.moveTo(BACK.x, BACK.y + dy); ctx.lineTo(W, BACK.y + dy); ctx.lineTo(W, FRONT.y + dy); ctx.lineTo(FRONT.x + 12, FRONT.y + dy); ctx.quadraticCurveTo(FRONT.x, FRONT.y + dy, FRONT.x + 1, FRONT.y - 14 + dy); ctx.closePath(); };
-  ctx.fillStyle = '#343a58'; slab(14); ctx.fill();
-  const steel = ctx.createLinearGradient(0, BACK.y, 0, FRONT.y);
+  // Its shadow on the wall, then the top: brushed steel with a thick front edge.
+  const shade = ctx.createLinearGradient(0, BACK - 16, 0, BACK);
+  shade.addColorStop(0, 'rgba(8,6,30,0)'); shade.addColorStop(1, 'rgba(8,6,30,.6)');
+  ctx.fillStyle = shade; ctx.fillRect(0, BACK - 16, W, 16);
+  ctx.fillStyle = '#343a58'; ctx.fillRect(0, BACK, W, FRONT - BACK + 14);
+  const steel = ctx.createLinearGradient(0, BACK, 0, FRONT);
   steel.addColorStop(0, '#7e87a4'); steel.addColorStop(0.45, '#8f98b3'); steel.addColorStop(1, '#a2abc4');
-  ctx.fillStyle = steel; slab(0); ctx.fill();
-  ctx.save(); slab(0); ctx.clip();
-  for (let i = 0; i < 46; i++) {
+  ctx.fillStyle = steel; ctx.fillRect(0, BACK, W, FRONT - BACK);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, BACK, W, FRONT - BACK); ctx.clip();
+  for (let i = 0; i < 58; i++) {
     ctx.fillStyle = `rgba(${i % 2 ? '255,255,255' : '40,46,80'},${0.03 + noise(i) * 0.04})`;
-    ctx.fillRect(FRONT.x + noise(i + 60) * 500, BACK.y + noise(i + 7) * (FRONT.y - BACK.y), 260 + noise(i + 30) * 420, 2);
+    ctx.fillRect(noise(i + 60) * 760 - 100, BACK + noise(i + 7) * (FRONT - BACK), 260 + noise(i + 30) * 420, 2);
   }
   const lamp = ctx.createRadialGradient(590, 410, 40, 590, 410, 460);
   lamp.addColorStop(0, 'rgba(235,240,255,.3)'); lamp.addColorStop(1, 'rgba(235,240,255,0)');
-  ctx.fillStyle = lamp; ctx.fillRect(0, BACK.y, W, H);
+  ctx.fillStyle = lamp; ctx.fillRect(0, BACK, W, H);
   ctx.restore();
-  ctx.strokeStyle = 'rgba(240,244,255,.75)'; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.moveTo(FRONT.x + 12, FRONT.y - 1); ctx.lineTo(W, FRONT.y - 1); ctx.stroke();
-  ctx.strokeStyle = INK; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(W, BACK.y); ctx.lineTo(BACK.x, BACK.y); ctx.lineTo(FRONT.x + 1, FRONT.y - 14); ctx.quadraticCurveTo(FRONT.x, FRONT.y, FRONT.x + 12, FRONT.y); ctx.stroke();
+  ctx.fillStyle = 'rgba(240,244,255,.75)'; ctx.fillRect(0, FRONT - 2, W, 2.5);
+  ctx.fillStyle = INK; ctx.fillRect(0, BACK - 1.5, W, 3);
 }
 
 /** An empty tin standing on the table. */
@@ -146,14 +118,4 @@ export function drawScoop(ctx: Ctx, id: string, x: number, y: number): void {
     solid(c, oval(0, -5, 18, 5.6), color, { round: 4, tall: 0.5, gloss: 0.7, tight: 14, line: 0.8 });
     solid(c, 'M-15-1C-13 6-14 9-12 11C-10 12-9 9-9 6C-8 3-7 2-6 1z', color, { round: 2.4, gloss: 0.7, line: 0.7 });
   }, 54);
-}
-
-/** The spot on the floor round the trash can, lit while a dog can be dropped in it. */
-export function drawFloorSpot(ctx: Ctx, x: number, y: number, over: boolean, pulse: number): void {
-  ctx.save();
-  ctx.shadowColor = PINK; ctx.shadowBlur = over ? 30 : 14 + pulse * 12;
-  ellipse(ctx, x, y, 66, 20, over ? 'rgba(255,79,154,.6)' : 'rgba(255,79,154,.28)');
-  ctx.strokeStyle = over ? AMBER : PINK; ctx.lineWidth = over ? 5 : 3.5;
-  ctx.beginPath(); ctx.ellipse(x, y, 66, 20, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.restore();
 }

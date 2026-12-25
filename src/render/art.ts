@@ -33,8 +33,9 @@ function edgeLight(art: HTMLCanvasElement, ctx: Ctx, res: number, half: number, 
   for (const rim of rims) lay(ctx, rim, half, tall);
 }
 
-/** Draws a painted icon, keeping it so it is only painted once for each size. `half` is how far it reaches from its middle, and `tall` how far up and down. */
-export function stamp(ctx: Ctx, key: string, x: number, y: number, scale: number, draw: (ctx: Ctx) => void, half = HALF, { tall = half, glow = true, most = 8 }: { tall?: number; glow?: boolean; most?: number } = {}): void {
+interface Size { tall?: number; glow?: boolean; most?: number }
+/** A painted icon at the size it is needed, kept so it is only painted once for each. */
+export function sprite(ctx: Ctx, key: string, scale: number, draw: (ctx: Ctx) => void, half = HALF, { tall = half, glow = true, most = 8 }: Size = {}): HTMLCanvasElement {
   const now = ctx.getTransform();
   const need = Math.hypot(now.a, now.b) * scale;
   const res = Math.min(most, need <= 1 ? 1 : need <= 2 ? 2 : need <= 4 ? 4 : 8);
@@ -46,6 +47,12 @@ export function stamp(ctx: Ctx, key: string, x: number, y: number, scale: number
     if (glow) edgeLight(made[0], made[1], res, half, tall);
     sprites.set(id, art = made[0]);
   }
+  return art;
+}
+/** Draws a painted icon. `half` is how far it reaches from its middle, and `tall` how far up and down. */
+export function stamp(ctx: Ctx, key: string, x: number, y: number, scale: number, draw: (ctx: Ctx) => void, half = HALF, size: Size = {}): void {
+  const { tall = half } = size;
+  const art = sprite(ctx, key, scale, draw, half, size);
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(art, x - half * scale, y - tall * scale, half * 2 * scale, tall * 2 * scale);
 }

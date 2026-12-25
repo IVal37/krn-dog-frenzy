@@ -1,8 +1,6 @@
 import type { App, Station } from '../app';
-import { BALANCE } from '../data/balance';
 import type { StepId } from '../data/lessons';
-import { falloff } from '../logic/scoring';
-import { Chatter } from '../logic/chatter';
+import { Chatter, verdict } from '../logic/chatter';
 import type { Saying } from '../logic/chatter';
 import { eatTime, isLead, leadOf, orderOf, verdictOf } from '../logic/shift';
 import type { Order, Shift } from '../logic/shift';
@@ -12,7 +10,7 @@ import { at } from '../render/art';
 import { AMBER, box, clamp, CREAM, DISPLAY, ease, ellipse, INK, mix, PINK, TEAL, text } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
 import { drawBubble, placeBubble, rowsOf } from '../render/bubble';
-import { drawCustomer, heightOf } from '../render/customer';
+import { drawCustomer, heightOf, voiceOf } from '../render/customer';
 import type { Mood } from '../render/customer';
 import { drawDog, roomFor } from '../render/dog';
 import { drawIcon } from '../render/food';
@@ -29,7 +27,6 @@ import { drawLevels } from './common';
 
 /** How long a customer stays once they have eaten. */
 const LINGER = 2.4;
-const stay = (o: Order): number => eatTime(o) + LINGER;
 /** Longest it takes to walk off, from the far end of the counter. */
 const WALK = 2.8;
 /** Where people let go of their stick as they walk past the tin. */
@@ -37,6 +34,8 @@ const LET_GO = 185;
 
 /** Size of what people say to each other, and how far apart its rows are, and how long the bubble's tail is. */
 const SAY = { size: 17, row: 21, tail: 13 };
+/** What customers tell the player is on a different colour from what they tell each other. */
+const TO_YOU = '#c4f5ec';
 
 /** What stands on the counter: a dog on its plate, or a finished drink or side. */
 interface Placed { o: Order; extra: Extra | null; at: Point }
@@ -58,6 +57,9 @@ export class OrderStation implements Station {
   private jolt = 1;
   private day: Shift | null = null;
   private chatter: Chatter | null = null;
+  /** Whoever was last giving their order, and how much longer than usual each customer stays to say something. */
+  private ordering: Order | null = null;
+  private extra = new Map<number, number>();
   /** Where the line being said is shown, next to whoever says it. */
   private bubble: { of: string; rows: string[]; dx: number; y: number; w: number; h: number } | null = null;
 
@@ -89,12 +91,15 @@ export class OrderStation implements Station {
   }
   private tilt(o: Order): number { return ((o.id * 37) % 7 - 3) * 0.035; }
 
+  /** Seconds from being served to walking off. */
+  private stay(o: Order): number { return eatTime(o) + LINGER + (this.extra.get(leadOf(o).id) ?? 0); }
+
   private leaving(o: Order): boolean {
-    return o.stage === 'served' && this.app.shift.time - o.servedAt >= stay(o);
+    return o.stage === 'served' && this.app.shift.time - o.servedAt >= this.stay(o);
   }
   /** One order for each customer at the counter. */
   private shown(): Order[] {
-    return this.app.shift.orders.filter((o) => isLead(o) && (o.stage !== 'served' || this.app.shift.time - o.servedAt < stay(o) + WALK));
+    return this.app.shift.orders.filter((o) => isLead(o) && (o.stage !== 'served' || this.app.shift.time - o.servedAt < this.stay(o) + WALK));
   }
   private get waiting(): Order[] { return this.app.shift.open.filter(isLead); }
   /** Plates close up when there are many, to leave the buddy its corner. */
@@ -116,6 +121,8 @@ export class OrderStation implements Station {
     return list;
   }
   private plateOf(o: Order): Point { return this.placed.find((x) => x.o === o && !x.extra)?.at ?? { x: 120, y: 588 }; }
+
+  standing(o: Order): number | undefined { return this.spots.get(leadOf(o).id); }
 
   landing(o: Order): Landing { return { at: this.plateOf(o), scale: 1 }; }
 
@@ -176,7 +183,14 @@ export class OrderStation implements Station {
   /** Sticks already in the tin, counting those from anyone who left while you were elsewhere. */
   private get sticks(): number {
     const { orders, time } = this.app.shift;
-    return orders.filter((o) => o.stage === 'served' && ((this.tosses.get(leadOf(o).id) ?? 0) >= TOSS || time - o.servedAt >= stay(o) + WALK)).length;
+    return orders.filter((o) => o.stage === 'served' && ((this.tosses.get(leadOf(o).id) ?? 0) >= TOSS || time - o.servedAt >= this.stay(o) + WALK)).length;
+  }
+
+  /** Whether a score card is in front of a customer. */
+  private hidden(o: Order): boolean {
+    const { covered } = this.app;
+    const x = this.spots.get(o.id) ?? -200;
+    return !!covered && x > covered.x - 30 && x < covered.x + covered.w + 30;
   }
 
   /** The customer who is saying their order. */
@@ -186,8 +200,10 @@ export class OrderStation implements Station {
     if (this.day !== this.app.shift) {
       // Order numbers start again each day.
       this.day = this.app.shift;
-      for (const m of [this.spots, this.hops, this.bites, this.slips, this.slipX, this.grips, this.tosses]) m.clear();
+      for (const m of [this.spots, this.hops, this.bites, this.slips, this.slipX, this.grips, this.tosses, this.extra]) m.clear();
+      this.ordering = null;
       this.chatter = new Chatter(this.day);
+      this.chatter.onSay = ({ by }) => this.app.sound.mumble(voiceOf(by.who.look));
     }
     this.jolt += dt;
     for (const [id, t] of this.tosses) {
@@ -215,8 +231,20 @@ export class OrderStation implements Station {
     this.size = ease(this.size, Math.min(1, gap / 135), dt, 5);
     staying.forEach((o, i) => this.spots.set(o.id, ease(this.spots.get(o.id) ?? 1120, 150 + i * gap, dt, 5)));
     // Nobody talks over an order, or while the tutorial is explaining things.
-    if (this.app.writing) this.chatter?.again();
-    else if (!this.app.shift.open.some((o) => o.guided)) this.chatter?.update(dt, staying.map((o) => (o.stage === 'served' || (this.spots.get(o.id) ?? 1120) > 990 ? null : o)));
+    const { talking, chatter } = this;
+    if (talking) chatter?.again();
+    else if (chatter && !this.app.shift.orders.some((o) => o.guided && !o.eaten)) {
+      if (this.ordering && !this.ordering.guided) chatter.ordered(this.ordering);
+      for (const o of staying) {
+        if (!o.eaten || o.guided || this.extra.has(o.id)) continue;
+        // They stay until they have said it.
+        const gone = this.app.shift.time - o.servedAt - eatTime(o);
+        const needs = chatter.ate(o, verdictOf(o).total);
+        this.extra.set(o.id, needs && Math.max(0, gone + needs + 0.4 - LINGER));
+      }
+      chatter.update(dt, staying.map((o) => (o.stage === 'served' || (this.spots.get(o.id) ?? 1120) > 990 ? null : o)), (o) => this.hidden(o));
+    }
+    this.ordering = talking;
     for (const o of shown) {
       if (!this.leaving(o)) continue;
       const x = (this.spots.get(o.id) ?? 0) - 420 * dt;
@@ -247,7 +275,8 @@ export class OrderStation implements Station {
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, 1010, COUNTER_Y); ctx.clip();
     festivalBehind(ctx, shift.festival, this.app.fx.calm ? 3 : clock);
-    const saying = this.app.writing ? null : this.chatter?.saying;
+    const said = this.app.writing ? null : this.chatter?.saying;
+    const saying = said && (said.by.stage === 'served' || !this.hidden(said.by)) ? said : null;
     for (const o of this.shown()) {
       const x = this.spots.get(o.id);
       if (x === undefined) continue;
@@ -255,7 +284,7 @@ export class OrderStation implements Station {
       const bob = this.app.fx.calm ? 0 : Math.sin(clock * 2 + o.id * 1.7) * 2.5;
       const score = o.stage === 'served' ? verdictOf(o).total : 0;
       const meal = this.meal(o);
-      const mood: Mood = meal !== null ? 'calm' : o.stage === 'served' ? (score >= 80 ? 'happy' : score < 50 ? 'sad' : 'calm') : o === this.talking ? 'happy' : this.patience(o) < 50 ? 'waiting' : 'calm';
+      const mood: Mood = meal !== null ? 'calm' : o.stage === 'served' ? ({ good: 'happy', fine: 'calm', bad: 'sad' } as const)[verdict(score)] : o === this.talking ? 'happy' : (shift.patience(o) ?? 100) < 50 ? 'waiting' : 'calm';
       drawCustomer(ctx, o.who.look, x, COUNTER_Y + 4 + bob, this.size * (1 + hop), mood, (clock + o.id * 1.3) % 4 < 0.13, meal !== null ? (this.app.fx.calm ? 0.4 : chewing(this.course(o).part)) : saying?.by === o && !this.app.fx.calm && saying.t < saying.lasts - 0.9 ? 0.12 + 0.3 * Math.abs(Math.sin(saying.t * 9)) : null);
       if (shift.festival === 'rain') drawUmbrella(ctx, x, COUNTER_Y - (heightOf(o.who.look) + 6) * this.size + bob, this.size * 0.95, o.id);
     }
@@ -323,17 +352,6 @@ export class OrderStation implements Station {
     drawIcon(ctx, id, x, y, scale);
   }
 
-  /** How much of the current speed score is left. */
-  private patience(o: Order): number {
-    if (o.guided) return 100;
-    const { wait, queue } = o.perks;
-    const { take, fulfil } = BALANCE.speed;
-    const now = this.app.shift.time;
-    return o.stage === 'queue'
-      ? falloff(now - o.arrivedAt, take.full * wait * queue, take.zero * wait * queue)
-      : falloff(Math.max(0, now - o.takenAt - o.grace), fulfil.full * wait, fulfil.zero * wait);
-  }
-
   /** What the customer has said so far, one picture per ticket line. */
   private speech(ctx: Ctx, o: Order): void {
     const x = this.spots.get(o.id);
@@ -361,12 +379,13 @@ export class OrderStation implements Station {
     });
   }
 
-  /** What somebody in the line is saying to the person next to them. */
-  private gossip(ctx: Ctx, { by, text: said, t, lasts, stamps }: Saying): void {
+  /** What somebody at the counter is saying, to the person next to them or to the player. */
+  private gossip(ctx: Ctx, { by, text: said, t, lasts, stamps, toYou }: Saying): void {
     const x = this.spots.get(by.id);
     if (x === undefined) return;
     const top = (o: Order) => COUNTER_Y - (heightOf(o.who.look) + 8) * this.size;
-    const of = `${by.id}:${said}`;
+    const { covered } = this.app;
+    const of = `${by.id}:${said}:${covered?.x}`;
     if (this.bubble?.of !== of) {
       ctx.font = `600 ${SAY.size}px "IBM Plex Sans KR"`;
       const ways = [1, 2, 3].map((n) => rowsOf(said, n)).filter((rows, i, all) => !i || rows.length > all[i - 1].length);
@@ -376,7 +395,7 @@ export class OrderStation implements Station {
         const at = this.spots.get(o.id) ?? -200;
         const head = { r: { x: at - 62 * this.size, y: top(o), w: 124 * this.size, h: COUNTER_Y - top(o) }, matters: 1 };
         return o.stage === 'served' ? [head] : [head, { r: this.tag(o, at), matters: 5 }];
-      }));
+      }).concat(covered ? [{ r: covered, matters: 20 }] : []));
       this.bubble = { of, rows: ways[n], dx: r.x - x, y: r.y, w: r.w, h: r.h - SAY.tail };
     }
     const { rows, dx, y, w, h } = this.bubble;
@@ -391,7 +410,7 @@ export class OrderStation implements Station {
       ctx.translate(tip.x, tip.y); ctx.scale(grown, grown); ctx.translate(-tip.x, -tip.y);
     }
     ctx.globalAlpha = clamp((lasts - t) / 0.18, 0, 1);
-    drawBubble(ctx, r, from, tip, { radius: 15, fill: CREAM, line: 3, tail: 9 });
+    drawBubble(ctx, r, from, tip, { radius: 15, fill: toYou ? TO_YOU : CREAM, line: 3, tail: 9 });
     rows.forEach((row, i) => text(ctx, row, r.x + w / 2, y + 8 + SAY.row * (i + 0.5), SAY.size, INK, { weight: 600 }));
     // The same ink as in the stamp book, thumped on the corner.
     const thump = stamps ? clamp((t - 0.7) / 0.22, 0, 1) : 0;
@@ -431,13 +450,15 @@ export class OrderStation implements Station {
       box(ctx, { x: x - w / 2, y: y - 6, w, h: 34 }, 11, on ? AMBER : CREAM, INK, 3);
       text(ctx, all.map((x) => `#${x.id}`).join(' '), x, y + 12, 19, INK, { weight: 700 });
     }
-    const left = this.patience(o) / 100;
-    const by = COUNTER_Y + 16;
+    const patience = this.app.shift.patience(o);
+    const left = (patience ?? 0) / 100;
+    const by = COUNTER_Y + (patience === null ? 6 : 16);
     ctx.font = '700 17px "IBM Plex Sans KR"';
     const plate = ctx.measureText(o.who.name).width + (o.exact ? 44 : 18);
     box(ctx, { x: x - plate / 2, y: by + 13, w: plate, h: 23 }, 11, 'rgba(20,15,46,.62)');
     text(ctx, o.who.name, x + (o.exact ? 12 : 0), by + 25, 17, '#fff7e6', { weight: 700 });
     if (o.exact) drawPicture(ctx, o.critic ? 'pen' : 'crown', x - plate / 2 + 16, by + 24, 0.44);
+    if (patience === null) return;
     box(ctx, { x: x - 45, y: by, w: 90, h: 10 }, 5, INK);
     if (left > 0.02) box(ctx, { x: x - 43, y: by + 2, w: 86 * left, h: 6 }, 3, left > 0.5 ? TEAL : left > 0.2 ? AMBER : mix(PINK, '#ffffff', 0.1));
   }

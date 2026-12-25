@@ -13,7 +13,8 @@ import { BURNT, cookColor, drawDog, roomFor } from '../render/dog';
 import { drawCarrier, drawTray } from '../render/drops';
 import type { Landing } from '../render/drops';
 import { drawPicture, drawSymbol } from '../render/icons';
-import { drawFloorSpot } from '../render/table';
+import { TrashBin } from '../render/trash';
+import type { BinSpot } from '../render/trash';
 
 export const shortName = (id: string): string => item(id).name.replace(/ batter| \(no coating\)| powder| flakes| seeds| sugar$/, '').replace('chip crumbs', 'chips');
 
@@ -22,26 +23,27 @@ export interface Bin { id: string; r: Rect }
 /** Where the spread map sits for a board centred on cx. */
 export const mapRect = (cx: number, y: number): Rect => ({ x: cx - 182, y, w: 364, h: 126 });
 
-/** The trash can is always on the left, as far as can be from the way on at the bottom right. It stands on the floor beside the table, except at Fry. */
-export const BINS: Record<'floor' | 'fry', Rect> = { floor: { x: 4, y: 428, w: 150, h: 216 }, fry: { x: 14, y: 112, w: 206, h: 130 } };
+/** The trash is always on the left, as far as can be from the way on at the bottom right. It is a bin let into the table, half way up it, or into a counter of its own at Fry. */
+export const BINS: Record<'table' | 'fry', Rect> = { table: { x: 12, y: 334, w: 162, h: 184 }, fry: { x: 14, y: 112, w: 206, h: 130 } };
 
-/** The middle of the trash can's rim, and its size. On the floor it has no frame round it. */
-export function binAt(r: Rect): { x: number; y: number; size: number } {
-  const size = r === BINS.floor ? 1.66 : Math.min(1.36, (r.h - 34) / 84);
-  return { x: r.x + r.w / 2, y: r.y + r.h - 14 - 74 * size, size };
+/** The opening of the trash, and its name card. */
+export function binAt(r: Rect): BinSpot {
+  const x = r.x + r.w / 2;
+  return r === BINS.table ? { x, y: r.y + 80, w: 140, h: 132, rise: 58, card: r.y + 166 } : { x, y: r.y + 56, w: 166, h: 84, rise: 17, card: r.y + 113 };
 }
 
 export function drawBinArea(ctx: Ctx, { trash, fx, clock }: App, r: Rect, awake: boolean): void {
-  const { x, y, size } = binAt(r);
-  if (r !== BINS.floor) box(ctx, r, 18, 'rgba(24,20,66,.92)', PINK, trash.hover ? 7 : awake ? 5 : 2);
-  else if (awake) drawFloorSpot(ctx, x, y + 72 * size, trash.hover, fx.calm ? 0.5 : (Math.sin(clock * 5) + 1) / 2);
-  trash.draw(ctx, x, y, size * (trash.hover ? 1.06 : 1), fx.calm);
+  if (r !== BINS.table) { steelTop(ctx, r); box(ctx, r, 18, undefined, STEEL_EDGE, 3); }
+  trash.draw(ctx, binAt(r), awake, fx.calm ? 0.5 : (Math.sin(clock * 5) + 1) / 2, fx.calm);
 }
+
+/** Both sizes of bin, shut and open, for painting ahead of time. */
+export const binArt = (ctx: Ctx): (() => void)[] => Object.values(BINS).flatMap((r) => [0, 1].map((open) => () => new TrashBin(open).draw(ctx, binAt(r), false, 0, true)));
 
 /** Where a dog goes from Prep and Finish: on to the next station from under the ticket, or in the trash. */
 export const AREAS = { on: { x: 1019, y: 578, w: 255, h: 136 } };
 export function areaAt(p: Point): DropArea | null {
-  return inside(p, AREAS.on, 8) ? 'on' : inside(p, BINS.floor, 8) ? 'trash' : null;
+  return inside(p, AREAS.on, 8) ? 'on' : inside(p, BINS.table, 8) ? 'trash' : null;
 }
 
 /** The rack of fried dogs. It leaves Fry on the right, and lies at the left end of the table at Finish. */
@@ -97,7 +99,7 @@ export const SPOT: Landing = { at: { x: AREAS.on.x + AREAS.on.w / 2, y: 654 }, s
 
 export interface AreaLook { to: 'fry' | 'serve'; can: boolean; ready: boolean; held: boolean; over: DropArea | null; pulse: number }
 
-/** The end of the counter, with a tray or plate for the next station, and the trash can. */
+/** The end of the counter, with a tray or plate for the next station, and the trash. */
 export function drawAreas(ctx: Ctx, app: App, { to, can, ready, held, over, pulse }: AreaLook): void {
   ctx.fillStyle = '#14123f';
   ctx.fillRect(1010, 570, 270, 150);
@@ -119,7 +121,7 @@ export function drawAreas(ctx: Ctx, app: App, { to, can, ready, held, over, puls
     drawSymbol(ctx, 'arrow', SPOT.at.x, y, 22, TEAL, Math.PI / 2);
   }
   text(ctx, label, SPOT.at.x, 698, 16, INK, { weight: 700 });
-  drawBinArea(ctx, app, BINS.floor, held);
+  drawBinArea(ctx, app, BINS.table, held);
 }
 
 /** The counters are stainless steel, a colour no dog has. */

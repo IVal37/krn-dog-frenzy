@@ -68,7 +68,23 @@ export const BALANCE = {
    * likelier a conversation is for naming somebody, for suiting a mood or the night, and for earning a stamp, and how
    * many days until one is as likely as if it were new.
    */
-  chatter: { first: 1.5, gap: [4, 8], read: { base: 1.1, letter: 0.05 }, named: 10, mood: 2, stamp: 2, forget: 8 },
+  /** `talkers` is the share of customers with something to tell the player, about two or three a night. */
+  chatter: { talkers: 0.22, first: 1.5, gap: [4, 8], read: { base: 1.1, letter: 0.05 }, named: 10, mood: 2, stamp: 2, forget: 8, toYou: 0.5 },
+  /**
+   * Time attack and arcade. Both are played in a stall of their own, on a `day` with no drinks, sides or special nights
+   * and with the menu of this `rank`. `crowd` is the most customers waiting at once, and `pass` the lowest score that is
+   * good enough. Each opens on the title screen once the player's own stall reaches the rank in `unlock`.
+   */
+  modes: {
+    day: 4, crowd: 6, upgrades: ['fryer3', 'fryer4', 'bell', 'baskets'],
+    time: { unlock: 5, rank: 10, seconds: 300, gap: 1.5, pass: 80, weights: { spread: 0.5, fry: 0.5, speed: 0 } },
+    /**
+     * It gets harder until `hardest` dogs have been served: the seconds between customers go from the first `gap` to the
+     * second, and patience shrinks to `wait`. The menu gains an ingredient every `menuEvery` dogs. A customer whose
+     * patience is under `warn` percent is about to leave.
+     */
+    arcade: { unlock: 10, rank: 5, pass: 80, gap: [32, 16], wait: 0.6, hardest: 16, menuEvery: 2, warn: 25 },
+  },
   /** What earns a stamp in the book. */
   book: { good: 90, uses: 5, night: 85, special: 3 },
   /** The first day whose shop, the evening before it, has each part. */

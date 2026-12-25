@@ -8,6 +8,7 @@ import type { Save } from '../logic/save';
 import { drawBuddy } from '../render/decor';
 import { picture, symbol } from '../render/icons';
 import { h } from './h';
+import { modeNotes } from './modes';
 import { iconButton, unlockCards } from './screens';
 
 type Game = (typeof GAMES)[number];
@@ -54,5 +55,6 @@ export function prizeScreen(w: Winnings, ranks: number[], save: Save, next: () =
   return h('section', { class: 'screen dim' }, h('div', { class: `sheet after ${ranks.length ? '' : 'narrow'}` },
     h('div', { class: 'prize' }, pic), h('h2', {}, title), h('p', {}, note),
     ranks.length > 0 && h('div', { class: 'unlocks' }, ...unlockCards(ranks)),
+    ...modeNotes(ranks),
     h('button', { class: 'main icon next', onclick: next, 'aria-label': 'Go to the shop', title: 'Go to the shop' }, symbol('arrow', 40))));
 }

@@ -280,8 +280,8 @@ export class Board {
       return;
     }
     // Over an area the dog settles into it, so it is clear where it will land.
-    const bin = binAt(BINS.floor);
-    const place = area === 'on' ? seat(LEAVES[this.to].on, SPOT) : area ? { at: { x: bin.x - 4, y: bin.y - 10 }, size: 0.143 * bin.size } : null;
+    const bin = binAt(BINS.table);
+    const place = area === 'on' ? seat(LEAVES[this.to].on, SPOT) : area ? { at: { x: bin.x - 4, y: bin.y }, size: 0.21 } : null;
     held.size = ease(held.size, place ? place.size * roomFor(dog) : HELD, dt, 16);
     const k = held.size / this.scale;
     const to = place?.at ?? { x: held.at.x - held.grip.x * k, y: held.at.y - held.grip.y * k };
@@ -392,7 +392,7 @@ export class Board {
     drawBoard(ctx, area);
   }
 
-  draw(ctx: Ctx, dog: Dog, { slots, ready, can }: { slots: boolean; ready: boolean; can: boolean }): void {
+  draw(ctx: Ctx, dog: Dog, { slots, ready, can, loose = false }: { slots: boolean; ready: boolean; can: boolean; loose?: boolean }): void {
     this.measure(dog);
     const { cx, cy, scale: s, hl } = this;
     const area = { x: cx - hl * s - 46, y: cy - 92, w: hl * 2 * s + 92, h: 184 };
@@ -419,7 +419,7 @@ export class Board {
     text(ctx, String(this.app.active!.id), tag.x, tag.y + 1, 23, INK, { font: DISPLAY, weight: 400 });
 
     const inHand = !!this.held?.moved;
-    drawAreas(ctx, this.app, { to: this.to, can, ready, held: inHand && !this.held!.back, over: this.held && !this.held.back && inHand ? areaAt(this.held.at) : null, pulse });
+    drawAreas(ctx, this.app, { to: this.to, can, ready, held: loose || (inHand && !this.held!.back), over: this.held && !this.held.back && inHand ? areaAt(this.held.at) : null, pulse });
     if (inHand) return;
 
     const sway = this.pressed && this.rolled && this.over(this.p);
