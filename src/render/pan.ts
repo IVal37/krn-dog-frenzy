@@ -45,7 +45,7 @@ function paintPan(ctx: Ctx, id: string, w: number, h: number): void {
     soft((b) => solid(b, bed, base, { round: 7, tall: 0.5, bump: powder ? 2.4 : 0.8, grain: powder ? 0.11 : 0.09, tone: 0.24, gloss: 0.05, line: 0, dusk: id === 'sugar' ? '#5a5a96' : '#6a2c14' }));
     ctx.save(); ctx.clip(bed);
     // Coatings are packed in, piece over piece.
-    const count = powder ? 900 : { panko: 1500, crispy_rice: 1300, ramen: 620, cornflakes: 520, potato: 420 }[id] ?? 600;
+    const count = powder ? 900 : { panko: 1500, crispy_rice: 860, ramen: 620, cornflakes: 520, potato: 420 }[id] ?? 600;
     for (let i = 0; i < count; i++) {
       const [x, y] = spot(i * 7);
       const turn = noise(i * 7 + 4) * 6;

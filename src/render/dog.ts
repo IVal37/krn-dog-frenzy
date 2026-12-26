@@ -176,7 +176,7 @@ const BITS: Record<string, BitStyle> = {
     },
   },
   cornflakes: { per: 2.6, size: 11, draw: chunk(7, 0.3) },
-  crispy_rice: { per: 6, size: 6, draw: (ctx, s) => { ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.5, 0, 0, 7); ctx.fill(); } },
+  crispy_rice: { per: 4.4, size: 7.5, draw: (ctx, s) => { ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.66, 0, 0, 7); ctx.fill(); } },
   sugar: { per: 8, size: 3, draw: grain },
   cinnamon: { per: 9, size: 3, draw: grain },
   cheese_powder: { per: 11, size: 3, draw: grain },

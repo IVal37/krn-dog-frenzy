@@ -144,7 +144,7 @@ const TOAST = '#7a3212';
 
 const SHARDS = ['M-4-1L-1-4L4-3L5 1L1 3L-4 2z', 'M-5 0L-1-2L5-2L4 1L-2 2.4z', 'M-3-3L2-3L4 1L0 4L-4 1z'];
 /** One crumb of panko. In all of these, `n` is chance from 0 to 1. */
-const shard = (ctx: Ctx, c: string, i: number, n: number): void => solid(ctx, SHARDS[i % 3], mix(c, n > 0.62 ? '#d98f36' : '#fff0c4', n > 0.62 ? 0.5 : 0.45), { ...PIECE, line: 0.4, ink: '#9a5f28', round: 1.6, bump: 0.5, grain: 0.7, gloss: 0.12, dusk: TOAST, seed: i, reach: 8 });
+const shard = (ctx: Ctx, c: string, i: number, n: number): void => solid(ctx, SHARDS[i % 3], mix(c, n > 0.72 ? '#d48a38' : '#ffe9b4', n > 0.72 ? 0.42 : 0.45), { ...PIECE, line: 0.45, ink: '#8a4c1c', round: 1.6, bump: 0.5, grain: 0.7, gloss: 0.12, dusk: TOAST, seed: i, reach: 8 });
 function potatoCube(ctx: Ctx, c: string, i: number): void {
   const face = (d: string, color: string, s: number) => solid(ctx, d, color, { round: 1.8, tall: 0.7, bump: 0.35, grain: 0.35, tone: 0.24, gloss: 0.3, tight: 14, line: 0.7, reach: 14, dusk: TOAST, seed: i * 3 + s, ink: '#7d431a',
     // Browned along the edges.
@@ -166,9 +166,9 @@ const flake = (ctx: Ctx, c: string, i: number, n: number): void => solid(ctx, FL
   inside: (g) => { g.strokeStyle = 'rgba(150,64,10,.5)'; g.lineWidth = 2; g.stroke(new Path2D(FLAKES[i % 3])); },
   carve: (g) => { g.globalAlpha = 0.6; g.fill(oval(0, 0, 4, 2.6)); g.globalAlpha = 1; },
 });
-/** One grain of puffed rice. */
-const puff = (ctx: Ctx, c: string, i: number, n: number): void => solid(ctx, 'M-6 0C-6-4 4-4.6 6-1C6.4 2.4-5 4-6 0z', mix(c, n > 0.66 ? '#dc9440' : '#f7dfae', 0.5), {
-  ...PIECE, line: 0.45, ink: '#97622c', round: 3, bump: 0.4, grain: 0.4, tone: 0.16, gloss: 0.3, dusk: '#94551f', seed: i, reach: 9, depth: 0.8, carve: (g) => rod(g, 'M-4 0.4Q0-0.6 4.4-0.4', '#ffffff', 0.7),
+/** One grain of puffed rice: fat, smooth and white, so that it can't be taken for a crumb of panko. */
+const puff = (ctx: Ctx, c: string, i: number, n: number): void => solid(ctx, 'M-7.6 0.4C-7.6-3.4-3-4.4 1-4C5.4-4.2 8-2 7.7 0.6C7.4 3.4 2 4.2-1 4C-5.4 4.2-7.6 2.8-7.6 0.4z', mix(c, '#f6dcae', n > 0.75 ? 0.4 : n * 0.12), {
+  ...PIECE, line: 0.6, ink: '#8d7358', round: 4.4, bump: 0.2, grain: 0.1, tone: 0.06, gloss: 0.4, dusk: '#a98a6c', seed: i, reach: 9, depth: 0.8, carve: (g) => rod(g, 'M-4.4 0.8Q0-0.8 4.8 0', '#ffffff', 0.8),
 });
 function sugarCube(ctx: Ctx, c: string): void {
   const face = (d: string, color: string, s: number) => solid(ctx, d, color, { round: 1.2, tall: 0.7, bump: 0.7, grain: 0.9, gloss: 0.2, line: 0.7, reach: 12, dusk: '#5a5a96', ink: '#6d6f9c', seed: s });
@@ -214,7 +214,7 @@ const FOOD: Record<string, (ctx: Ctx, color: string) => void> = {
     for (const d of ['M-14-13q4 5 1 10t2 9', 'M6-14q-4 6 0 11t-1 9', 'M16 12q4-4 6 0t5-1', 'M-20 9q-4 1-3 4t4 2']) noodle(ctx, d, mix(c, '#fff0b8', 0.3));
   },
   cornflakes(ctx, c) { under(ctx, '#a8520f'); scatter(ctx, 30, 31, (i, n) => flake(ctx, c, i, n), { scale: 0.9, top: -13, base: 15, wide: 22 }); },
-  crispy_rice(ctx, c) { under(ctx, '#b07a3c'); scatter(ctx, 74, 17, (i, n) => puff(ctx, c, i, n), { scale: 0.92, top: -13, base: 17, wide: 23 }); },
+  crispy_rice(ctx, c) { under(ctx, '#a58a66'); scatter(ctx, 40, 17, (i, n) => puff(ctx, c, i, n), { scale: 1.08, top: -13, base: 17, wide: 23 }); },
   sugar(ctx, c) {
     mound(ctx, '#f1f1fa', 1, { grains: GRAINS.sugar, spark: 16, dusk: '#5a5a96' });
     for (const [x, y, t] of [[-8, -6, -0.25], [8, -3, 0.3]]) at(ctx, x, y, 1, t, () => sugarCube(ctx, c));
@@ -316,7 +316,7 @@ const FILL: Record<string, (ctx: Ctx, color: string) => void> = {
     for (const d of ['M-19-9q4 5 1 10t2 9', 'M-3-9q-4 6 0 11t-1 9', 'M14-9q4 5 1 9t2 10', 'M4 10q4-4 6 0t6-1t6 1', 'M-24 5q4-4 6 0t6-1']) noodle(ctx, d, mix(c, '#fff0b8', 0.3));
   })),
   cornflakes: (ctx, c) => sunk(ctx, '#a8520f', () => spread(ctx, 'cornflakes', 31, 1.6, (g, i) => flake(g, c, i, noise(i + 31)), -5)),
-  crispy_rice: (ctx, c) => sunk(ctx, '#b07a3c', () => spread(ctx, 'crispy_rice', 92, 1.42, (g, i) => puff(g, c, i, noise(i + 17)))),
+  crispy_rice: (ctx, c) => sunk(ctx, '#a58a66', () => spread(ctx, 'crispy_rice', 74, 1.5, (g, i) => puff(g, c, i, noise(i + 17)))),
   sugar: (ctx, c) => sunk(ctx, '#c4c9e6', () => powder(ctx, 'sugar', '#f1f1fa', '#5a5a96', () => { for (const [x, y, t] of [[-15, 3, -0.25], [4, 5, 0.3], [19, 2, -0.1]]) at(ctx, x, y, 1.35, t, () => sugarCube(ctx, c)); })),
   cinnamon: (ctx, c) => sunk(ctx, dark(c), () => powder(ctx, 'cinnamon', c, '#4a1408', () => { for (const [x, y, t] of [[-4, 0, -1.3], [5, 6, 1.15]]) at(ctx, x, y, 1.35, t, () => stick(ctx)); })),
   cheese_powder: (ctx, c) => sunk(ctx, dark(c), () => powder(ctx, 'cheese_powder', c, '#94380a', () => at(ctx, 3, 4, 0.86, -0.1, () => wedge(ctx, '#ffc93f')))),

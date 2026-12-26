@@ -29,11 +29,11 @@ export const INGREDIENTS: Ingredient[] = [
   ]),
   ...list('coating', [
     ['plain', 'Plain (no coating)', '#f6dfa4'],
-    ['panko', 'Panko', '#f5e0ac'],
+    ['panko', 'Panko', '#f0cd8c'],
     ['potato', 'Potato cubes', '#f7dc84', 1.2],
     ['ramen', 'Crushed ramen', '#f1cc6c', 1.2],
     ['cornflakes', 'Cornflakes', '#eda53f'],
-    ['crispy_rice', 'Crispy rice', '#fbf1d9'],
+    ['crispy_rice', 'Crispy rice', '#fffaee'],
   ]),
   ...list('dusting', [
     ['sugar', 'Sugar', '#ffffff'],

@@ -184,12 +184,14 @@ function skillet(c: Ctx): void {
 
 export const drawSkillet = (ctx: Ctx): void => stamp(ctx, 'skillet', PANR.x + 40, PANR.y, 1, (c) => { c.translate(-40, 0); skillet(c); }, 274, { tall: 172, glow: false, most: 2 });
 
+/** How pale a side is before it is warm. Rice cakes are in their sauce from the start, to look like their picture. */
+const COLD: Record<string, number> = { tteokbokki: 0.3 };
 /** Cold, warm or burnt colour, in steps so that each only has to be painted once. */
 function doneness(e: Extra): { tone: string; step: string; warmth: number } {
   const { target, window, late } = BALANCE.extras.cook;
   const { color } = extraItem(e.id);
   const heat = Math.round(clamp(e.cook / target, 0, 1) * 6), burnt = Math.round(clamp((e.cook - target - window) / late, 0, 1) * 6);
-  return { tone: mix(mix(mix(color, '#fff6e0', 0.72), color, heat / 6), '#241014', (burnt / 6) * 0.85), step: `${heat}.${burnt}`, warmth: burnt ? 0 : heat / 6 };
+  return { tone: mix(mix(mix(color, '#fff6e0', COLD[e.id] ?? 0.72), color, heat / 6), '#241014', (burnt / 6) * 0.85), step: `${heat}.${burnt}`, warmth: burnt ? 0 : heat / 6 };
 }
 
 const TURNS = 8;
@@ -209,6 +211,9 @@ function morsel(ctx: Ctx, id: string, i: number, tone: string, step: string, x: 
     solid(c, d, dye, { ...o, seed: kind + 3, inside: id === 'corn_cheese' ? (g) => { g.fillStyle = 'rgba(255,255,255,.4)'; g.fill(oval(-7, 3, 4, 3)); } : undefined });
   }, id === 'corn_cheese' ? 18 : 48, { glow: false, most: 2 });
 }
+
+/** A slice of spring onion. */
+const scallion = (ctx: Ctx, i: number, x: number, y: number, scale: number): void => stamp(ctx, `scallion:${i % 4}`, x, y, scale, (c) => { c.rotate(i % 4); solid(c, 'M-9-3.5L7-5Q10 0 7 4.5L-9 4.5Q-11 0-9-3.5z', '#5cb04c', { round: 3.5, gloss: 0.6, tone: 0.2, line: 0.9, dusk: '#0c4a30', drop: 1, reach: 14, inside: (g) => { g.fillStyle = 'rgba(224,248,190,.75)'; g.fillRect(-9, -1.4, 18, 2.4); } }); }, 14, { glow: false, most: 2 });
 
 /** Pale when cold, its own colour once ready, and black if it is forgotten. */
 export function drawSidePan(ctx: Ctx, e: Extra, wobble = 0): void {
@@ -232,7 +237,7 @@ export function drawSidePan(ctx: Ctx, e: Extra, wobble = 0): void {
     ctx.lineCap = 'round';
     for (let i = 0; i < 13; i++) { const a = noise(i + 40) * 6.3, d = Math.sqrt(noise(i + 60)) * 0.8; const cx = x + Math.cos(a) * d * rx, cy = y + Math.sin(a) * d * ry, l = 26 + noise(i + 80) * 40; for (const [w, tint, dy] of [[13, 'rgba(196,120,40,.35)', 2.5], [10, `rgba(255,244,206,${0.85 * warmth})`, 0], [3, `rgba(255,255,255,${0.8 * warmth})`, -2]] as const) { ctx.strokeStyle = tint; ctx.lineWidth = w * warmth; ctx.beginPath(); ctx.moveTo(cx - l, cy + dy); ctx.quadraticCurveTo(cx, cy - 12 + dy, cx + l, cy + 5 + dy); ctx.stroke(); } }
   }
-  if (id === 'tteokbokki') for (let i = 0; i < 16; i++) { const a = noise(i + 140) * 6.3, d = Math.sqrt(noise(i + 160)) * 0.86; stamp(ctx, `scallion:${i % 4}`, x + Math.cos(a) * d * rx, y + Math.sin(a) * d * ry, 1, (c) => { c.rotate(i % 4); solid(c, 'M-9-3.5L7-5Q10 0 7 4.5L-9 4.5Q-11 0-9-3.5z', '#5cb04c', { round: 3.5, gloss: 0.6, tone: 0.2, line: 0.9, dusk: '#0c4a30', drop: 1, reach: 14, inside: (g) => { g.fillStyle = 'rgba(224,248,190,.75)'; g.fillRect(-9, -1.4, 18, 2.4); } }); }, 14, { glow: false, most: 2 }); }
+  if (id === 'tteokbokki') for (let i = 0; i < 16; i++) { const a = noise(i + 140) * 6.3, d = Math.sqrt(noise(i + 160)) * 0.86; scallion(ctx, i, x + Math.cos(a) * d * rx, y + Math.sin(a) * d * ry, 1); }
   sprinkles(ctx, e, (u, v) => [x + (u * 2 - 1) * rx * 0.94, y + (v * 2 - 1) * ry * 0.9], 5);
   // The near wall of the pan shades the far edge.
   const shade = ctx.createLinearGradient(0, y - ry, 0, y - ry + 46);
@@ -244,10 +249,10 @@ export function drawSidePan(ctx: Ctx, e: Extra, wobble = 0): void {
 /** What a side is made from, filling its tin before it goes in the pan. */
 export function paintRaw(ctx: Ctx, id: string): void {
   const { color } = extraItem(id);
-  // Rice cakes are white until they have been in their sauce.
-  const tone = id === 'tteokbokki' ? '#fbf3e4' : id === 'spicy_chicken' ? mix(color, '#f0b060', 0.42) : mix(color, '#fff6e0', 0.2);
-  sunk(ctx, mix(color, '#4a1420', id === 'tteokbokki' ? 0.15 : 0.5), () => {
+  const tone = id === 'tteokbokki' ? mix(color, '#fff6e0', COLD[id]) : id === 'spicy_chicken' ? mix(color, '#f0b060', 0.42) : mix(color, '#fff6e0', 0.2);
+  sunk(ctx, mix(color, '#4a1420', 0.5), () => {
     lay({ corn_cheese: 160, butter_fries: 44, spicy_chicken: 27 }[id] ?? 34, (x, y, i) => morsel(ctx, id, Math.floor(noise(i * 5 + 3) * 64), tone, 'heap', x, y, 0.42), id === 'corn_cheese' ? -10 : -7);
+    if (id === 'tteokbokki') for (let i = 0; i < 11; i++) scallion(ctx, i, -36 + noise(i + 11) * 72, -6 + noise(i + 71) * 24, 0.5);
     if (id === 'corn_cheese') for (let i = 0; i < 16; i++) solid(ctx, rr(-34 + noise(i + 5) * 58, -8 + noise(i + 25) * 27, 11, 3, 1.4), '#fff4cc', { round: 1.5, gloss: 0.4, line: 0.5, drop: 0.6, dusk: '#b06a20' });
   });
 }
