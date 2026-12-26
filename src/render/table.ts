@@ -1,6 +1,8 @@
 import { item } from '../data/ingredients';
+import { SECTIONS } from '../data/sections';
+import type { SectionId } from '../data/sections';
 import { at, form, oval, stamp } from './art';
-import { ellipse, H, INK, mix, noise, TEAL, W } from './draw';
+import { box, ellipse, H, INK, mix, noise, TEAL, W } from './draw';
 import type { Ctx, Rect } from './draw';
 import { paintRaw } from './extras';
 import { drawIcon, drawPile, drawShaker, paintBatter, paintFill, SHELF } from './food';
@@ -8,12 +10,26 @@ import { solid, strand } from './solid';
 import { paintTin } from './tin';
 
 /** Where things stand on it: along the back, and along the front with the board in between. */
-export const ROWS = { back: { x: 206, w: 796, y: 222, h: 92 }, front: { x: 176, w: 830, y: 512, h: 122 } };
-/** Spaces things out evenly along a row, round its middle and at `most` so far apart. `gap` is extra room before the one at `after`. */
-export function row({ x, w, y, h, most }: Rect & { most: number }, ids: string[], after = -1, gap = 0): { id: string; r: Rect }[] {
-  const wide = Math.min(most, (w - gap) / ids.length);
-  const from = x + (w - gap - wide * ids.length) / 2;
-  return ids.map((id, i) => ({ id, r: { x: from + i * wide + (after >= 0 && i >= after ? gap : 0), y, w: wide, h } }));
+export const ROWS = { back: { x: 206, w: 790, y: 222, h: 92 }, front: { x: 184, w: 814, y: 508, h: 124 } };
+/** Spaces groups of things out evenly along a row, round its middle and at `most` so far apart, with a `gap` between groups. */
+export function row({ x, w, y, h, most }: Rect & { most: number }, groups: string[][], gap: number): { id: string; r: Rect }[][] {
+  const count = groups.reduce((n, g) => n + g.length, 0);
+  const spare = gap * (groups.length - 1);
+  const wide = Math.min(most, (w - spare) / count);
+  let at = x + (w - spare - wide * count) / 2;
+  return groups.map((ids) => {
+    const out = ids.map((id, i) => ({ id, r: { x: at + i * wide, y, w: wide, h } }));
+    at += ids.length * wide + gap;
+    return out;
+  });
+}
+
+/** A rubber mat in the colour of its part of the ticket, under everything that goes in that part. */
+export function drawMat(ctx: Ctx, r: Rect, section: SectionId): void {
+  const { color } = SECTIONS[section];
+  box(ctx, { x: r.x + 2, y: r.y + 5, w: r.w, h: r.h }, 18, 'rgba(24,22,56,.35)');
+  box(ctx, r, 18, mix(color, '#1a1440', 0.18), INK, 3);
+  box(ctx, { x: r.x + 5, y: r.y + 5, w: r.w - 10, h: r.h - 10 }, 14, undefined, mix(color, '#ffffff', 0.38), 2);
 }
 
 /** The table top, from the wall to the front edge. It runs the whole width of the stall, and on under the ticket. */

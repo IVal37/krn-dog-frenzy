@@ -1,15 +1,16 @@
 import type { StationId } from '../app';
 import { item } from '../data/ingredients';
+import { layerDone } from './checks';
 import { STEP_IDS } from '../data/lessons';
 import type { StepId } from '../data/lessons';
 import { rowsFor } from './dog';
 import type { Dog, Slot } from './dog';
-import { mean, spreadPercent } from './grid';
+import { spreadPercent } from './grid';
 import type { Order, Stage } from './shift';
 
 /** Where an order is worked on at each stage. */
 export const HOME: Record<Stage, StationId> = {
-  queue: 'order', prep: 'prep', rack: 'fry', frying: 'fry', finish: 'finish', ready: 'order', served: 'order',
+  queue: 'order', prep: 'prep', rack: 'fry', frying: 'fry', finish: 'prep', ready: 'order', served: 'order',
 };
 
 /** Something the player is about to do that the tutorial may want done differently. */
@@ -26,9 +27,6 @@ export interface Lesson {
   go: StationId | null;
 }
 
-const EVEN = 80;
-const PLENTY = 0.95;
-
 /**
  * Works out what the player should do next by looking at the order itself, so binning
  * a dog or wandering off always leads back to the right step.
@@ -40,9 +38,8 @@ export class Tutorial {
   /** Layers finished on this dog. Kept, so an extra swirl never sends the player back. */
   private settled = new Map<string, number>();
 
-  /** `green` is how long a side cooks before it reaches the green window. It may be flipped or taken out from then on.
-   *  `onBoard` says whether the dog has been pulled off the rack at Finish. */
-  constructor(readonly order: Order, private green: number, private onBoard: () => boolean = () => true) { this.dog = order.dog; }
+  /** `green` is how long a side cooks before it reaches the green window. It may be flipped or taken out from then on. */
+  constructor(readonly order: Order, private green: number) { this.dog = order.dog; }
 
   get done(): boolean { return this.over; }
   /** How even a finished layer was at the moment it counted as finished. */
@@ -56,12 +53,8 @@ export class Tutorial {
 
   private covered(id: string): boolean {
     if (this.settled.has(id)) return true;
-    const grid = this.order.dog.layers[id];
-    if (!grid) return false;
-    const rows = rowsFor(item(id).category);
-    const even = spreadPercent(grid, rows);
-    if (even < EVEN && mean(grid, rows) < PLENTY) return false;
-    this.settled.set(id, even);
+    if (layerDone(this.order.dog, id) < 1) return false;
+    this.settled.set(id, spreadPercent(this.order.dog.layers[id], rowsFor(item(id).category)));
     return true;
   }
 
@@ -83,7 +76,6 @@ export class Tutorial {
         return here ? (other ? 'pull' : 'flip') : other ? 'cook2' : 'cook1';
       }
       case 'finish':
-        if (!this.onBoard()) return 'choose';
         if (!this.covered(t.finish[0])) return tool === t.finish[0] ? 'drizzle' : 'sauce';
         return 'plate';
       case 'ready': return 'serve';
@@ -115,21 +107,21 @@ export class Tutorial {
     switch (act.do) {
       case 'pick': {
         const want = wants[step];
-        return !want || act.id === want ? null : step === 'send' ? 'All done here. Drag the dog by its stick to the tray'
-          : step === 'plate' ? 'All done here. Drag the dog by its stick to the plate' : `Not that one yet. Use the ${item(want).name.toLowerCase()}`;
+        return !want || act.id === want ? null : step === 'send' ? 'All done. Tap the big button'
+          : step === 'plate' ? 'All done. Tap the big button' : `First, the ${item(want).name.toLowerCase()}`;
       }
       case 'slot':
-        if (step === 'top') return act.slot === 'top' ? null : 'That one goes on the left half';
-        if (step === 'bottom') return act.slot === 'bottom' ? null : 'That one goes on the right half';
+        if (step === 'top') return act.slot === 'top' ? null : 'Left side first';
+        if (step === 'bottom') return act.slot === 'bottom' ? null : 'Now the right side';
         return null;
       case 'flip':
-        return step === 'flip' ? null : step === 'pull' ? 'Both sides are done. Drag it to Finish' : 'Not yet. Wait for the needle to reach the green';
+        return step === 'flip' ? null : step === 'pull' ? 'Both sides are done. Take it out' : 'Wait for the green';
       case 'pull':
-        return step === 'pull' ? null : step === 'flip' ? 'Tap it to flip it first. The other side is still raw' : 'Not yet. Wait for the needle to reach the green';
+        return step === 'pull' ? null : step === 'flip' ? 'Flip it first' : 'Wait for the green';
       case 'send':
-        return step === 'send' ? null : 'Finish coating the dog first';
+        return step === 'send' ? null : 'Not finished yet';
       case 'plate':
-        return step === 'plate' ? null : 'The ketchup goes on first';
+        return step === 'plate' ? null : 'Ketchup first';
     }
   }
 }

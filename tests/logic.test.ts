@@ -4,7 +4,7 @@ import { CLOSERS, CRITIC, CUSTOMERS, customer } from '../src/data/customers';
 import { GUESTS } from '../src/data/guests';
 import { INGREDIENTS, item } from '../src/data/ingredients';
 import { lookOn } from '../src/data/looks';
-import { START_ITEMS, UNLOCKS, unlockedItems } from '../src/data/unlocks';
+import { START_ITEMS, unlockedIn, UNLOCKS, unlockedItems } from '../src/data/unlocks';
 import { newDog, startLayer } from '../src/logic/dog';
 import type { Dog } from '../src/logic/dog';
 import { addFront, addRolled, COLS, emptyGrid, FRONT_ROWS, spreadPercent } from '../src/logic/grid';
@@ -160,7 +160,7 @@ describe('spreading', () => {
       addRolled(lazy, 0.5, roll, step, cfg);
     }
     expect(spreadPercent(even)).toBeGreaterThan(95);
-    expect(spreadPercent(lazy)).toBeLessThan(50);
+    expect(spreadPercent(lazy)).toBeLessThan(60);
   });
 
   it('coats a sauce fully in one steady pass', () => {
@@ -179,13 +179,29 @@ describe('spreading', () => {
 });
 
 describe('unlocks and tickets', () => {
-  it('gives one new item and one new customer at every rank', () => {
+  it('forgives far more when rolling than when pouring', () => {
+    const g = emptyGrid().fill(1.8);
+    expect([spreadPercent(g), spreadPercent(g, FRONT_ROWS)]).toEqual([100, 0]);
+    // What counts as enough is the same for both.
+    expect([spreadPercent(g.fill(0.59)), spreadPercent(g, FRONT_ROWS)]).toEqual([0, 0]);
+    expect([spreadPercent(g.fill(0.6)), spreadPercent(g, FRONT_ROWS)]).toEqual([100, 100]);
+    expect(spreadPercent(g.fill(2))).toBe(0);
+  });
+
+  it('opens with a single filling', () => {
+    expect(unlockedIn(1, 'filling')).toEqual(['sausage']);
+    expect(unlockedIn(2, 'filling')).toEqual(['sausage', 'mozzarella']);
+    expect([GUIDED.ticket.top, GUIDED.ticket.bottom]).toEqual(['sausage', 'sausage']);
+  });
+
+  it('gives something new to cook with and one new customer at every rank', () => {
     const items = new Set(START_ITEMS);
     const people = new Set(['minji', 'dae', 'lucia']);
     for (let r = 2; r <= BALANCE.rank.max; r++) {
       expect(items.has(UNLOCKS[r].item)).toBe(false);
       expect(people.has(UNLOCKS[r].customer)).toBe(false);
       items.add(item(UNLOCKS[r].item).id);
+      if (UNLOCKS[r].also) items.add(item(UNLOCKS[r].also!).id);
       people.add(customer(UNLOCKS[r].customer).id);
     }
     expect(items.size).toBe(INGREDIENTS.length);
@@ -384,15 +400,13 @@ describe('tutorial', () => {
     shift.hold = false;
     shift.update(2);
     const o = shift.orders[0];
-    const board = { on: true };
-    return { shift, o, board, tut: new Tutorial(o, shift.greenFrom(o), () => board.on) };
+    return { shift, o, tut: new Tutorial(o, shift.greenFrom(o)) };
   };
 
   it('walks through every step in order', () => {
-    const { shift, o, board, tut } = begin();
-    board.on = false;
+    const { shift, o, tut } = begin();
     const seen: string[] = [];
-    const see = (station: 'order' | 'prep' | 'fry' | 'finish', tool: string | null = null) => {
+    const see = (station: 'order' | 'prep' | 'fry', tool: string | null = null) => {
       const { step, go } = tut.lesson(station, tool);
       expect(go).toBeNull();
       seen.push(step);
@@ -402,7 +416,7 @@ describe('tutorial', () => {
     see('order'); tut.next('ticket');
     expect(tut.lesson('order', null).go).toBe('prep');
     see('prep'); o.dog.top = 'sausage';
-    see('prep'); o.dog.bottom = 'mozzarella';
+    see('prep'); o.dog.bottom = 'sausage';
     see('prep'); see('prep', 'classic'); fill(o.dog, 'classic');
     see('prep', 'classic'); see('prep', 'panko'); fill(o.dog, 'panko');
     see('prep', 'panko'); shift.sendToFry(o);
@@ -413,10 +427,9 @@ describe('tutorial', () => {
     see('fry');
     expect(o.dog.cook).toEqual([30, 30]);
     shift.pull(o);
-    expect(tut.lesson('fry', null).go).toBe('finish');
-    see('finish'); board.on = true;
-    see('finish'); see('finish', 'ketchup'); fill(o.dog, 'ketchup');
-    see('finish', 'ketchup'); shift.plate(o);
+    expect(tut.lesson('fry', null).go).toBe('prep');
+    see('prep'); see('prep', 'ketchup'); fill(o.dog, 'ketchup');
+    see('prep', 'ketchup'); shift.plate(o);
     see('order'); shift.update(500);
     expect(shift.serve(o)!.total).toBe(100);
     see('order'); tut.next('score');
@@ -457,7 +470,7 @@ describe('tutorial', () => {
   it('refuses the wrong thing and allows the right one', () => {
     const { shift, o, tut } = begin();
     shift.take(o);
-    const no = (act: Parameters<typeof tut.refuse>[0], station: 'prep' | 'fry' | 'finish' = 'prep', tool: string | null = null) => tut.refuse(act, station, tool);
+    const no = (act: Parameters<typeof tut.refuse>[0], station: 'prep' | 'fry' = 'prep', tool: string | null = null) => tut.refuse(act, station, tool);
     expect(no({ do: 'pick', id: 'mozzarella' })).toContain('sausage');
     expect(no({ do: 'pick', id: 'sausage' })).toBeNull();
     expect(no({ do: 'slot', slot: 'bottom' })).toBeTruthy();

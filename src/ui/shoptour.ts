@@ -1,11 +1,18 @@
 import { pausedNote } from './coach';
+import type { Picture } from '../data/lessons';
+import { picture } from '../render/icons';
+import type { PictureId } from '../render/icons';
 import { h } from './h';
+import { moving } from './motion';
 
 export interface TourStop {
   /** Which style places the bubble. */
   place: string;
   title: string;
-  text: string;
+  text?: string;
+  /** Moving pictures that show how. */
+  pictures?: Picture[];
+  icon?: PictureId;
   /** Replaces the text on a phone. */
   touch?: string;
   next: string;
@@ -33,7 +40,7 @@ export function lightTour(screen: HTMLElement, stops: TourStop[], done: () => vo
     const last = i === stops.length - 1;
     const on = h('button', { class: 'main', onclick: () => go(i + 1) }, stop.next);
     bubble.className = `bubble tour-${stop.place}`;
-    bubble.replaceChildren(h('h3', { id: 'tour-title' }, stop.title), h('p', { id: 'tour-text' }, (touch && stop.touch) || stop.text),
+    bubble.replaceChildren(...(stop.pictures?.length ? [h('div', { class: 'shows' }, ...stop.pictures.map(moving))] : []), h('h3', { id: 'tour-title' }, stop.icon && picture(stop.icon, 64), stop.title), h('p', { id: 'tour-text' }, (touch && stop.touch) || stop.text || ''),
       h('div', { class: 'row' }, on, !last && h('button', { class: 'skip', onclick: end }, 'Skip'), stops.length > 1 && h('span', {}, `${i + 1} of ${stops.length}`)), ...(block ? [pausedNote()] : []));
     // The stage is scaled to fit the window, so sizes on screen are scaled back.
     const s = screen.getBoundingClientRect();

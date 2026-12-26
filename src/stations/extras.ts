@@ -2,7 +2,7 @@ import type { App, Station } from '../app';
 import { BALANCE } from '../data/balance';
 import { EXTRAS, extraItem, extrasOn, stepsFor } from '../data/extras';
 import type { ExtraKind } from '../data/extras';
-import { BURNERS, cooking, evenOf, ICE, isHot, letGo, newExtra, pouring, putDown, remake, shake, started, stepOf } from '../logic/extras';
+import { BURNERS, evenOf, ICE, isHot, letGo, newExtra, pouring, putDown, remake, shake, started, stepOf } from '../logic/extras';
 import type { Extra } from '../logic/extras';
 import { leadOf } from '../logic/shift';
 import type { Order } from '../logic/shift';
@@ -275,24 +275,6 @@ export class ExtrasStation implements Station {
     this.app.sound.setLoop('pour', making.some(({ e }) => pouring(e) && e.fill < 1) ? 0.13 : 0);
   }
 
-  hint(): string | null {
-    const { wanted, order } = this;
-    if (!order || !wanted.length) return null;
-    const { held } = this;
-    if (held?.moved) {
-      if (held.src === 'done') return 'Drop it in the trash to make it again.';
-      const step = stepOf(held.e);
-      return step === 'ice' ? 'Put it under the ice chute.' : step === 'pour' && held.e.fill < BALANCE.extras.pour.least ? `Put it under the ${nameOf(held.e)} tap.` : step === 'cook' && held.e.cook < BALANCE.extras.cook.least ? 'Put it on a burner.' : 'Let go to put it down.';
-    }
-    if (wanted.some((e) => stepOf(e) === 'shake' && !e.spot)) return 'Hold and shake back and forth until it is covered.';
-    if (wanted.some(isHot)) return 'It is hot! Drag it off the stove while the needle is in the green.';
-    if (wanted.some(pouring)) return 'Drag the cup away when it is full to the green line.';
-    if (wanted.some((e) => stepOf(e) === 'pour' && e.ice > 0)) return 'Ice is in. Now drag it under its tap.';
-    const next = wanted.find((e) => e.score === null && !e.spot);
-    if (next) return isDrink(next) ? (stepOf(next) === 'ice' ? 'Drag a cup under the ice chute.' : `Drag a cup under the ${nameOf(next)} tap.`) : `Drag the ${nameOf(next)} onto the stove.`;
-    return wanted.some(cooking) ? 'It warms up by itself, so carry on with something else and come back.' : 'All done. It goes over with the dog.';
-  }
-
   prompt(): Cue | null {
     if (this.held || this.topping) return null;
     const { wanted } = this;
@@ -388,7 +370,7 @@ export class ExtrasStation implements Station {
       drawTopper(ctx, e.id, used ? clamp(this.p.x, x - half, x + half) : x, Math.max(MAT.y + 34, y - 44) + (used ? 0 : wave * 4) + jolt, 1, 1.25);
       ctx.restore();
       const even = Math.round(evenOf(e)!);
-      const label = `${even}% even`;
+      const label = `${even}%`;
       ctx.font = `400 19px ${DISPLAY}`;
       const w = ctx.measureText(label).width + 26;
       const lx = isDrink(e) ? x + 118 : MAT.x + 74;
@@ -401,7 +383,6 @@ export class ExtrasStation implements Station {
   private drawAsk(ctx: Ctx, o: Order): void {
     const { x, y } = middle(MAT);
     const list = o.extras;
-    const all = list.every((e) => e.score !== null);
     const w = 110 + list.length * 104;
     text(ctx, `#${o.id}`, x - w / 2 + 40, y + 2, 38, CREAM, { font: DISPLAY, weight: 400 });
     list.forEach((e, i) => {
@@ -413,7 +394,6 @@ export class ExtrasStation implements Station {
       if (e.score !== null) drawPicture(ctx, 'check', at.x + 30, at.y + 30, 0.62);
       else if (e.spot) drawPicture(ctx, 'clock', at.x + 30, at.y + 30, 0.72);
     });
-    if (all) text(ctx, 'All done', x, MAT.y + MAT.h - 30, 20, TEAL, { font: DISPLAY, weight: 400 });
   }
 
   /** The end of the counter, under the ticket, where finished things wait to go over with the dog. */
@@ -427,7 +407,6 @@ export class ExtrasStation implements Station {
     if (!finished.length) {
       drawSymbol(ctx, 'arrow', PASS.x + 34, PASS.y + 30, 26, INK);
       drawPicture(ctx, 'serve', PASS.x + 78, PASS.y + 29, 0.85);
-      text(ctx, 'To the counter', PASS.x + 176, PASS.y + 31, 16, INK, { weight: 700 });
       return;
     }
     finished.forEach((e, i) => {

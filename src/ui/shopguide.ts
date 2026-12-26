@@ -10,14 +10,14 @@ const { opens, boosts, perks } = BALANCE;
 
 /** What each part of the shop is for. `opens` is the first day it is there for, and `recipe` that it waits for one. */
 const PARTS: Part[] = [
-  { pictures: ['fry'], name: 'Kitchen', lasts: 'Yours to keep', text: 'Tools that make cooking and serving easier, like more fryers and better bottles. Start here.' },
-  { pictures: ['decorate'], name: 'Decorate', lasts: 'Yours to keep', opens: opens.decorate, text: 'New looks for your stall. Each one you own adds a small bonus, even when it isn’t on show, so wear what you like.' },
-  { pictures: ['tonight'], name: 'Tonight', lasts: 'One night', opens: opens.tonight, text: `Cheap boosts for the next day only, up to ${boosts.most} at once. The poster says what the night will be like.` },
-  { pictures: ['gift'], name: 'Charms', lasts: 'Free gifts', opens: opens.decorate, text: `Customers give you one when they reach five stars. Each adds ${Math.round(perks.gift * 100)}% to tips. They are under Decorate.` },
-  { pictures: ['claw'], name: 'Minigame', lasts: 'Free, once a night', opens: opens.minigame, text: 'A different game each night, for rank points, money, a boost or a plushie. If you skipped it, its button is at the bottom right.' },
-  { pictures: ['specials'], name: 'Specials', lasts: 'Change it nightly', recipe: true, text: 'Five-star customers share recipes. Put one on the board and customers order it, each with its own bonus.' },
-  { pictures: ['book'], name: 'Stamp book', lasts: 'Press B', text: 'Everyone and everything you have met. Fill a page with stamps to win a decoration that money can’t buy.' },
-  { pictures: ['person', 'crown', 'pen'], name: 'Who is coming', lasts: 'Next day', text: 'The faces beside the Day button are your customers. A crown is a closer, and a pen is a critic. Both want exact frying.' },
+  { pictures: ['fry'], name: 'Kitchen', lasts: 'Yours to keep', text: 'Tools that make the job easier.' },
+  { pictures: ['decorate'], name: 'Decorate', lasts: 'Yours to keep', opens: opens.decorate, text: 'New looks. Each one you own adds a small bonus.' },
+  { pictures: ['tonight'], name: 'Tonight', lasts: 'One night', opens: opens.tonight, text: `Boosts for the next day, up to ${boosts.most}.` },
+  { pictures: ['gift'], name: 'Charms', lasts: 'Free gifts', opens: opens.decorate, text: `From five-star customers. Each adds ${Math.round(perks.gift * 100)}% to tips.` },
+  { pictures: ['claw'], name: 'Minigame', lasts: 'Free, once a night', opens: opens.minigame, text: 'A new game each night, with a prize.' },
+  { pictures: ['specials'], name: 'Specials', lasts: 'Change it nightly', recipe: true, text: 'Put a customer’s recipe on the board for a bonus.' },
+  { pictures: ['book'], name: 'Stamp book', lasts: 'Press B', text: 'Fill a page with stamps to win a decoration.' },
+  { pictures: ['person', 'crown', 'pen'], name: 'Who is coming', lasts: 'Next day', text: 'A crown is a closer and a pen is a critic. Both want exact frying.' },
 ];
 
 /** The ? in the shop: what each section is for, and what the colours on the price tags mean. */

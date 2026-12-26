@@ -53,12 +53,6 @@ export function used(dog: Dog, id: string): boolean {
   return !!grid && mean(grid, rowsFor(item(id).category)) >= BALANCE.usedThreshold;
 }
 
-/** Enough is on for the dog to look finished, even if a little more would score higher. */
-export function coated(dog: Dog, id: string): boolean {
-  const grid = dog.layers[id];
-  return !!grid && mean(grid, rowsFor(item(id).category)) >= 0.5;
-}
-
 export type Slot = 'top' | 'middle' | 'bottom';
 /** Where fillings go, from left to right. */
 export const slotsOf = (dog: Dog): Slot[] => (dog.xl ? ['top', 'middle', 'bottom'] : ['top', 'bottom']);

@@ -9,7 +9,8 @@ import { festivalOn } from '../src/data/festivals';
 import { GUESTS } from '../src/data/guests';
 import { twistOn, TWISTS } from '../src/data/nights';
 import { RECIPES } from '../src/data/recipes';
-import { Bench } from '../src/logic/bench';
+import { Bench, FINISH_THIS } from '../src/logic/bench';
+import { builtSo, marksFor } from '../src/logic/checks';
 import { newBook, stampAll } from '../src/logic/book';
 import { hasFillings, newDog, startLayer } from '../src/logic/dog';
 import { BURNERS, evenOf, ICE, isHot, letGo, newExtra, putDown, remake, run, shake, started, stepOf } from '../src/logic/extras';
@@ -471,8 +472,8 @@ describe('the stamp book', () => {
   });
 });
 
-describe('the boards at Prep and Finish', () => {
-  /** A night with its first customers in, all at Finish, and nobody wanting more than one plain order. */
+describe('the board at the Build station', () => {
+  /** A night with its first customers in, all with a fried dog, and nobody wanting more than one plain order. */
   const night = () => {
     const shift = new Shift(save({ day: 6 }));
     while (shift.orders.length < 4) shift.update(1);
@@ -482,91 +483,69 @@ describe('the boards at Prep and Finish', () => {
   };
   const touch = (o: Order) => { startLayer(o.dog, 'ketchup')![0] = 1; };
 
-  it('keeps a dog at Finish whatever is tapped elsewhere', () => {
+  it('keeps a fried dog that has been started, whatever is tapped elsewhere', () => {
     const { bench, orders: [a, b, c] } = night();
-    bench.pull(b);
-    // Even before it has been started.
-    expect(bench.arrive('finish', c)).toBe(b);
+    expect(bench.arrive(b)).toBe(b);
+    expect(bench.locked).toBe(false);
     touch(b);
+    expect(bench.locked).toBe(true);
+    bench.leave();
     c.stage = 'frying';
-    expect(bench.arrive('finish', c)).toBe(b);
-    c.stage = 'finish';
-    expect(bench.arrive('finish', a)).toBe(b);
-    expect(bench.arrive('finish', null)).toBe(b);
+    expect(bench.arrive(c)).toBe(b);
+    a.stage = 'prep';
+    expect(bench.arrive(a)).toBe(b);
+    expect(bench.arrive(null)).toBe(b);
+    expect([bench.put(a), bench.put(b)]).toEqual([FINISH_THIS, null]);
   });
 
-  it('lets a dog go back on the rack until something is on it', () => {
+  it('lets another be picked until the dog is started', () => {
     const { bench, orders: [a, b, c, d] } = night();
-    expect(bench.putBack()).toBeNull();
-    bench.pull(b);
-    expect(bench.putBack()).toBe(b);
-    expect([bench.held('finish'), bench.open, bench.rack]).toEqual([null, true, [a, b, c, d]]);
-    expect(bench.pull(c)).toBe(true);
-    // Picking up a tool without using it does not count.
-    startLayer(c.dog, 'ketchup');
-    expect(bench.putBack()).toBe(c);
-    bench.pull(c);
-    touch(c);
-    expect(bench.putBack()).toBeNull();
-    expect(bench.held('finish')).toBe(c);
-  });
-
-  it('lets another be picked only until the dog is started', () => {
-    const { bench, orders: [a, b, c] } = night();
-    c.stage = 'rack';
-    bench.pull(a);
-    expect(bench.pick('finish', c)).toMatch(/isn’t ready/);
-    expect(bench.pick('finish', b)).toBeNull();
-    expect(bench.arrive('finish', a)).toBe(b);
-    touch(b);
-    expect(bench.pick('finish', a)).toBe('Finish this dog before choosing another one');
-    expect(bench.pick('finish', b)).toBeNull();
-    expect(bench.arrive('finish', a)).toBe(b);
-  });
-
-  it('leaves every dog on the rack until one is pulled', () => {
-    const { bench, orders: [a, b, c, d] } = night();
-    expect(bench.arrive('finish', b)).toBe(b);
-    expect(bench.pick('finish', c)).toBeNull();
-    expect([bench.held('finish'), bench.open, bench.rack]).toEqual([null, true, [a, b, c, d]]);
-    expect(bench.pull(c)).toBe(true);
-    expect([bench.held('finish'), bench.open, bench.rack]).toEqual([c, false, [a, b, d]]);
-    expect(bench.pull(a)).toBe(false);
-    // Changing your mind puts the first one back.
-    expect(bench.pick('finish', a)).toBeNull();
+    bench.arrive(a);
     expect(bench.rack).toEqual([b, c, d]);
+    expect(bench.put(b)).toBeNull();
+    expect([bench.held, bench.rack]).toEqual([b, [a, c, d]]);
+    // Picking up a tool without using it does not count.
+    startLayer(b.dog, 'ketchup');
+    expect(bench.put(c)).toBeNull();
+    touch(c);
+    expect(bench.put(a)).toBe(FINISH_THIS);
   });
 
-  it('opens the rack again once the last dog is served', () => {
-    const { shift, bench, orders: [a, b] } = night();
-    bench.pull(b);
+  it('puts one that was not started back with the others when the player leaves', () => {
+    const { bench, orders: [a, b, c, d] } = night();
+    bench.arrive(b);
+    bench.leave();
+    expect([bench.held, bench.rack]).toEqual([null, [a, b, c, d]]);
+  });
+
+  it('has a finished dog served before the next fried one', () => {
+    const { shift, bench, orders: [a, b, c] } = night();
+    bench.arrive(b);
     expect(shift.plate(b)).toBe(true);
-    expect([bench.open, bench.pull(a)]).toEqual([false, false]);
-    expect(bench.arrive('finish', a)).toBe(b);
-    expect(bench.pick('finish', a)).toBe(`Serve #${b.id} first`);
+    expect(bench.put(a)).toBe(`Serve #${b.id} first`);
+    expect(bench.arrive(a)).toBe(b);
+    // A raw one can be started in the meantime.
+    c.stage = 'prep';
+    expect(bench.arrive(b)).toBe(c);
+    expect(bench.held).toBe(c);
     expect(shift.serve(b)).not.toBeNull();
-    expect(bench.arrive('finish', null)).toBe(a);
-    expect([bench.held('finish'), bench.open]).toEqual([null, true]);
+    expect(bench.put(a)).toBeNull();
   });
 
   it('never waits for a customer who cannot be served yet', () => {
     const { shift, bench, orders: [a, b] } = night();
     b.extras.push(newExtra('yuzu_ade', 8));
-    bench.pull(b);
+    bench.arrive(b);
     shift.plate(b);
-    expect(bench.pull(a)).toBe(true);
-    // The drink is done while the next dog is on the board, which stays there.
-    b.extras[0].score = 90;
-    expect(bench.arrive('finish', b)).toBe(a);
+    expect(bench.put(a)).toBeNull();
   });
 
-  it('suggests the second of two dogs after the first, and allows any', () => {
-    const { shift, bench, orders: [a, b, c] } = night();
+  it('goes on to the second of two dogs after the first', () => {
+    const { shift, bench, orders: [, b, c] } = night();
     b.party = c.party = [b, c];
-    bench.pull(b);
+    bench.arrive(b);
     shift.plate(b);
-    expect(bench.arrive('finish', b)).toBe(c);
-    expect(bench.pull(a)).toBe(true);
+    expect(bench.arrive(b)).toBe(c);
   });
 
   it('lets a dog with nothing to finish go straight to the plate', () => {
@@ -576,7 +555,7 @@ describe('the boards at Prep and Finish', () => {
     a.dog = Object.assign(newDog(), { top: a.ticket.top, bottom: a.ticket.bottom });
     for (const id of [a.ticket.batter, a.ticket.coating]) startLayer(a.dog, id)!.fill(1);
     a.dog.cook = [30, 30];
-    bench.pull(a);
+    bench.arrive(a);
     expect(shift.plate(a)).toBe(true);
     expect(scoreOrder(a.ticket, a.dog, 0, 0)).toMatchObject({ total: 100, mistakes: [] });
   });
@@ -597,20 +576,25 @@ describe('the boards at Prep and Finish', () => {
     expect(shift.isDue(a)).toBe(false);
   });
 
-  it('goes back to a half-built dog at Prep, but not to an empty skewer', () => {
-    const { bench, orders: [a, b, c] } = night();
-    for (const o of [a, b, c]) o.stage = 'prep';
-    expect(bench.arrive('prep', b)).toBe(b);
-    expect(bench.arrive('prep', c)).toBe(c);
+  it('goes back to a half-built dog, but not to an empty skewer', () => {
+    const { bench, orders: [a, b, c, d] } = night();
+    for (const o of [a, b, c, d]) o.stage = 'prep';
+    expect(bench.arrive(b)).toBe(b);
+    expect(bench.arrive(c)).toBe(c);
     c.dog.top = 'sausage';
-    expect(bench.arrive('prep', a)).toBe(c);
+    bench.leave();
+    expect(bench.arrive(a)).toBe(c);
     expect(bench.unfinished).toBe(c);
     // Any ticket can still be picked there.
-    expect(bench.pick('prep', a)).toBeNull();
-    expect(bench.arrive('prep', null)).toBe(a);
+    expect(bench.put(a)).toBeNull();
+    c.dog.top = null;
+    // A fried dog that the player came with goes ahead of a half-built one.
+    a.dog.top = 'sausage';
+    d.stage = 'finish';
+    expect(bench.arrive(d)).toBe(d);
   });
 
-  it('gives a dog back from the Finish tray until it has been started', () => {
+  it('gives a dog back to the fryer until it has been started', () => {
     const { shift, bench, orders: [a, b] } = night();
     a.dog.cook = [12, 30];
     expect(shift.drop(a, 0)).toBe(true);
@@ -619,21 +603,67 @@ describe('the boards at Prep and Finish', () => {
     shift.pull(a);
     expect(shift.fryers[0]).toBeNull();
     // One that goes back in the oil is no longer on the board.
-    bench.pull(a);
-    shift.drop(a, 0); bench.tidy(); shift.pull(a);
-    expect(bench.held('finish')).toBeNull();
+    bench.arrive(a);
+    shift.drop(a, 0);
+    expect(bench.held).toBeNull();
     touch(b);
     expect(shift.canTakeBack(b)).toBe(false);
     expect(shift.drop(b, 0)).toBe(false);
   });
 
-  it('lets go of a dog that is thrown away', () => {
-    const { shift, bench, orders: [a, b] } = night();
-    bench.pull(b);
+  it('starts a dog that is thrown away again on the same board', () => {
+    const { shift, bench, orders: [, b] } = night();
+    bench.arrive(b);
     touch(b);
-    shift.bin(b); bench.tidy();
-    expect(bench.arrive('finish', b)).toBe(a);
-    b.stage = 'finish';
-    expect([bench.held('finish'), bench.rack.includes(b)]).toEqual([null, true]);
+    shift.bin(b);
+    expect([bench.held, bench.locked, b.stage]).toEqual([b, false, 'prep']);
+  });
+});
+
+describe('ticking off the ticket', () => {
+  const order = () => {
+    const shift = new Shift(save({ day: 6 }));
+    while (!shift.orders.length) shift.update(1);
+    const [o] = shift.orders;
+    o.ticket = { top: 'sausage', bottom: 'cheddar', batter: 'classic', coating: 'panko', fry: 'golden', finish: ['ketchup', 'parmesan'] };
+    o.dog = newDog();
+    o.exact = false;
+    o.stage = 'prep';
+    return { shift, o, marks: () => marksFor(o, shift.greenFrom(o)) };
+  };
+
+  it('checks each line once it is really done', () => {
+    const { o, marks } = order();
+    expect(marks()).toEqual({ fills: [0, 0], batter: 0, coating: 0, fry: 0, finish: [0, 0] });
+    o.dog.top = 'sausage';
+    o.dog.bottom = 'mozzarella';
+    expect(marks().fills).toEqual([1, 'wrong']);
+    o.dog.bottom = 'cheddar';
+    startLayer(o.dog, 'classic')!.fill(0.4);
+    expect(marks().batter).toBeCloseTo(0.42, 1);
+    o.dog.layers.classic.fill(1);
+    expect([marks().batter, builtSo(o)]).toEqual([1, false]);
+    startLayer(o.dog, 'panko')!.fill(1);
+    expect([marks().coating, builtSo(o)]).toEqual([1, true]);
+    o.stage = 'frying';
+    o.dog.cook = [0, 27];
+    expect(marks().fry).toBeCloseTo(0.5, 1);
+    o.stage = 'finish';
+    o.dog.cook = [30, 30];
+    expect([marks().fry, builtSo(o)]).toEqual([1, false]);
+    o.dog.cook = [5, 30];
+    startLayer(o.dog, 'ketchup')!.fill(1); startLayer(o.dog, 'parmesan')!.fill(1);
+    expect([marks().finish, builtSo(o)]).toEqual([[1, 1], true]);
+  });
+
+  it('marks the wrong batter and coating, and has nothing to do for a plain one', () => {
+    const { o, marks } = order();
+    startLayer(o.dog, 'squid_ink')!.fill(1); startLayer(o.dog, 'potato')!.fill(1);
+    expect(marks()).toMatchObject({ batter: 'wrong', coating: 'wrong' });
+    o.ticket.coating = 'plain';
+    o.dog = newDog();
+    expect(marks().coating).toBe(0);
+    startLayer(o.dog, 'classic')!.fill(1);
+    expect(marks().coating).toBe(1);
   });
 });

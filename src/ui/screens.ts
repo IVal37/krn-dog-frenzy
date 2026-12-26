@@ -1,4 +1,6 @@
 import { customer } from '../data/customers';
+import type { Customer } from '../data/customers';
+import type { Picture } from '../data/lessons';
 import type { Look } from '../data/looks';
 import type { Guest } from '../data/guests';
 import { BALANCE } from '../data/balance';
@@ -21,9 +23,9 @@ import { decor } from '../data/decor';
 import { page } from '../data/book';
 import { RECIPES } from '../data/recipes';
 import { recipeTicket } from '../logic/tickets';
-import { pausedNote } from './coach';
 import { entryName, entryPicture, inkStamp } from './book';
 import { h, levels, money, statBar } from './h';
+import { moving } from './motion';
 import { modeButtons, modeNotes } from './modes';
 import { dogPicture } from './pictures';
 
@@ -34,20 +36,21 @@ export function portrait(look: Look, mood: Mood = 'happy'): HTMLCanvasElement {
   return canvas;
 }
 
-/** A new closer walks in. The stall waits while they say hello. */
-export function guestScreen(g: Guest, ready: () => void): HTMLElement {
-  const who = customer(g.id);
+const BRINGS = { drink: ['pour', 'And a drink'], side: ['warm', 'And a side'], pair: ['two', 'Two dogs'], xl: ['long', 'Three fillings'] } as const;
+
+/** A closer or critic nobody has met before walks in. The stall waits while they say hello, and pictures show what makes them different. */
+export function helloScreen(who: Customer, critic: boolean, g: Guest | undefined, ready: () => void): HTMLElement {
   const canvas = h('canvas', { width: 560, height: 620, 'aria-hidden': 'true' });
   const ctx = canvas.getContext('2d')!;
   drawCustomer(ctx, who.look, 270, 624, Math.min(1.95, 590 / heightOf(who.look)), 'happy');
-  return h('section', { class: 'screen dim guest', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'guest-name', 'aria-describedby': 'guest-line' }, h('div', { class: 'sheet' },
-    h('div', { class: `spot ${g.id}` }, canvas),
+  const fact = (id: Picture, name: string) => h('li', {}, moving(id), h('b', {}, name));
+  return h('section', { class: 'screen dim guest', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'guest-name' }, h('div', { class: 'sheet' },
+    h('div', { class: `spot ${g?.id ?? ''}` }, picture(critic ? 'pen' : 'crown', 92), canvas),
     h('div', { class: 'hello' },
-      h('p', { class: 'kind' }, picture('crown', 34), 'New closer'),
-      h('h2', { id: 'guest-name' }, who.name), h('p', { class: 'job' }, g.title),
-      h('blockquote', { id: 'guest-line' }, g.line),
-      h('p', { class: 'fine' }, `${g.text} Like every closer, ${who.name} tips double but wants exact frying.`),
-      h('button', { class: 'main', onclick: ready }, 'Welcome!'), pausedNote())));
+      h('p', { class: 'kind' }, critic ? 'Food critic' : 'Closer', h('span', {}, critic ? 'Judges tonight' : 'Last customer of the night')),
+      h('h2', { id: 'guest-name' }, who.name),
+      h('ul', { class: 'facts' }, fact('exact', 'Smaller green'), critic ? fact('triple', 'Triple points') : fact('double', 'Double tips'), g && fact(BRINGS[g.brings][0], BRINGS[g.brings][1])),
+      h('button', { class: 'main', onclick: ready }, 'Welcome!'))));
 }
 
 export function charmPicture(id: string, size: number): HTMLCanvasElement {
@@ -62,7 +65,7 @@ export function charmPicture(id: string, size: number): HTMLCanvasElement {
 export const unlockCards = (ranks: number[]): HTMLElement[] => ranks.map((rank) => h('div', { class: 'unlock' },
   h('span', {}, portrait(customer(UNLOCKS[rank].customer).look), customer(UNLOCKS[rank].customer).name),
   h('i', {}, '+'),
-  h('span', {}, h('img', { src: iconUrl(UNLOCKS[rank].item), alt: '', width: 76, height: 76 }), item(UNLOCKS[rank].item).name)));
+  ...[UNLOCKS[rank].item, UNLOCKS[rank].also].map((id) => id && h('span', {}, h('img', { src: iconUrl(id), alt: '', width: 76, height: 76 }), item(id).name))));
 
 const giftCards = (ids: string[]): HTMLElement[] => ids.map((id) => h('div', { class: 'unlock gift' },
   h('span', {}, portrait(customer(id).look), customer(id).name),
@@ -170,7 +173,7 @@ export function summaryScreen(r: DayReport, save: Save, saved: boolean, calm: bo
     ...modeNotes(r.ranks),
     ...FRY_LEVELS.filter(({ id }) => r.ranks.includes(BALANCE.ticket.fryRank[id])).map(({ id, name }) =>
       h('p', { class: 'note' }, levels(id), `From tomorrow some customers want their dog ${name.toLowerCase()}. The green window moves to match.`)),
-    firstCloser && h('p', { class: 'note' }, picture('crown', 34), 'From tomorrow a closer ends each day. They tip double but want exact frying.'),
+    firstCloser && h('p', { class: 'note' }, picture('crown', 34), 'From tomorrow, a closer ends each day.'),
     firstRecipe && h('p', { class: 'note' }, picture('specials', 34), `${customer(r.recipe!).name} shared their favourite. Buy the Specials board in the shop to put it on the menu.`),
     ...r.pages.map((id) => h('p', { class: 'note' }, picture('book', 34), `The ${page(id).name} page is full! You won the ${decor(page(id).prize)!.name.toLowerCase()}. Put it up under Decorate.`)),
     !saved && h('p', { class: 'note' }, 'Your browser is blocking saved data, so progress will be lost when you close this tab.')));

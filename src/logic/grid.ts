@@ -83,9 +83,13 @@ export function mean(grid: Grid, rows = ROWS): number {
   return sum / (rows * COLS);
 }
 
+/** Past this a patch has too much on it. Layers that go all the way round are rolled on. */
+export const tooMuch = (rows: number): number => (rows === ROWS ? BALANCE.spread.rolled : BALANCE.spread.high);
+
 /** Percentage of cells holding close to the ideal amount. */
 export function spreadPercent(grid: Grid, rows = ROWS): number {
-  const { low, high } = BALANCE.spread;
+  const { low } = BALANCE.spread;
+  const high = tooMuch(rows);
   let good = 0;
   for (let i = 0; i < rows * COLS; i++) if (grid[i] >= low && grid[i] <= high) good++;
   return (good / (rows * COLS)) * 100;

@@ -5,7 +5,8 @@ export type FryLevel = 'light' | 'golden' | 'extra';
 /** Every tuning number in the game lives here. Times are seconds, money is dollars. */
 export const BALANCE = {
   weights: { spread: 0.35, fry: 0.35, speed: 0.3 },
-  spread: { low: 0.6, high: 1.4 },
+  /** How much on a patch counts as even. Rolling goes round and round, so it takes much more to overdo it: `rolled` is the limit there. */
+  spread: { low: 0.6, high: 1.4, rolled: 1.9 },
   fry: {
     target: { light: 22, golden: 30, extra: 38 } as Record<FryLevel, number>,
     /** Every doneness bar is the same: raw, then a part this long centred on each target, then burnt up to `end`. */

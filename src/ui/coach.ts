@@ -1,12 +1,18 @@
 import type { StationId } from '../app';
-import { symbol } from '../render/icons';
+import type { Picture } from '../data/lessons';
+import { picture, symbol } from '../render/icons';
+import type { PictureId } from '../render/icons';
 import { h } from './h';
+import { moving } from './motion';
 
 export interface Bubble {
   /** Changes when the bubble should be rebuilt. */
   key: string;
   title: string;
-  text: string;
+  text?: string;
+  /** What shows it, moving or still. */
+  picture?: Picture;
+  icon?: PictureId;
   /** Label for a button that moves on, on steps with nothing to do. */
   next?: string;
   /** The stall stands still while this is up. */
@@ -15,7 +21,7 @@ export interface Bubble {
 }
 
 /** Says that there is no hurry to read what it is on. */
-export const pausedNote = (): HTMLElement => h('span', { class: 'still' }, symbol('pause', 17), 'Paused, so take your time');
+export const pausedNote = (): HTMLElement => h('span', { class: 'still', title: 'Paused, so take your time' }, symbol('pause', 17), 'Paused');
 
 /** The tutorial's speech bubble, plus the progress line and skip button in the bottom bar. */
 export class Coach {
@@ -30,10 +36,10 @@ export class Coach {
     this.key = key;
     if (!b) { this.el.replaceChildren(); return; }
     this.el.replaceChildren(
-      h('div', { class: `bubble at-${station}${b.key.startsWith('go-') ? ' go' : b.key === 'choose' ? ' choose' : ''}`, role: 'status' },
-        h('h3', {}, b.title), h('p', {}, b.text),
-        b.next && h('button', { class: 'main', onclick: () => this.act.next() }, b.next),
-        b.paused && pausedNote()),
+      h('div', { class: `bubble at-${station}${b.key.startsWith('go-') ? ' go' : ''}`, role: 'status' },
+        b.picture && moving(b.picture),
+        h('h3', {}, b.icon && picture(b.icon, 44), b.title), b.text && h('p', {}, b.text),
+        b.next && h('div', { class: 'row' }, h('button', { class: 'main', onclick: () => this.act.next() }, b.next), b.paused && pausedNote())),
       ...(b.progress ? [h('div', { class: 'coach-bar' }, h('span', {}, b.progress), h('button', { class: 'small', onclick: () => this.act.skip() }, 'Skip tutorial'))] : []));
   }
 }

@@ -22,11 +22,11 @@ export function warm(rank: number, scale: number, more: (ctx: Ctx) => (() => voi
     else if (id !== 'plain') jobs.push(() => drawOnTable(ctx, id, { x: 0, y: 0, w: 95, h: 122 }, false, false));
     jobs.push(() => iconUrl(id));
   }
-  for (const s of [1, 0.96]) jobs.push(() => { const w = HL * 2 * s + 92; drawBoard(ctx, { x: 0, y: 0, w, h: 184 }); });
+  jobs.push(() => drawBoard(ctx, { x: 0, y: 0, w: HL * 2 + 92, h: 184 }));
   for (const { id } of EXTRAS) jobs.push(() => iconUrl(id), () => drawIcon(ctx, id, 0, 0, 1.35));
   jobs.push(() => drawPlate(ctx, 0, 0), () => drawTray(ctx, { x: 0, y: 0, w: 198, h: 68 }), ...more(ctx));
   // Trays last, as they take longest and are needed latest.
-  for (const [s, kinds] of [[1, ['batter', 'coating']], [0.96, ['dusting']]] as const) for (const c of kinds) for (const id of unlockedIn(rank, c)) if (id !== 'plain') jobs.push(() => { const w = HL * 2 * s + 104; drawPan(ctx, { x: 0, y: 0, w, h: 192 }, id); });
+  for (const c of ['batter', 'coating', 'dusting'] as const) for (const id of unlockedIn(rank, c)) if (id !== 'plain') jobs.push(() => drawPan(ctx, { x: 0, y: 0, w: HL * 2 + 104, h: 192 }, id));
   const next = () => {
     if (mine !== turn) return;
     // One or two at a time, so nothing on screen stutters.

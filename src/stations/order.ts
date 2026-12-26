@@ -163,7 +163,7 @@ export class OrderStation implements Station {
     } else {
       const all = orderOf(o);
       this.app.select(all.find((x) => x === this.app.active) ?? all.find((x) => x.stage !== 'ready') ?? o);
-      if (!this.app.shift.missing(o)) this.app.toast(`Drag the ${all.length > 1 ? 'dogs' : 'dog'} from the counter to ${o.who.name}`);
+      if (!this.app.shift.missing(o)) this.app.toast('Drag it over from the counter');
     }
   }
 
@@ -177,7 +177,7 @@ export class OrderStation implements Station {
     const to = this.at(p);
     if (!to) return;
     if (to === carry.o) this.app.serve(to);
-    else { this.app.toast(`That is order #${carry.o.id}, for ${carry.o.who.name}`); this.app.sound.no(); }
+    else { this.app.toast(`#${carry.o.id} is for ${carry.o.who.name}`); this.app.sound.no(); }
   }
 
   /** Sticks already in the tin, counting those from anyone who left while you were elsewhere. */
@@ -253,14 +253,6 @@ export class OrderStation implements Station {
     }
   }
 
-  hint(): string | null {
-    const { shift } = this.app;
-    if (this.waiting.some((o) => !shift.missing(o))) return 'Drag the finished dog from its plate to its customer.';
-    if (shift.at('queue').length) return 'Tap a waiting customer to take their order.';
-    if (this.app.receipts.length) return 'Tap a receipt on the counter to see how that order went.';
-    return null;
-  }
-
   cue(step: StepId, o: Order): Cue | null {
     const x = this.spots.get(o.id) ?? 1120;
     const person = { x: x - 78, y: 166, w: 156, h: COUNTER_Y - 166 };
@@ -277,6 +269,8 @@ export class OrderStation implements Station {
     festivalBehind(ctx, shift.festival, this.app.fx.calm ? 3 : clock);
     const said = this.app.writing ? null : this.chatter?.saying;
     const saying = said && (said.by.stage === 'served' || !this.hidden(said.by)) ? said : null;
+    // Closers and critics stand in a spotlight, behind everybody.
+    for (const o of this.waiting) if (o.exact) this.spotlight(ctx, this.spots.get(o.id) ?? -200, o.critic);
     for (const o of this.shown()) {
       const x = this.spots.get(o.id);
       if (x === undefined) continue;
@@ -422,6 +416,14 @@ export class OrderStation implements Station {
     ctx.restore();
   }
 
+  private spotlight(ctx: Ctx, x: number, critic: boolean): void {
+    const tint = critic ? '190,150,255' : '255,205,90';
+    const beam = ctx.createLinearGradient(0, 96, 0, COUNTER_Y);
+    beam.addColorStop(0, `rgba(${tint},.55)`); beam.addColorStop(1, `rgba(${tint},.12)`);
+    ctx.fillStyle = beam;
+    ctx.beginPath(); ctx.moveTo(x - 34, 96); ctx.lineTo(x + 34, 96); ctx.lineTo(x + 118 * this.size, COUNTER_Y); ctx.lineTo(x - 118 * this.size, COUNTER_Y); ctx.closePath(); ctx.fill();
+  }
+
   /** Where a customer's order number is, or the sign that they want to order. */
   private tag(o: Order, x: number): Rect {
     const y = this.tagY(o);
@@ -454,10 +456,19 @@ export class OrderStation implements Station {
     const left = (patience ?? 0) / 100;
     const by = COUNTER_Y + (patience === null ? 6 : 16);
     ctx.font = '700 17px "IBM Plex Sans KR"';
-    const plate = ctx.measureText(o.who.name).width + (o.exact ? 44 : 18);
-    box(ctx, { x: x - plate / 2, y: by + 13, w: plate, h: 23 }, 11, 'rgba(20,15,46,.62)');
-    text(ctx, o.who.name, x + (o.exact ? 12 : 0), by + 25, 17, '#fff7e6', { weight: 700 });
-    if (o.exact) drawPicture(ctx, o.critic ? 'pen' : 'crown', x - plate / 2 + 16, by + 24, 0.44);
+    if (o.exact) {
+      // A gold sign in front of them says who they are.
+      const w = Math.max(104, ctx.measureText(o.who.name).width + 50);
+      const r = { x: x - w / 2, y: by + 12, w, h: 42 };
+      box(ctx, r, 10, o.critic ? '#c3a2ff' : AMBER, INK, 3);
+      drawPicture(ctx, o.critic ? 'pen' : 'crown', r.x + 19, r.y + 20, 0.66);
+      text(ctx, o.critic ? 'CRITIC' : 'CLOSER', x + 16, r.y + 13, 16, INK, { font: DISPLAY, weight: 400 });
+      text(ctx, o.who.name, x + 16, r.y + 30, 15, INK, { weight: 700 });
+    } else {
+      const plate = ctx.measureText(o.who.name).width + 18;
+      box(ctx, { x: x - plate / 2, y: by + 13, w: plate, h: 23 }, 11, 'rgba(20,15,46,.62)');
+      text(ctx, o.who.name, x, by + 25, 17, '#fff7e6', { weight: 700 });
+    }
     if (patience === null) return;
     box(ctx, { x: x - 45, y: by, w: 90, h: 10 }, 5, INK);
     if (left > 0.02) box(ctx, { x: x - 43, y: by + 2, w: 86 * left, h: 6 }, 3, left > 0.5 ? TEAL : left > 0.2 ? AMBER : mix(PINK, '#ffffff', 0.1));

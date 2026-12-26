@@ -2,12 +2,12 @@ import { INGREDIENTS } from './ingredients';
 import type { Category } from './ingredients';
 
 export const START_ITEMS = [
-  'sausage', 'mozzarella', 'classic', 'plain', 'panko', 'sugar', 'ketchup', 'mustard',
+  'sausage', 'classic', 'plain', 'panko', 'sugar', 'ketchup', 'mustard',
 ];
 
-/** Rank -> the ingredient and customer it brings. */
-export const UNLOCKS: Record<number, { item: string; customer: string }> = {
-  2: { item: 'potato', customer: 'jun' },
+/** Rank -> the ingredient and customer it brings, and sometimes one more ingredient. The stall opens with a single filling, and the second comes with the first new rank. */
+export const UNLOCKS: Record<number, { item: string; also?: string; customer: string }> = {
+  2: { item: 'potato', also: 'mozzarella', customer: 'jun' },
   3: { item: 'spicy_mayo', customer: 'bex' },
   4: { item: 'parmesan', customer: 'omar' },
   5: { item: 'cheddar', customer: 'winnie' },
@@ -32,11 +32,11 @@ export const UNLOCKS: Record<number, { item: string; customer: string }> = {
 };
 
 /** The rank an ingredient arrives at. The ones there from the start are rank 1. */
-export const rankFor = (item: string): number => Number(Object.entries(UNLOCKS).find(([, u]) => u.item === item)?.[0] ?? 1);
+export const rankFor = (item: string): number => Number(Object.entries(UNLOCKS).find(([, u]) => u.item === item || u.also === item)?.[0] ?? 1);
 
 export function unlockedItems(rank: number): Set<string> {
   const out = new Set(START_ITEMS);
-  for (const [r, u] of Object.entries(UNLOCKS)) if (Number(r) <= rank) out.add(u.item);
+  for (const [r, u] of Object.entries(UNLOCKS)) if (Number(r) <= rank) for (const id of [u.item, u.also]) if (id) out.add(id);
   return out;
 }
 

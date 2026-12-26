@@ -4,14 +4,13 @@ import { item } from '../data/ingredients';
 import { isEmpty, rowsFor, startLayer } from '../logic/dog';
 import type { Dog } from '../logic/dog';
 import { addFront, addRolled, smooth } from '../logic/grid';
-import { AMBER, box, clamp, DISPLAY, ease, ellipse, INK, inside, TEAL, text } from '../render/draw';
+import { AMBER, clamp, DISPLAY, ease, ellipse, INK, inside, TEAL, text } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
 import { drawDog, halfOf, HL, R, roomFor, stickOf } from '../render/dog';
 import { drawIcon, drawShaker, SHELF } from '../render/food';
-import { seat } from '../render/drops';
 import { drawBoard, drawPan } from '../render/pan';
 import type { Cue } from '../render/pointers';
-import { areaAt, binAt, BINS, drawAreas, drawSpreadMap, LEAVES, SPOT } from './common';
+import { areaAt, binAt, BINS, drawBinArea, drawSpreadMap, SPOT } from './common';
 
 /** These are laid out in a tray and the dog is rolled in them. Sauces and toppings are used by hand. */
 const ROLLED = ['batter', 'coating', 'dusting'];
@@ -22,8 +21,12 @@ const HELD = 0.42;
 interface Held { from: Point; grip: Point; at: Point; pos: Point; size: number; moved: boolean; back: boolean }
 
 /** How big bottles and shakers are in use, and how far the tip is from the middle at that size. */
-const IN_USE = { sauce: { scale: 1.9, reach: 50, gap: 0 }, topping: { scale: 1.6, reach: 36, gap: 14 } };
+const IN_USE = { sauce: { scale: 2.5, reach: 66, gap: 0 }, topping: { scale: 1.9, reach: 43, gap: 14 } };
 const inUse = (id: string) => IN_USE[item(id).category as 'sauce' | 'topping'];
+
+/** A bottle or shaker waits beside the board once it has not been used for this many seconds. Nothing else stands there, so it hides nothing. */
+const LINGER = 0.9;
+const WAITS = { x: 955, y: 410 };
 
 /** A bottle or shaker being dragged from its shelf to the dog. */
 interface Hand { id: string; from: Point; at: Point }
@@ -31,7 +34,7 @@ interface Hand { id: string; from: Point; at: Point }
 /** Something put down, on its way back to its shelf. */
 interface Return { id: string; at: Point; to: Point; size: number; tip: number }
 
-/** The dog on the bench, plus whatever tool is being used on it. Prep and Finish share this. */
+/** The dog on the bench, plus whatever tool is being used on it. */
 export class Board {
   tool: string | null = null;
   private roll = 0;
@@ -49,10 +52,9 @@ export class Board {
   /** How far it is tipped over, 0 to 1, and its size. */
   private tip = 0;
   private size = 1;
-  /** Where along the dog it floats while it waits to be used. */
+  /** Where along the dog it was last used, and the seconds since. It hangs there a moment in case there is more to do. */
   private floatX = 0;
-  /** Whether anything has come out since the pointer went down. It goes back once it has. */
-  private used = false;
+  private idle = 0;
   /** The last thing used, so its map stays up after it is put away. */
   private last: string | null = null;
   /** The tray under the dog, and how far it has come out, 0 to 1. */
@@ -71,8 +73,7 @@ export class Board {
   /** The dog while it is picked up or sliding back to the bench. */
   private held: Held | null = null;
 
-  /** `to` is where dogs go from here. */
-  constructor(private app: App, readonly cx: number, readonly cy: number, readonly scale: number, private to: 'fry' | 'serve') {}
+  constructor(private app: App, readonly cx: number, readonly cy: number, readonly scale: number) {}
 
   reset(): void {
     this.tool = this.last = null;
@@ -115,8 +116,8 @@ export class Board {
 
   /** A bottle or shaker is floating over the dog or being used. */
   private get armed(): boolean { return !!this.tool && !this.rolled; }
-  /** One is on its way to the dog. */
-  get fetching(): boolean { return !!this.hand; }
+  /** On the bottle or shaker that is up and waiting. */
+  onTool(p: Point): boolean { return this.armed && !this.pressed && Math.abs(p.x - this.bottle.x) < 34 && Math.abs(p.y - this.bottle.y) < inUse(this.tool!).reach + 4; }
 
   /** Picks a bottle or shaker up from its place on the shelf. */
   grab(id: string, p: Point, shelf: Point): void {
@@ -140,23 +141,25 @@ export class Board {
     this.app.sound.pop();
   }
 
-  /** Let go over the dog it stays there, floating, until it is used. Anywhere else it goes back. */
+  /** Tapped, or let go over the dog, it stays up until it is put away. Let go anywhere else it goes back. */
   private letGo({ id, at, from }: Hand): void {
     this.hand = null;
-    if (this.under(at)) {
+    const tapped = Math.hypot(at.x - from.x, at.y - from.y) < 14;
+    if (tapped || this.under(at)) {
       this.tool = id;
-      this.used = this.pressed = false;
+      this.pressed = false;
       this.float(at.x);
+      if (tapped) this.idle = LINGER;
       this.app.sound.pop();
       return;
     }
-    if (Math.hypot(at.x - from.x, at.y - from.y) < 14) this.app.toast('Drag it over the dog and let go');
     this.sendBack(id, at.x > -100);
   }
 
   private float(x: number): void {
     const half = this.hl * this.scale - 30;
     this.floatX = clamp(x, this.cx - half, this.cx + half);
+    this.idle = 0;
   }
 
   private sendBack(id: string, seen = true): void {
@@ -185,7 +188,7 @@ export class Board {
 
   down(p: Point, dog: Dog): void {
     this.measure(dog);
-    if (inside(p, this.stick) || (!this.tool && this.over(p))) {
+    if ((inside(p, this.stick) && !this.onTool(p)) || (!this.tool && this.over(p))) {
       this.putAway();
       const home = { x: this.cx, y: this.cy };
       this.held = { from: p, grip: { x: p.x - home.x, y: p.y - home.y }, at: p, pos: home, size: this.scale, moved: false, back: false };
@@ -194,9 +197,12 @@ export class Board {
     this.p = p;
     if (this.armed) {
       // Pressing the bottle itself is as good as pressing the dog under it.
-      if (!this.under(p) && Math.hypot(p.x - this.bottle.x, p.y - this.bottle.y) > 60) return;
+      if (!this.under(p) && !this.onTool(p)) {
+        // Tapping well away from the dog puts it back.
+        if (Math.abs(p.y - this.cy) > 100 || Math.abs(p.x - this.cx) > this.reach + 40) { this.putAway(); this.app.sound.tap(); }
+        return;
+      }
       this.pressed = true;
-      this.used = false;
       this.shaken = this.speed = 0;
       this.lastPos = this.posOf(p.x);
       return;
@@ -254,10 +260,8 @@ export class Board {
     const { pressed } = this;
     this.pressed = this.pouring = false;
     if (this.armed && pressed) {
-      if (this.used) { this.putAway(); this.app.sound.tap(); } else if (p.x > -100) {
-        this.float(p.x);
-        this.app.toast(item(this.tool!).category === 'sauce' ? 'Hold and drag along the dog to pour' : 'Hold and shake along the dog');
-      }
+      // It stays up for more, until the player picks something else or puts it down.
+      if (p.x > -100) this.float(p.x);
       return null;
     }
     if (this.hand) { this.hand.at = p; this.letGo(this.hand); return null; }
@@ -281,7 +285,7 @@ export class Board {
     }
     // Over an area the dog settles into it, so it is clear where it will land.
     const bin = binAt(BINS.table);
-    const place = area === 'on' ? seat(LEAVES[this.to].on, SPOT) : area ? { at: { x: bin.x - 4, y: bin.y }, size: 0.21 } : null;
+    const place = area === 'on' ? { at: SPOT.at, size: 0.36 } : area ? { at: { x: bin.x - 4, y: bin.y }, size: 0.21 } : null;
     held.size = ease(held.size, place ? place.size * roomFor(dog) : HELD, dt, 16);
     const k = held.size / this.scale;
     const to = place?.at ?? { x: held.at.x - held.grip.x * k, y: held.at.y - held.grip.y * k };
@@ -336,11 +340,13 @@ export class Board {
     const id = hand?.id ?? (this.armed ? this.tool! : null);
     if (!id) return;
     const { scale, reach, gap } = inUse(id);
-    // In the hand it follows the pointer. Over the dog it tips up, ready. Then it floats until it is pressed.
+    // In the hand it follows the pointer. Over the dog it tips up, ready. Then it waits until the dog is pressed.
     let to = { x: p.x, y: p.y - 10 };
     let speed = 45;
     if (!hand && !this.pressed) {
-      to = { x: this.floatX, y: cy - R * s - 12 - reach + (calm ? 0 : Math.sin(this.app.clock * 2.6) * 5) };
+      this.idle += dt;
+      const bob = calm ? 0 : Math.sin(this.app.clock * 2.6) * 5;
+      to = this.idle < LINGER ? { x: this.floatX, y: cy - R * s - 12 - reach + bob } : { x: WAITS.x, y: WAITS.y + bob };
       speed = 14;
     } else if (!hand && this.under(p)) to = { x: p.x, y: clamp(p.y, cy - R * s * 0.75, cy - R * s * 0.3) - gap - reach };
     this.bottle = { x: glide(this.bottle.x, to.x, speed), y: glide(this.bottle.y, to.y, hand ? 45 : 18) };
@@ -354,7 +360,6 @@ export class Board {
     this.shaken += dist;
     if (this.shaken < t.travel || this.app.clock - this.shookAt < t.gap) return;
     this.shaken = 0;
-    this.used = true;
     this.shookAt = this.app.clock;
     addFront(startLayer(dog, id)!, this.posOf(this.p.x), HL / this.hl / t.shakes, this.app.has('shaker') ? t.wideSigma : t.sigma, Math.random);
     this.app.sound.shake();
@@ -370,7 +375,7 @@ export class Board {
     const steps = Math.max(1, Math.ceil(Math.abs(pos - this.lastPos) * 40));
     if (!this.pouring) {
       dog.drizzles.push({ item: id, pts: [] });
-      this.pouring = this.used = true;
+      this.pouring = true;
     }
     const line = dog.drizzles[dog.drizzles.length - 1].pts;
     for (let i = 1; i <= steps; i++) {
@@ -381,7 +386,6 @@ export class Board {
     }
   }
 
-  /** `ready` lights up the stick and the way out. `can` is whether the dog may leave at all. */
   /** The bare board, waiting for a dog. */
   drawBare(ctx: Ctx, dog?: Dog): void {
     const w = (dog ? halfOf(dog) : HL) * 2 * this.scale + 92;
@@ -392,12 +396,11 @@ export class Board {
     drawBoard(ctx, area);
   }
 
-  draw(ctx: Ctx, dog: Dog, { slots, ready, can, loose = false }: { slots: boolean; ready: boolean; can: boolean; loose?: boolean }): void {
+  draw(ctx: Ctx, dog: Dog, { slots, loose = false }: { slots: boolean; loose?: boolean }): void {
     this.measure(dog);
     const { cx, cy, scale: s, hl } = this;
     const area = { x: cx - hl * s - 46, y: cy - 92, w: hl * 2 * s + 92, h: 184 };
     const cat = this.tool ? item(this.tool).category : null;
-    const pulse = this.app.fx.calm ? 0.5 : (Math.sin(this.app.clock * 5) + 1) / 2;
     const out = this.pan?.out ?? 0;
     if (out < 0.97) {
       ctx.save();
@@ -419,19 +422,12 @@ export class Board {
     text(ctx, String(this.app.active!.id), tag.x, tag.y + 1, 23, INK, { font: DISPLAY, weight: 400 });
 
     const inHand = !!this.held?.moved;
-    drawAreas(ctx, this.app, { to: this.to, can, ready, held: loose || (inHand && !this.held!.back), over: this.held && !this.held.back && inHand ? areaAt(this.held.at) : null, pulse });
+    drawBinArea(ctx, this.app, BINS.table, loose || (inHand && !this.held!.back));
     if (inHand) return;
 
     const sway = this.pressed && this.rolled && this.over(this.p);
     const dx = sway ? clamp((this.p.x - cx) * 0.1, -16, 16) : 0;
     const dy = sway ? clamp((this.p.y - cy) * 0.35, -30, 30) : 0;
-    if (ready && !sway) {
-      const x = cx + hl * s + 50;
-      ctx.save();
-      ctx.shadowColor = TEAL; ctx.shadowBlur = 14 + pulse * 14;
-      box(ctx, { x, y: cy - 15, w: cx + (this.reach + 6) * s - x, h: 30 }, 15, 'rgba(46,230,214,.3)', TEAL, 4);
-      ctx.restore();
-    }
     if (this.pan && out > 0.5) {
       // It lies in the tray, not on the picture of one.
       const now = ctx.getTransform().a;
@@ -488,7 +484,6 @@ export class Board {
   drawMap(ctx: Ctx, dog: Dog, y: number): void {
     const id = this.tool ?? this.last;
     if (!id) return;
-    const it = item(id);
-    drawSpreadMap(ctx, dog.layers[id] ?? null, rowsFor(it.category), it.name, this.cx, y);
+    drawSpreadMap(ctx, dog.layers[id] ?? null, rowsFor(item(id).category), id, this.cx, y);
   }
 }

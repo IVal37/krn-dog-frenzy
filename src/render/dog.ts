@@ -4,7 +4,7 @@ import { lengthOf, slotsOf } from '../logic/dog';
 import type { Dog } from '../logic/dog';
 import { COLS, FRONT_ROWS, mean, rowAngle, ROWS } from '../logic/grid';
 import type { Grid } from '../logic/grid';
-import { BODY, ellipse, mix, noise } from './draw';
+import { ellipse, mix, noise } from './draw';
 import type { Ctx } from './draw';
 import { stamp } from './art';
 import { path, strokes } from './people/brush';
@@ -211,7 +211,7 @@ function bits(ctx: Ctx, id: string, grid: Grid, roll: number, cook: [number, num
   for (let r = 0; r < rows; r++) {
     if (Math.cos(rowAngle(r) + roll) < -0.45) continue;
     const base = item(id).color;
-    const color = cook ? cookColor(base, cook[r < FRONT_ROWS ? 0 : 1], 0.8) : base;
+    const color = cook ? cookColor(base, cook[r < FRONT_ROWS ? 0 : 1], 0.55) : base;
     for (let c = 0; c < COLS; c++) {
       const want = Math.min(grid[r * COLS + c], 2.4) * style.per * (hl / HL);
       const cell = seed + (r * COLS + c) * 53;
@@ -265,10 +265,11 @@ function batter(ctx: Ctx, dog: Dog, grid: Grid, id: string, roll: number): void 
   for (let c = 0; c < COLS; c++) {
     let most = 0;
     for (let r = 0; r < ROWS; r++) most = Math.max(most, grid[r * COLS + c]);
-    if (most > 1.4) {
+    const { rolled } = BALANCE.spread;
+    if (most > rolled) {
       const x = -hl + (c + 0.5) * cw;
       const y = radiusAt(x, hl);
-      const len = Math.min(26, (most - 1.4) * 30 + 8);
+      const len = Math.min(26, (most - rolled) * 30 + 8);
       ellipse(ctx, x, y + len * 0.4, 9, len * 0.6 + 4, mix(cookColor(color, cook[0], strength), '#3a0f28', 0.25));
     }
   }
@@ -311,10 +312,12 @@ export function drawDog(
     const id = dog[slot];
     const x0 = -hl + 10 + i * each + (i ? 2 : 0);
     const x1 = -hl + 10 + (i + 1) * each - (i < spots.length - 1 ? 2 : 0);
-    const label = { top: 'LEFT', middle: 'MIDDLE', bottom: 'RIGHT' }[slot];
     if (id) paintFilling(ctx, id, x0, x1);
     else if (slots) {
+      ctx.save();
       ctx.setLineDash([10, 8]);
+      // The next one to fill stands out.
+      if (slot !== spots.find((s) => !dog[s])) ctx.globalAlpha *= 0.45;
       ctx.strokeStyle = '#2ee6d6';
       ctx.fillStyle = 'rgba(20,15,46,.72)';
       ctx.lineWidth = 3;
@@ -323,11 +326,12 @@ export function drawDog(
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = '#d8fffb';
-      ctx.font = `700 22px ${BODY}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, (x0 + x1) / 2, 1);
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#d8fffb';
+      ctx.lineCap = 'round';
+      const mid = (x0 + x1) / 2;
+      ctx.beginPath(); ctx.moveTo(mid - 13, 0); ctx.lineTo(mid + 13, 0); ctx.moveTo(mid, -13); ctx.lineTo(mid, 13); ctx.stroke();
+      ctx.restore();
     }
   });
 

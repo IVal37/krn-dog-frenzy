@@ -121,7 +121,7 @@ describe('boosts', () => {
     const [rough, even] = [emptyGrid(), emptyGrid()];
     const cfg = BALANCE.apply.batter;
     for (let d = 0; d < cfg.travel; d += 10) {
-      for (const g of [rough, even]) addRolled(g, 0.5 + Math.sin(d / 200) * 0.25, d / 41, 10, cfg);
+      for (const g of [rough, even]) addRolled(g, 0.5 + Math.sin(d / 200) * 0.12, d / 41, 10, cfg);
       smooth(even, 10 * BALANCE.boosts.smooth);
     }
     expect(spreadPercent(even)).toBeGreaterThan(spreadPercent(rough) + 10);

@@ -29,10 +29,10 @@ export const INGREDIENTS: Ingredient[] = [
   ]),
   ...list('coating', [
     ['plain', 'Plain (no coating)', '#f6dfa4'],
-    ['panko', 'Panko', '#f0cd8c'],
-    ['potato', 'Potato cubes', '#f7dc84', 1.2],
-    ['ramen', 'Crushed ramen', '#f1cc6c', 1.2],
-    ['cornflakes', 'Cornflakes', '#eda53f'],
+    ['panko', 'Panko', '#f4e3c0'],
+    ['potato', 'Potato cubes', '#ffe04a', 1.2],
+    ['ramen', 'Crushed ramen', '#f9ad3d', 1.2],
+    ['cornflakes', 'Cornflakes', '#e2661a'],
     ['crispy_rice', 'Crispy rice', '#fffaee'],
   ]),
   ...list('dusting', [
@@ -44,10 +44,10 @@ export const INGREDIENTS: Ingredient[] = [
   ...list('sauce', [
     ['ketchup', 'Ketchup', '#d92b2b'],
     ['mustard', 'Mustard', '#f5c518'],
-    ['spicy_mayo', 'Spicy mayo', '#ff9466'],
-    ['gochujang', 'Gochujang', '#9e1b1b'],
-    ['honey_butter', 'Honey butter', '#ffd978'],
-    ['sweet_chili', 'Sweet chili', '#f0532d'],
+    ['spicy_mayo', 'Spicy mayo', '#ff8f7a'],
+    ['gochujang', 'Gochujang', '#7d1220'],
+    ['honey_butter', 'Honey butter', '#e79a1e'],
+    ['sweet_chili', 'Sweet chili', '#ff5a1a'],
     ['garlic_mayo', 'Garlic mayo', '#fbf6e3'],
   ]),
   ...list('topping', [

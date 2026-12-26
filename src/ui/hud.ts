@@ -3,13 +3,16 @@ import { BOOSTS } from '../data/boosts';
 import { extraItem, extrasOn, shortExtra } from '../data/extras';
 import { FESTIVALS } from '../data/festivals';
 import { fryLevel, item } from '../data/ingredients';
+import { SECTIONS } from '../data/sections';
+import type { SectionId } from '../data/sections';
+import type { Mark, Marks } from '../logic/checks';
 import { TWISTS } from '../data/nights';
 import { BONUSES, RECIPES } from '../data/recipes';
 import { isLead, leadOf, orderOf, toMake } from '../logic/shift';
 import { Run } from '../logic/run';
 import type { Order, Result, Shift } from '../logic/shift';
 import { hasBoost, specialOf } from '../logic/perks';
-import { fillingsOn, linesOn } from '../logic/tickets';
+import { fillingsOn } from '../logic/tickets';
 import { HOME } from '../logic/tutorial';
 import { iconUrl } from '../render/food';
 import { picture, symbol } from '../render/icons';
@@ -21,6 +24,8 @@ import { portrait } from './screens';
 export interface HudActions {
   go(s: StationId): void;
   select(o: Order): void;
+  /** The big button: the dog on the board goes on to where it is needed next. */
+  send(): void;
   pause(): void;
   help(): void;
   mute(): void;
@@ -30,10 +35,13 @@ export interface HudActions {
 export interface HudView {
   active: Order | null;
   station: StationId;
-  hint: string | null;
   nudge: StationId | null;
   /** The order being written down, and how many of its lines are on the ticket. */
   writing: { o: Order; lines: number } | null;
+  /** What has been done of everything on the big ticket. */
+  marks: Marks | null;
+  /** The dog on the board, when there is one: where it goes next, and whether everything on the ticket is on it. */
+  send: { to: StationId; ready: boolean } | null;
   /** Stations with an alarm going. They show a red ! in place of their count. */
   alarms: StationId[];
 }
@@ -41,7 +49,7 @@ export interface HudView {
 /** Where a receipt lies on the counter. */
 export interface Slip { at: Point; tilt: number }
 
-const TABS: [StationId, string][] = [['order', 'Order'], ['prep', 'Prep'], ['fry', 'Fry'], ['finish', 'Finish'], ['extras', 'Extras']];
+const TABS: [StationId, string][] = [['order', 'Order'], ['prep', 'Build'], ['fry', 'Fry'], ['extras', 'Extras']];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** How long two tickets take to change places. */
 const SWAP = 420;
@@ -66,9 +74,9 @@ export class Hud {
   private tonight = h('div', { class: 'tonight-icons' });
   private side = h('aside', { class: 'side' }, this.ticket, this.actions);
   private tabs = new Map<StationId, { btn: HTMLButtonElement; badge: HTMLElement }>();
-  private hintEl = h('p', { class: 'hint', 'aria-live': 'polite' });
   private toastEl = h('p', { class: 'toast', role: 'status' });
   private cards = h('div', { class: 'cards' });
+  private splashEl = h('div', { class: 'splash', role: 'status' });
   private bannerEl = h('div', { class: 'banner', role: 'alert' });
   private muteBtn: HTMLButtonElement;
   private keys: Record<string, string> = {};
@@ -95,8 +103,8 @@ export class Hud {
           this.muteBtn,
           h('button', { class: 'ask', onclick: () => act.help(), 'aria-label': 'Help', title: 'Help (press ? or H)' }, '?'))),
       this.side,
-      h('footer', { class: 'bottom' }, tabRow, this.hintEl),
-      this.toastEl, this.cards, this.bannerEl);
+      h('footer', { class: 'bottom' }, tabRow),
+      this.toastEl, this.cards, this.splashEl, this.bannerEl);
   }
 
   private changed(part: string, key: string): boolean {
@@ -112,7 +120,15 @@ export class Hud {
     for (const g of this.el.querySelectorAll('.ghost')) g.remove();
     this.cards.replaceChildren();
     this.bannerEl.replaceChildren();
+    this.splashEl.replaceChildren();
     this.toastEl.classList.remove('show');
+  }
+
+  /** Somebody important has just turned up. It sweeps across and is gone again, whichever station you are at. */
+  splash(o: Order): void {
+    const card = h('div', { class: o.critic ? 'critic' : '' }, portrait(o.who.look, 'happy'), h('p', {}, picture(o.critic ? 'pen' : 'crown', 44), h('b', {}, o.critic ? 'Critic' : 'Closer'), h('span', {}, o.who.name)));
+    this.splashEl.replaceChildren(card);
+    window.setTimeout(() => card.remove(), 2600);
   }
 
   /** Says how a run ended, across the stall. */
@@ -143,7 +159,7 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 2200);
   }
 
-  update(shift: Shift, { active, station, hint, nudge, writing, alarms }: HudView): void {
+  update(shift: Shift, { active, station, nudge, writing, marks, send, alarms }: HudView): void {
     const tips = shift.at('served').reduce((s, o) => s + (o.eaten ? o.result!.tip : 0), 0);
     const { save } = shift;
     const run = shift instanceof Run ? shift : null;
@@ -198,11 +214,13 @@ export class Hud {
     const made = active ? leadOf(active).extras.map((e) => Number(e.score !== null)).join('') : '';
     if (this.changed('ticket', `${active?.id}|${station}|${lines}|${made}`)) this.ticket.replaceChildren(this.buildTicket(active, station, save.stars, lines));
     if (before && !calm) this.swap(before.mini ?? null, leaving, before.big, bigAt);
-    if (this.changed('actions', `${active?.id}|${active?.stage}|${station}|${lines}|${made}`)) this.buildActions(lines === null ? active : null, station);
+    this.check(marks, active ? leadOf(active).extras.map((e) => Number(e.score !== null)) : []);
+    if (this.changed('actions', `${active?.id}|${active?.stage}|${station}|${lines}|${made}|${send?.to}`)) this.buildActions(lines === null ? active : null, station, lines === null ? send : null);
+    this.actions.querySelector('.send')?.classList.toggle('ready', !!send?.ready);
 
     const counts: Record<StationId, number> = {
-      order: shift.open.filter((o) => isLead(o) && (o.stage === 'queue' || !shift.missing(o))).length, prep: shift.at('prep').length,
-      fry: shift.at('rack').length + shift.at('frying').length, finish: shift.at('finish').length,
+      order: shift.open.filter((o) => isLead(o) && (o.stage === 'queue' || !shift.missing(o))).length, prep: shift.at('prep').length + shift.at('finish').length,
+      fry: shift.at('rack').length + shift.at('frying').length,
       extras: shift.tickets.filter((o) => isLead(o) && toMake(o).length).length,
     };
     if (this.changed('open', String(extrasOn(save.day).length > 0))) this.tabs.get('extras')!.btn.hidden = !extrasOn(save.day).length;
@@ -220,7 +238,6 @@ export class Hud {
       }
     }
     if (this.changed('at', station)) this.el.classList.toggle('at-the-extras', station === 'extras');
-    if (this.changed('hint', hint ?? '')) this.hintEl.textContent = hint ?? '';
   }
 
   private mini(o: Order): HTMLElement | null { return this.rail.querySelector(`[data-order="${o.id}"]`); }
@@ -231,8 +248,8 @@ export class Hud {
     const icon = (id: string) => h('img', { src: iconUrl(id), alt: '' });
     const all = [...fillingsOn(t), t.batter, t.coating].map((id) => item(id).name).concat(fryLevel(t.fry).name, t.finish.map((id) => item(id).name), o.extras.map((e) => extraItem(e.id).name)).join(', ');
     const dogs = orderOf(o);
-    return h('button', { class: `mini${o.special ? ' special' : ''}${dogs.length > 1 ? ' pair' : ''}`, 'data-order': o.id, onclick: () => this.act.select(o), 'aria-label': `Order ${o.id}, ${o.who.name}: ${all}`, title: all },
-      h('b', {}, `#${o.id}`), h('span', { class: 'who' }, h('span', {}, dogs.length > 1 ? `${dogs.indexOf(o) + 1}/2` : o.who.name), ...o.extras.map((e) => icon(e.id))),
+    return h('button', { class: `mini${o.special ? ' special' : ''}${o.exact ? ' closer' : ''}${dogs.length > 1 ? ' pair' : ''}`, 'data-order': o.id, onclick: () => this.act.select(o), 'aria-label': `Order ${o.id}, ${o.who.name}: ${all}`, title: all },
+      h('b', {}, o.exact && picture(o.critic ? 'pen' : 'crown', 20), `#${o.id}`), h('span', { class: 'who' }, h('span', {}, dogs.length > 1 ? `${dogs.indexOf(o) + 1}/2` : o.who.name), ...o.extras.map((e) => icon(e.id))),
       h('span', { class: `list${t.middle ? ' six' : ''}` }, ...[...fillingsOn(t), t.batter, t.coating].map(icon), levels(t.fry)),
       h('span', { class: `list${t.finish.length > 5 ? ' six' : ''}` }, ...(t.finish.length ? t.finish.map(icon) : [h('em', {}, 'Nothing on it')])));
   }
@@ -275,14 +292,19 @@ export class Hud {
   /** `lines` is how much of it has been written so far, or null for all of it. */
   private buildTicket(o: Order | null, station: StationId, stars: Record<string, number>, lines: number | null): HTMLElement {
     if (!o) return h('div', { class: 'ticket blank' }, picture('order', 88), h('p', { class: 'hidden' }, 'No order selected'));
+    // Each line of it, in the order they say them, with a ring that fills up as it is done and turns into a check.
     let n = 0;
-    const li = (...inside: HTMLElement[]) => {
+    const line = (img: HTMLElement, name: string, kind = '', step?: number) => {
       const i = ++n;
       const fresh = lines === i;
-      return h('li', { class: lines === null || i < lines ? '' : fresh ? 'fresh' : 'blank' }, ...inside, fresh && h('i', { class: 'pen' }, picture('pen', 40)));
+      return h('li', { class: `${kind} ${lines === null || i < lines ? '' : fresh ? 'fresh' : 'blank'}` }, img, h('span', {}, name),
+        h('i', { class: 'mark' }, h('em', {}, step ? String(step) : ''), picture('check', 26), symbol('close', 15)), fresh && h('i', { class: 'pen' }, picture('pen', 40)));
     };
-    const row = (id: string, label: string) =>
-      li(h('img', { src: iconUrl(id), alt: '', width: 32, height: 32 }), h('span', {}, h('small', {}, label), item(id).name));
+    const icon = (id: string) => h('img', { src: iconUrl(id), alt: '', width: 36, height: 36 });
+    // The section already says what kind of thing it is.
+    const nameOf = (id: string) => item(id).name.replace(/ batter$| \(no coating\)$/, '');
+    const section = (id: SectionId, here: boolean, ...rows: HTMLElement[]) =>
+      h('section', { class: `sec ${id}${here ? ' here' : ''}`, style: `--c:${SECTIONS[id].color}` }, h('b', {}, SECTIONS[id].name), h('ul', {}, ...rows));
     const t = o.ticket;
     const liked = stars[o.who.id] ?? 0;
     const dogs = orderOf(o);
@@ -290,41 +312,71 @@ export class Hud {
     const ribbon = o.special && specialName(o);
     // A long name gets smaller to leave room for the tag beside it.
     const size = t.middle || dogs.length > 1 ? Math.min(21, Math.floor(190 / o.who.name.length)) : 21;
-    const names = { dusting: 'Roll in', sauce: 'Drizzle', topping: 'Shake on' } as Record<string, string>;
-    // The more there is on it, the closer together it goes.
-    const count = linesOn(t) + (extras.length ? 1 : 0);
-    return h('div', { class: `ticket${count > 11 ? ' packed' : count > 10 || extras.length ? ' full' : ''}${dogs.length > 1 ? ' pair' : ''}` },
+    const raw = station === 'prep' && o.stage === 'prep';
+    const rows = t.finish.length + (extras.length ? 1 : 0);
+    return h('div', { class: `ticket${rows > 5 ? ' packed' : rows > 3 ? ' full' : ''}${dogs.length > 1 ? ' pair' : ''}${o.critic ? ' critic' : o.closer ? ' closer' : ''}` },
+      o.exact && h('p', { class: 'crowned' }, picture(o.critic ? 'pen' : 'crown', 30), o.critic ? 'Critic' : 'Closer', h('span', {}, o.critic ? '★×3' : '$×2')),
       h('h2', {}, h('span', { style: `font-size:${size}px` }, `#${o.id} ${o.who.name}`), t.middle && h('i', { class: 'xl', title: 'Three fillings' }, 'XL'), dogs.length > 1 && h('i', { title: 'One of two dogs for the same customer' }, `${dogs.indexOf(o) + 1} of 2`)),
       ribbon && h('p', { class: 'ribbon', title: ribbon.text }, picture('specials', 22), ribbon.name),
-      h('p', { class: 'meta', role: 'img', 'aria-label': o.exact ? 'Wants exact frying' : `${liked} of 5 stars` },
-        ...(o.exact ? [picture(o.critic ? 'pen' : 'crown', 22), picture('clock', 22)] : [0, 1, 2, 3, 4].map((i) => picture('star', 20, i < liked ? '' : 'off')))),
-      h('ul', { class: station === 'prep' ? 'now' : '' }, row(t.top, 'Left filling'), t.middle && row(t.middle, 'Middle filling'), row(t.bottom, 'Right filling'), row(t.batter, 'Batter'), row(t.coating, 'Coating')),
-      h('ul', { class: station === 'fry' ? 'now' : '' },
-        li(levels(t.fry), h('span', {}, h('small', {}, 'Fry both sides evenly'), fryLevel(t.fry).name))),
-      h('ol', { class: station === 'finish' ? 'now' : '' }, ...t.finish.map((id, i) => row(id, `${i + 1}. ${names[item(id).category]}`)),
-        !t.finish.length && li(picture('finish', 32), h('span', {}, h('small', {}, 'Finish'), 'Nothing on it'))),
-      extras.length > 0 && h('ul', { class: `extras${station === 'extras' ? ' now' : ''}` },
-        li(...extras.map((e) => h('b', { class: e.score === null ? '' : 'made' }, h('img', { src: iconUrl(e.id), alt: '', width: 30, height: 30 }), e.score !== null && picture('check', 18))),
-          h('span', { class: extras.length < 2 ? '' : extras.reduce((n, e) => n + shortExtra(e.id).length, 0) > 17 ? 'two long' : 'two' }, h('small', {}, 'With it'), extras.map((e) => (extras.length > 1 ? shortExtra(e.id) : extraItem(e.id).name)).join(' + ')))));
+      !o.exact && h('p', { class: 'meta', role: 'img', 'aria-label': `${liked} of 5 stars` }, ...[0, 1, 2, 3, 4].map((i) => picture('star', 20, i < liked ? '' : 'off'))),
+      section('filling', raw, ...fillingsOn(t).map((id) => line(icon(id), nameOf(id), 'half'))),
+      section('batter', raw, line(icon(t.batter), nameOf(t.batter))),
+      section('coating', raw, line(icon(t.coating), nameOf(t.coating))),
+      section('fry', station === 'fry', line(levels(t.fry), fryLevel(t.fry).name)),
+      section('finish', station === 'prep' && !raw, ...t.finish.map((id, i) => line(icon(id), nameOf(id), '', i + 1)), ...(t.finish.length ? [] : [line(picture('finish', 34), 'Nothing', 'none')])),
+      extras.length > 0 && section('extras', station === 'extras', ...extras.map((e, i) => {
+        // They are all said at once.
+        if (i) n--;
+        return line(h('img', { src: iconUrl(e.id), alt: '', width: 34, height: 34 }), extras.length > 1 ? shortExtra(e.id) : extraItem(e.id).name, extras.length > 1 ? 'half' : '');
+      })));
   }
 
-  /** A way to the station where the order is. At Prep and Finish the dog itself is dragged out instead. */
-  private buildActions(o: Order | null, station: StationId): void {
+  /** Ticks off what has been done, without building the ticket again. */
+  private check(marks: Marks | null, made: number[]): void {
+    const all: Mark[] = marks ? [...marks.fills, marks.batter, marks.coating, marks.fry, ...(marks.finish.length ? marks.finish : [0]), ...made] : [];
+    const steps = all.map((m) => (m === 'wrong' || m === 1 ? m : Math.floor(m * 20) / 20));
+    if (!this.changed('marks', `${this.keys.ticket}|${steps.join()}`)) return;
+    this.ticket.querySelectorAll<HTMLElement>('.mark').forEach((el, i) => {
+      const m = steps[i] ?? 0;
+      const was = el.classList.contains('done');
+      el.classList.toggle('done', m === 1);
+      el.classList.toggle('wrong', m === 'wrong');
+      el.style.setProperty('--p', `${m === 'wrong' ? 0 : m * 100}%`);
+      el.parentElement!.classList.toggle('ticked', m === 1);
+      if (m === 1 && !was && !calm) el.animate([{ transform: 'scale(.4)' }, { transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
+    });
+    // Only the next thing to do at this station stands out.
+    const here = [...this.ticket.querySelectorAll('.sec.here')];
+    const next = here.find((s) => s.querySelector('li:not(.ticked)'));
+    for (const s of here) s.classList.toggle('now', s === next);
+  }
+
+  /** The way on for the dog on the board, or a way to the station where the order is. */
+  private buildActions(o: Order | null, station: StationId, send: HudView['send']): void {
+    this.side.classList.toggle('pass', !!o && station === 'extras' && leadOf(o).extras.length > 0);
+    if (send) {
+      const name = send.to === 'fry' ? 'To the fryer' : 'To the counter';
+      this.actions.replaceChildren(h('button', { class: 'main go send', onclick: () => this.act.send(), 'aria-label': name, title: name }, picture(send.to === 'fry' ? 'fry' : 'serve', 66), symbol('arrow', 44)));
+      return;
+    }
     const home = o && homeOf(o);
     const to = o && o.stage !== 'served' && home !== station ? home : null;
-    this.side.classList.toggle('open', !!o && !to && (station === 'prep' || station === 'finish'));
-    this.side.classList.toggle('pass', !!o && station === 'extras' && leadOf(o).extras.length > 0);
     if (!to) { this.actions.replaceChildren(); return; }
     const name = `Go to ${TABS.find(([id]) => id === to)![1]}`;
     this.actions.replaceChildren(h('button', { class: 'main go', onclick: () => this.act.go(to), 'aria-label': name, title: name }, symbol('arrow', 34), picture(to, 56)));
   }
 
   /** Parts of the frame the tutorial points at. */
-  part(name: 'ticket' | 'card' | StationId): HTMLElement | null {
+  part(name: 'ticket' | 'card' | 'send' | 'tonight' | StationId): HTMLElement | null {
+    if (name === 'send') return this.actions.querySelector('.send');
+    if (name === 'tonight') return this.tonight;
     if (name === 'ticket') return this.ticket.querySelector('.ticket');
     if (name === 'card') return this.cards.querySelector('.card');
     return this.tabs.get(name)!.btn;
   }
+
+  /** The big ticket is still on its way in. */
+  get sliding(): boolean { return this.ticket.getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity); }
 
   closeResult(): void { this.cards.replaceChildren(); }
 
