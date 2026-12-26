@@ -3,7 +3,7 @@ import { extraItem } from '../data/extras';
 import type { Extra } from '../logic/extras';
 import { COLS, FRONT_ROWS } from '../logic/grid';
 import { at, oval, rod, rr, shine, stamp } from './art';
-import { box, clamp, CREAM, ellipse, INK, mix, noise, PINK, TEAL, text } from './draw';
+import { box, clamp, CREAM, ellipse, INK, mix, noise, PINK, TEAL } from './draw';
 import type { Ctx, Rect } from './draw';
 import { solid } from './solid';
 import { lay, sunk } from './tin';
@@ -290,17 +290,17 @@ function alcove(c: Ctx, w: number, h: number, shut: boolean, lit: boolean): void
   c.strokeStyle = lit ? TEAL : '#4a1838'; c.lineWidth = lit ? 5 : 2.5; c.stroke(hole);
   if (!lit) { c.strokeStyle = 'rgba(255,214,232,.6)'; c.lineWidth = 1.2; c.stroke(rr(l - 2, t - 1, W + 4, H + 3.5, 12)); }
   // The round button over it, in a steel ring.
-  const y = -h / 2 + 34;
-  solid(c, oval(0, y, 30, 30), shut ? '#7a82a4' : '#c6cde2', { ...STEEL, round: 5, line: 1.4, drop: 2 });
+  const y = -h / 2 + 41;
+  solid(c, oval(0, y, 34, 34), shut ? '#7a82a4' : '#c6cde2', { ...STEEL, round: 5, line: 1.4, drop: 2 });
   if (shut) return;
-  const d = c.createRadialGradient(-8, y - 10, 2, 0, y, 26);
+  const d = c.createRadialGradient(-8, y - 10, 2, 0, y, 30);
   d.addColorStop(0, '#ffffff'); d.addColorStop(1, '#d3daf0');
-  c.fillStyle = d; c.fill(oval(0, y, 25, 25));
-  c.strokeStyle = 'rgba(42,40,80,.5)'; c.lineWidth = 1.2; c.stroke(oval(0, y, 25, 25));
+  c.fillStyle = d; c.fill(oval(0, y, 29, 29));
+  c.strokeStyle = 'rgba(42,40,80,.5)'; c.lineWidth = 1.2; c.stroke(oval(0, y, 29, 29));
 }
 
 /** One tap on the drinks machine: its button, its spout, and what is flowing out of it, down to `to`. */
-export function drawBay(ctx: Ctx, r: Rect, id: string | null, { name = '', flow = false, to = 0, lit = false, wide = 13 } = {}): void {
+export function drawBay(ctx: Ctx, r: Rect, id: string | null, { flow = false, to = 0, lit = false, wide = 13 } = {}): void {
   const x = r.x + r.w / 2;
   const ice = id === 'ice';
   stamp(ctx, `bay:${id ? 'open' : 'shut'}:${Math.round(r.w)}x${Math.round(r.h)}:${lit}`, x, r.y + r.h / 2, 1, (c) => alcove(c, r.w, r.h, !id, lit), Math.ceil(r.w / 2) + 4, { tall: Math.ceil(r.h / 2) + 4, glow: false, most: 2 });
@@ -321,10 +321,9 @@ export function drawBay(ctx: Ctx, r: Rect, id: string | null, { name = '', flow 
     solid(c, 'M-9-3H9L7.5 13Q0 16-7.5 13z', '#cfd6ea', { ...STEEL, round: 7, line: 1.3 });
     c.fillStyle = '#15132e'; c.fill(oval(0, 12.6, 5.6, 1.7));
   }, 28, { tall: 18, glow: false, most: 4 });
-  if (flow) { ctx.save(); ctx.shadowColor = '#fff0b0'; ctx.shadowBlur = 16; ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(x, r.y + 34, 26, 26, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
-  if (ice) stamp(ctx, 'bay:cubes', x, r.y + 34, 1, (c) => { for (const [dx, dy, t] of [[-8, 4, 0.4], [8, 3, -0.3], [0, -8, 0.1]]) at(c, dx, dy, 1, t, () => solid(c, rr(-7.6, -7.6, 15.2, 15.2, 3.6), '#d3ebff', { round: 3.5, gloss: 0.9, tight: 16, line: 0.9, ink: '#5f8cbc', dusk: '#4a78b8', drop: 0.8 })); }, 24, { glow: false, most: 4 });
-  else stamp(ctx, id, x, r.y + 34, 0.92, (c) => paintExtra(c, id));
-  text(ctx, name, x, r.y + 74, 15, INK, { weight: 700 });
+  if (flow) { ctx.save(); ctx.shadowColor = '#fff0b0'; ctx.shadowBlur = 16; ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(x, r.y + 41, 30, 30, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+  if (ice) stamp(ctx, 'bay:cubes', x, r.y + 41, 1.15, (c) => { for (const [dx, dy, t] of [[-8, 4, 0.4], [8, 3, -0.3], [0, -8, 0.1]]) at(c, dx, dy, 1, t, () => solid(c, rr(-7.6, -7.6, 15.2, 15.2, 3.6), '#d3ebff', { round: 3.5, gloss: 0.9, tight: 16, line: 0.9, ink: '#5f8cbc', dusk: '#4a78b8', drop: 0.8 })); }, 24, { glow: false, most: 4 });
+  else stamp(ctx, id, x, r.y + 41, 1.08, (c) => paintExtra(c, id));
 }
 
 /** The cabinet the taps are in: pink enamel over steel, standing on rubber feet. */

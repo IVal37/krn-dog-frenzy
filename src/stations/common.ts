@@ -1,5 +1,5 @@
 import type { App, DropArea } from '../app';
-import { FRY_LEVELS, item } from '../data/ingredients';
+import { FRY_LEVELS } from '../data/ingredients';
 import { COLS, spreadPercent } from '../logic/grid';
 import type { Grid } from '../logic/grid';
 import type { FryZones } from '../logic/scoring';
@@ -16,20 +16,18 @@ import { drawPicture, drawSymbol } from '../render/icons';
 import { TrashBin } from '../render/trash';
 import type { BinSpot } from '../render/trash';
 
-export const shortName = (id: string): string => item(id).name.replace(/ batter| \(no coating\)| powder| flakes| seeds| sugar$/, '').replace('chip crumbs', 'chips');
-
 export interface Bin { id: string; r: Rect }
 
 /** Where the spread map sits for a board centred on cx. */
 export const mapRect = (cx: number, y: number): Rect => ({ x: cx - 182, y, w: 364, h: 126 });
 
 /** The trash is always on the left, as far as can be from the way on at the bottom right. It is a bin let into the table, half way up it, or into a counter of its own at Fry. */
-export const BINS: Record<'table' | 'fry', Rect> = { table: { x: 12, y: 334, w: 162, h: 184 }, fry: { x: 14, y: 112, w: 206, h: 130 } };
+export const BINS: Record<'table' | 'fry', Rect> = { table: { x: 12, y: 350, w: 162, h: 162 }, fry: { x: 14, y: 112, w: 206, h: 130 } };
 
-/** The opening of the trash, and its name card. */
+/** The opening of the trash, in the middle of its place. */
 export function binAt(r: Rect): BinSpot {
-  const x = r.x + r.w / 2;
-  return r === BINS.table ? { x, y: r.y + 80, w: 140, h: 132, rise: 58, card: r.y + 166 } : { x, y: r.y + 56, w: 166, h: 84, rise: 17, card: r.y + 113 };
+  const mid = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  return r === BINS.table ? { ...mid, w: 140, h: 132, rise: 58 } : { ...mid, y: mid.y + 3, w: 170, h: 102, rise: 16 };
 }
 
 export function drawBinArea(ctx: Ctx, { trash, fx, clock }: App, r: Rect, awake: boolean): void {

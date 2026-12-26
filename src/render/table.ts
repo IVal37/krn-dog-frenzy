@@ -1,6 +1,6 @@
 import { item } from '../data/ingredients';
 import { at, form, oval, stamp } from './art';
-import { box, CREAM, ellipse, H, INK, mix, noise, TEAL, text, W } from './draw';
+import { ellipse, H, INK, mix, noise, TEAL, W } from './draw';
 import type { Ctx, Rect } from './draw';
 import { paintRaw } from './extras';
 import { drawIcon, drawPile, drawShaker, paintBatter, paintFill, SHELF } from './food';
@@ -51,27 +51,17 @@ export const tin = (ctx: Ctx, x: number, y: number): void => stamp(ctx, 'tin', x
   paintTin(c);
 }, 56, { tall: 46, glow: false });
 
-/** A name card, standing in front of what it names. */
-export function card(ctx: Ctx, name: string, x: number, y: number, room: number, lit: boolean, size: number): void {
-  const wide = () => { ctx.font = `700 ${size}px "IBM Plex Sans KR"`; return ctx.measureText(name).width; };
-  while (size > 12 && wide() > room - 11) size -= 0.5;
-  const w = wide() + 11;
-  box(ctx, { x: x - w / 2 + 2, y: y - 9, w, h: 24 }, 5, 'rgba(24,22,56,.4)');
-  box(ctx, { x: x - w / 2, y: y - 12, w, h: 24 }, 5, lit ? '#c8f7ee' : CREAM, lit ? '#12a99c' : INK, lit ? 3 : 1.5);
-  text(ctx, name, x, y + 1, size, INK, { weight: 700 });
-}
-
 /** The middle of something standing in its place on the table. */
 export function standing(id: string, r: Rect): { x: number; y: number } {
   const { category } = item(id);
   const x = r.x + r.w / 2;
-  if (category === 'filling') return { x, y: r.y + 34 };
-  if (category === 'sauce' || category === 'topping') return { x, y: r.y + r.h - 29 - SHELF[category].base * SHELF[category].scale };
-  return { x, y: category === 'dusting' ? r.y + r.h - 57 : r.y + 54 };
+  if (category === 'filling') return { x, y: r.y + 45 };
+  if (category === 'sauce' || category === 'topping') return { x, y: r.y + r.h - 18 - SHELF[category].base * SHELF[category].scale };
+  return { x, y: category === 'dusting' ? r.y + r.h - 46 : r.y + 62 };
 }
 
-/** An ingredient on the table: fillings in a loose pile, batters, coatings and dustings in tins, and bottles and shakers on their feet. `lit` marks the one in use. */
-export function drawOnTable(ctx: Ctx, id: string, name: string, r: Rect, lit: boolean, taken: boolean): void {
+/** An ingredient on the table: fillings in a loose pile, batters, coatings and dustings in tins, and bottles and shakers on their feet. `lit` marks the one in use. They have no names on them: they look like their pictures on the ticket. */
+export function drawOnTable(ctx: Ctx, id: string, r: Rect, lit: boolean, taken: boolean): void {
   const { category } = item(id);
   const { x, y } = standing(id, r);
   if (category === 'sauce' || category === 'topping') {
@@ -80,7 +70,6 @@ export function drawOnTable(ctx: Ctx, id: string, name: string, r: Rect, lit: bo
     // Its place stays marked while it is away.
     ellipse(ctx, x + 3, foot, 17 * scale, 4.6 * scale, 'rgba(24,22,56,.26)'); ellipse(ctx, x + 1, foot, 12 * scale, 3 * scale, 'rgba(24,22,56,.42)');
     if (!taken) (category === 'sauce' ? drawIcon : drawShaker)(ctx, id, x, y, scale);
-    card(ctx, name, x, r.y + r.h - 13, r.w - 4, lit, 14);
     return;
   }
   if (lit) {
@@ -93,17 +82,15 @@ export function drawOnTable(ctx: Ctx, id: string, name: string, r: Rect, lit: bo
     tin(ctx, 0, 0);
     stamp(ctx, `filled:${id}`, 0, 0, 1, (c) => (category === 'batter' ? paintBatter : paintFill)(c, id), 52, { tall: 46, glow: false, most: 4 });
   });
-  card(ctx, name, x, r.y + r.h - 13, r.w - 4, lit, category === 'filling' ? 16 : 14);
 }
 
 /** A side before it is warmed, in its tin. */
-export function drawSideTin(ctx: Ctx, id: string, name: string, r: Rect, lit: boolean): void {
+export function drawSideTin(ctx: Ctx, id: string, r: Rect, lit: boolean): void {
   const x = r.x + r.w / 2;
-  const y = r.y + 30;
+  const y = r.y + 42;
   if (lit) { ctx.save(); ctx.shadowColor = TEAL; ctx.shadowBlur = 26; for (let i = 0; i < 2; i++) ellipse(ctx, x, y + 6, 46, 30, 'rgba(46,230,214,.5)'); ctx.restore(); }
   tin(ctx, x, y);
   stamp(ctx, `filled:${id}`, x, y, 1, (c) => paintRaw(c, id), 52, { tall: 46, glow: false, most: 4 });
-  card(ctx, name, x, y + 41, r.w - 6, lit, 14);
 }
 
 /** What comes along when a batter or coating is dragged to the dog: a ladle of it, or a handful. */

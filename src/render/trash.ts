@@ -1,11 +1,10 @@
 import type { Dog } from '../logic/dog';
 import { at, oval, rod, rr, sprite, stamp } from './art';
 import { drawDog, roomFor } from './dog';
-import { AMBER, box, clamp, ease, noise, PINK } from './draw';
+import { AMBER, box, clamp, DISPLAY, ease, noise, PINK, text } from './draw';
 import type { Ctx } from './draw';
 import { drawIcon } from './food';
 import { solid } from './solid';
-import { card } from './table';
 
 /** How long something takes to fall in. */
 const FALL = 0.34;
@@ -58,17 +57,24 @@ const SEAT = 5;
 /** How far round the lid goes when it is up: a little past straight. */
 const UP = 1.75;
 const STEEL = { gloss: 0.75, tight: 14, bump: 0.1, grain: 0.08, tone: 0.12, dusk: '#1c1c46', ink: '#33335a' };
-const brushed = (w: number, h: number) => (g: Ctx) => { for (let i = 0; i < 80; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,.18)' : 'rgba(50,54,100,.1)'; g.fillRect(-w / 2 + noise(i) * w * 0.7, -h / 2 + noise(i + 50) * h, 24 + noise(i + 9) * 50, 0.8); } };
+/** The lid is enamelled red. */
+const RED = { ...STEEL, grain: 0.04, dusk: '#4a0a2a', ink: '#4a0f22' };
 
-/** The lid, `w` by `h` and round the middle, with its hinge along the top edge: a pressed steel plate with a handle at the front. */
+/** The lid, `w` by `h` and round the middle, with its hinge along the top edge: a red plate that says what it is, with a handle at the front. */
 function paintLid(c: Ctx, w: number, h: number): void {
   const [l, t] = [-w / 2, -h / 2];
-  solid(c, rr(l, t, w, h, 14), '#c9d0e4', { ...STEEL, round: 5, line: 1.8, inside: brushed(w, h) });
+  solid(c, rr(l, t, w, h, 14), '#c4161f', { ...RED, round: 5, line: 1.8 });
   const grip = Math.min(24, h * 0.24);
-  const press = { x: l + 13, y: t + 12, w: w - 26, h: h - 30 - grip };
-  solid(c, rr(press.x, press.y, press.w, press.h, 9), '#b4bcd4', { ...STEEL, round: 4, line: 1, inside: brushed(w, h) });
-  rod(c, `M${press.x + 10} ${press.y + 3}H${press.x + press.w - 10}`, 'rgba(40,44,84,.35)', 2);
-  rod(c, `M${press.x + 10} ${press.y + press.h - 2.4}H${press.x + press.w - 10}`, 'rgba(255,255,255,.7)', 1.4);
+  const top = Math.min(12, h * 0.11);
+  const press = { x: l + 13, y: t + top, w: w - 26, h: h - top - 17 - grip };
+  solid(c, rr(press.x, press.y, press.w, press.h, 9), '#a51019', { ...RED, round: 4, line: 1 });
+  rod(c, `M${press.x + 10} ${press.y + 3}H${press.x + press.w - 10}`, 'rgba(74,10,34,.45)', 2);
+  rod(c, `M${press.x + 10} ${press.y + press.h - 2.4}H${press.x + press.w - 10}`, 'rgba(255,190,190,.7)', 1.4);
+  // White, with a dark edge below so that it stands out.
+  const size = Math.min(press.h * 0.72, (press.w - 20) / 3.55);
+  const mid = press.y + press.h / 2 + 1;
+  text(c, 'TRASH', 0, mid + 1.8, size, 'rgba(74,10,34,.75)', { font: DISPLAY, weight: 400 });
+  text(c, 'TRASH', 0, mid, size, '#ffffff', { font: DISPLAY, weight: 400 });
   // The handle stands clear of the lid, so it drops a shadow.
   const y = h / 2 - 9 - grip / 2;
   const reach = w * 0.21;
@@ -79,12 +85,12 @@ function paintLid(c: Ctx, w: number, h: number): void {
 /** The inside of the lid, seen once it is up. It is painted the way it stands, with the hinge along the bottom. */
 function paintUnder(c: Ctx, w: number, h: number): void {
   const [l, t] = [-w / 2, -h / 2];
-  solid(c, rr(l, t, w, h, 14), '#8d95b4', { ...STEEL, gloss: 0.4, round: 5, line: 1.8, inside: brushed(w, h) });
-  solid(c, rr(l + 13, t + 13, w - 26, h - 26, 9), '#7a82a3', { ...STEEL, gloss: 0.3, round: 4, line: 1, inside: brushed(w, h) });
+  solid(c, rr(l, t, w, h, 14), '#a3141d', { ...RED, gloss: 0.4, round: 5, line: 1.8 });
+  solid(c, rr(l + 13, t + 13, w - 26, h - 26, 9), '#87101a', { ...RED, gloss: 0.3, round: 4, line: 1 });
 }
 
-/** The middle of a bin, its size, how tall its lid stands when it is up, and where its name card goes. */
-export interface BinSpot { x: number; y: number; w: number; h: number; rise: number; card: number }
+/** The middle of a bin, its size, and how tall its lid stands when it is up. */
+export interface BinSpot { x: number; y: number; w: number; h: number; rise: number }
 
 /** The lid, from 0 when it is shut to 1 when it is up. It turns on its far edge, and the near edge gets wider as it comes up. */
 function drawLid(ctx: Ctx, { w, h, rise }: BinSpot, open: number): void {
@@ -112,7 +118,7 @@ function drawLid(ctx: Ctx, { w, h, rise }: BinSpot, open: number): void {
   if (open > 0.02) {
     const y = hinge + lh * flat;
     const reach = (lw / 2) * (1 + wider) - 12;
-    rod(ctx, `M${-reach} ${y}H${reach}`, '#d9dff0', 4, '#33335a');
+    rod(ctx, `M${-reach} ${y}H${reach}`, '#e8434a', 4, '#4a0f22');
   }
   for (const d of [-1, 1]) box(ctx, { x: d * lw * 0.3 - 11, y: hinge - 4, w: 22, h: 8 }, 4, '#aab2cc', '#33335a', 1.5);
 }
@@ -162,7 +168,7 @@ export class TrashBin {
 
   /** `awake` is set while there is something in the hand that can go in it, and `pulse` goes from 0 to 1. */
   draw(ctx: Ctx, spot: BinSpot, awake: boolean, pulse: number, calm: boolean): void {
-    const { x, y, w, h, card: cardY } = spot;
+    const { x, y, w, h } = spot;
     const jump = calm ? 0 : clamp(1 - this.jolt / 0.3, 0, 1);
     ctx.save();
     ctx.translate(x, y);
@@ -189,6 +195,5 @@ export class TrashBin {
     }
     drawLid(ctx, spot, calm ? Number(this.open > 0.5) : this.open);
     ctx.restore();
-    card(ctx, 'Trash', x, cardY, w, awake && this.hover, 14);
   }
 }

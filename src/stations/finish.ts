@@ -16,7 +16,7 @@ import type { Cue } from '../render/pointers';
 import { backdrop } from '../render/scene';
 import { drawOnTable, row, ROWS, standing } from '../render/table';
 import { Board } from './board';
-import { areaAt, AREAS, BINS, DONE, doneAt, doneLanding, drawAreas, drawBinArea, drawDone, drawEmpty, LEAVES, mapRect, shortName, SPOT } from './common';
+import { areaAt, AREAS, BINS, DONE, doneAt, doneLanding, drawAreas, drawBinArea, drawDone, drawEmpty, LEAVES, mapRect, SPOT } from './common';
 import type { Bin } from './common';
 
 const RACK = DONE.finish;
@@ -192,7 +192,7 @@ export class FinishStation implements Station {
   draw(ctx: Ctx, scale: number): void {
     backdrop(ctx, 'table', scale);
     const { open } = this.app.bench;
-    for (const { id, r } of this.shelf) drawOnTable(ctx, id, shortName(id), r, this.board.tool === id, this.board.out(id));
+    for (const { id, r } of this.shelf) drawOnTable(ctx, id, r, this.board.tool === id, this.board.out(id));
     const { dog } = this;
     if (open) this.drawChoice(ctx);
     else if (dog && this.app.flying) {

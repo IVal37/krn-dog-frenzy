@@ -164,7 +164,7 @@ const PICTURES: Record<Picture, (ctx: Ctx, flash: number) => Cue | null> = {
   pour(ctx) {
     ctx.save(); ctx.translate(74, 4); ctx.scale(0.53, 0.53);
     drawMachine(ctx, { x: -4, y: -4, w: 148, h: 276 });
-    drawBay(ctx, { x: 0, y: 0, w: 140, h: 268 }, 'banana_milk', { name: 'Banana', flow: true, to: 244 - (CUP.floor - cupY(MILK.fill)) * 0.52 });
+    drawBay(ctx, { x: 0, y: 0, w: 140, h: 268 }, 'banana_milk', { flow: true, to: 244 - (CUP.floor - cupY(MILK.fill)) * 0.52 });
     cupAt(ctx, MILK, 70, 244, 0.52, { glow: 0.6, pouring: true }); ctx.restore();
     return { kind: 'drag', from: at(112, 112), to: at(196, 124) };
   },

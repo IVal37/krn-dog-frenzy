@@ -19,7 +19,7 @@ export function warm(rank: number, scale: number, more: (ctx: Ctx) => (() => voi
   const jobs: (() => void)[] = [];
   for (const { category } of INGREDIENTS.filter((x, i, all) => all.findIndex((y) => y.category === x.category) === i)) for (const id of unlockedIn(rank, category)) {
     if (category === 'filling') jobs.push(() => paintFilling(ctx, id, -FILL_HL, FILL_HL), () => paintFilling(ctx, id, -92, 92), () => drawPile(ctx, id, 0, 0, false), () => drawPile(ctx, id, 0, 0, true));
-    else if (id !== 'plain') jobs.push(() => drawOnTable(ctx, id, '', { x: 0, y: 0, w: 95, h: 122 }, false, false));
+    else if (id !== 'plain') jobs.push(() => drawOnTable(ctx, id, { x: 0, y: 0, w: 95, h: 122 }, false, false));
     jobs.push(() => iconUrl(id));
   }
   for (const s of [1, 0.96]) jobs.push(() => { const w = HL * 2 * s + 92; drawBoard(ctx, { x: 0, y: 0, w, h: 184 }); });

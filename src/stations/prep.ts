@@ -15,7 +15,7 @@ import type { Cue } from '../render/pointers';
 import { backdrop } from '../render/scene';
 import { Board } from './board';
 import { drawOnTable, drawScoop, row, ROWS, standing } from '../render/table';
-import { areaAt, AREAS, BINS, drawBinArea, drawEmpty, mapRect, shortName } from './common';
+import { areaAt, AREAS, BINS, drawBinArea, drawEmpty, mapRect } from './common';
 import type { Bin } from './common';
 
 /** The board lies in the middle of the table, and its map hangs on the wall above. */
@@ -219,7 +219,7 @@ export class PrepStation implements Station {
 
   draw(ctx: Ctx, scale: number): void {
     backdrop(ctx, 'table', scale);
-    for (const { id, r } of this.bins) drawOnTable(ctx, id, shortName(id), r, this.board.tool === id || (this.carry?.id === id && !this.carry.back), this.carry?.id === id && !this.carry.home);
+    for (const { id, r } of this.bins) drawOnTable(ctx, id, r, this.board.tool === id || (this.carry?.id === id && !this.carry.back), this.carry?.id === id && !this.carry.home);
     const { dog } = this;
     if (dog) {
       this.board.draw(ctx, dog, { slots: true, ready: this.ready, can: !this.app.locked && canFry(dog), loose: !!this.carry?.home && !this.carry.back });

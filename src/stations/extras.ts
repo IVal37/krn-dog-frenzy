@@ -1,6 +1,6 @@
 import type { App, Station } from '../app';
 import { BALANCE } from '../data/balance';
-import { EXTRAS, extraItem, extrasOn, shortExtra, stepsFor } from '../data/extras';
+import { EXTRAS, extraItem, extrasOn, stepsFor } from '../data/extras';
 import type { ExtraKind } from '../data/extras';
 import { BURNERS, cooking, evenOf, ICE, isHot, letGo, newExtra, pouring, putDown, remake, shake, started, stepOf } from '../logic/extras';
 import type { Extra } from '../logic/extras';
@@ -14,7 +14,7 @@ import { drawPicture, drawSymbol } from '../render/icons';
 import { middle } from '../render/pointers';
 import type { Cue } from '../render/pointers';
 import { backdrop } from '../render/scene';
-import { card, drawSideTin } from '../render/table';
+import { drawSideTin } from '../render/table';
 import { BINS, drawBinArea, drawEmpty, flashing, STEEL_EDGE, steelTop } from './common';
 import type { Bin } from './common';
 
@@ -50,7 +50,7 @@ export function extrasArt(ctx: Ctx, day: number): (() => void)[] {
   return [
     () => drawMachine(ctx, MACHINE), () => drawBarMat(ctx, MAT), () => drawFreshCup(ctx, 0, 0, CUP_SIZE.bay, false), bay(null), bay(ICE), bay(ICE, true), () => cupAt(ctx, { ...newExtra('banana_milk', day), ice: 1 }, 0, 0, CUP_SIZE.mat), ...each('drink', (e) => drawTopper(ctx, e.id, 0, 0, 1, 1.25)),
     ...(extrasOn(day, 'side').length ? [() => { ctx.save(); ctx.scale(PAN_SIZE.mat, PAN_SIZE.mat); drawSkillet(ctx); ctx.restore(); }, () => drawHob(ctx, STOVE, false), () => drawHob(ctx, STOVE, true), () => drawBurner(ctx, 0, 0, false, false, 0), () => drawBurner(ctx, 0, 0, false, true, 0)] : []),
-    ...each('side', (e) => drawSideTin(ctx, e.id, '', { x: 0, y: 0, w: 104, h: 86 }, false)), ...each('side', (e) => panAt(ctx, e, 0, 0, PAN_SIZE.stove)), ...each('side', (e) => drawTopper(ctx, e.id, 0, 0, 1, 1.25)),
+    ...each('side', (e) => drawSideTin(ctx, e.id, { x: 0, y: 0, w: 104, h: 86 }, false)), ...each('side', (e) => panAt(ctx, e, 0, 0, PAN_SIZE.stove)), ...each('side', (e) => drawTopper(ctx, e.id, 0, 0, 1, 1.25)),
   ];
 }
 
@@ -322,8 +322,7 @@ export class ExtrasStation implements Station {
     const pan = held?.moved && !isDrink(held.e) && held.src !== 'done';
 
     const fresh = held?.src === 'new' && held.moved;
-    drawFreshCup(ctx, FRESH.x + FRESH.w / 2, FRESH.y + FRESH.h - 38, CUP_SIZE.bay, fresh && !!cup);
-    card(ctx, 'Cup', FRESH.x + FRESH.w / 2, FRESH.y + FRESH.h - 12, FRESH.w, fresh && !!cup, 15);
+    drawFreshCup(ctx, FRESH.x + FRESH.w / 2, FRESH.y + FRESH.h - 24, CUP_SIZE.bay, fresh && !!cup);
 
     drawMachine(ctx, MACHINE);
     for (const { id, r } of this.bays) {
@@ -331,7 +330,7 @@ export class ExtrasStation implements Station {
       const at = this.cupUnder(r);
       const flow = !!e && pouring(e) && e.fill < 1;
       const surface = e ? at.y - (CUP.floor - cupY(e.fill)) * CUP_SIZE.bay : 0;
-      drawBay(ctx, r, id, { name: id ? (id === ICE ? 'Ice' : shortExtra(id)) : '', flow, to: surface, lit: !!cup && !!id && !e });
+      drawBay(ctx, r, id, { flow, to: surface, lit: !!cup && !!id && !e });
       if (!e) continue;
       const wave = calm ? 0 : Math.sin(app.clock * 5);
       cupAt(ctx, e, at.x, at.y, CUP_SIZE.bay, { pouring: flow, glow: 0.5 + wave / 2, sway: flow ? wave * 2 : 0, fall: calm || id !== ICE ? 1 : clamp(e.cooled / 0.25, 0, 1) });
@@ -339,7 +338,7 @@ export class ExtrasStation implements Station {
     }
 
     if (this.sides) {
-      for (const { id, r } of this.shelf) drawSideTin(ctx, id, shortExtra(id), r, fresh && held.e.id === id);
+      for (const { id, r } of this.shelf) drawSideTin(ctx, id, r, fresh && held.e.id === id);
       drawHob(ctx, STOVE, !!pan);
       BURNERS.forEach((id, i) => this.drawStove(ctx, id, i, !!pan));
     }
