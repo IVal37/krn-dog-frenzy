@@ -209,6 +209,7 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .bubble .moving, .shows .moving { display: block; width: 222px; aspect-ratio: 222 / 150; border-radius: 12px; background: #2a2560; }
 .bubble h3 { display: flex; align-items: center; gap: 10px; font-size: 26px; }
 .shows { display: flex; gap: 10px; }
+.bubble .note { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; color: #6b5f86; }
 .at-order { left: 300px; top: 236px; }
 .at-prep { left: 788px; top: 104px; width: 218px; }
 .at-prep .moving { width: 178px; }
@@ -224,6 +225,10 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .tour.block { pointer-events: auto; }
 .tour-ticket { right: 292px; top: 250px; max-width: 520px; }
 .tour-tonight { right: 190px; top: 112px; width: 380px; }
+.tour-filling { right: 292px; top: 130px; }
+.tour-fry { right: 292px; top: 210px; }
+.tour-dusting { left: 260px; top: 344px; }
+.tour-topping { left: 620px; top: 344px; }
 .tour-extras { left: 330px; bottom: 96px; }
 .tour-drink { left: 540px; top: 404px; }
 .tour-drink .shows .moving { width: 178px; }
@@ -410,7 +415,8 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .tour .bubble .main { margin-top: 0; }
 .tour .row { width: auto; margin-top: 8px; }
 .tour .row span { font-weight: 700; color: #6b5f86; }
-.tour .skip { background: transparent; color: var(--ink); border-color: #b9a684; }
+.bubble .skip { margin-top: 6px; min-height: 46px; }
+.tour .skip, .coach .skip { background: transparent; color: var(--ink); border-color: #b9a684; }
 .tour-till { left: 730px; top: 152px; width: 390px; }
 .tour-tools { left: 320px; bottom: 12px; width: 800px; grid-template-columns: 1fr auto; column-gap: 20px; }
 .tour-tools p { grid-column: 1; }

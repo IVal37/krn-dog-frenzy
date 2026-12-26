@@ -4,7 +4,7 @@ import type { StepId } from '../data/lessons';
 import { fryZones } from '../logic/scoring';
 import type { FryZones } from '../logic/scoring';
 import type { Order } from '../logic/shift';
-import { drawBasket, drawClosedSign, drawTank, LIFT } from '../render/basket';
+import { drawBasket, drawTank, drawTape, LIFT } from '../render/basket';
 import { ALERT, AMBER, box, CREAM, ease, ellipse, INK, inside, mix, TEAL } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
 import { BURNT, drawDog, roomFor } from '../render/dog';
@@ -218,11 +218,11 @@ export class FryStation implements Station {
     if (i >= fryers.length) {
       // The same fryer, switched off and drained, until it is bought.
       steelTop(ctx, r, 0.3);
-      box(ctx, r, 18, undefined, STEEL_EDGE, 3);
       const vat = vatRect(r);
       drawTank(ctx, vat, true);
       drawBasket(ctx, basketRect(vat), 1);
-      drawClosedSign(ctx, r.x + r.w / 2, r.y + 154, vat.y + vat.h - 22);
+      drawTape(ctx, r);
+      box(ctx, r, 18, undefined, STEEL_EDGE, 3);
       return;
     }
     const o = fryers[i];

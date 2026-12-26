@@ -247,9 +247,10 @@ export class ExtrasStation implements Station {
   }
 
   private finish(e: Extra, from: Point): void {
+    const last = !!this.order && !this.app.shift.missing(this.order);
     this.app.sound.clink();
     this.app.fx.burst(Math.min(from.x, 980), from.y, 10);
-    this.app.toast(e.score! >= 90 ? 'Perfect!' : e.score! >= 70 ? 'Good' : e.score! >= 45 ? 'It will do' : 'Oh dear. Drag it to the trash to try again');
+    this.app.toast(e.score! >= 90 ? 'Perfect!' : e.score! >= 70 ? 'Good' : e.score! >= 45 ? 'It will do' : last ? 'Oh dear' : 'Oh dear. Drag it to the trash to try again');
     if (!this.app.fx.calm) this.flies.push({ id: e.id, from, t: 0 });
   }
 

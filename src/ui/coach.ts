@@ -15,6 +15,9 @@ export interface Bubble {
   icon?: PictureId;
   /** Label for a button that moves on, on steps with nothing to do. */
   next?: string;
+  /** A second button beside it, and a word about the choice. */
+  other?: string;
+  note?: string;
   /** The stall stands still while this is up. */
   paused?: boolean;
   progress?: string;
@@ -28,7 +31,7 @@ export class Coach {
   readonly el = h('div', { class: 'coach' });
   private key = '';
 
-  constructor(private act: { next(): void; skip(): void }) {}
+  constructor(private act: { next(): void; other(): void; skip(): void }) {}
 
   update(b: Bubble | null, station: StationId): void {
     const key = b ? `${station}|${b.key}` : '';
@@ -39,7 +42,8 @@ export class Coach {
       h('div', { class: `bubble at-${station}${b.key.startsWith('go-') ? ' go' : ''}`, role: 'status' },
         b.picture && moving(b.picture),
         h('h3', {}, b.icon && picture(b.icon, 44), b.title), b.text && h('p', {}, b.text),
-        b.next && h('div', { class: 'row' }, h('button', { class: 'main', onclick: () => this.act.next() }, b.next), b.paused && pausedNote())),
+        b.next && h('div', { class: 'row' }, h('button', { class: 'main', onclick: () => this.act.next() }, b.next), b.other && h('button', { class: 'skip', onclick: () => this.act.other() }, b.other), b.paused && pausedNote()),
+        b.note && h('p', { class: 'note' }, symbol('pause', 20), b.note)),
       ...(b.progress ? [h('div', { class: 'coach-bar' }, h('span', {}, b.progress), h('button', { class: 'small', onclick: () => this.act.skip() }, 'Skip tutorial'))] : []));
   }
 }

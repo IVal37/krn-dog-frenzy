@@ -1,4 +1,4 @@
-import { AMBER, box, CREAM, DISPLAY, ellipse, INK, mix, text } from './draw';
+import { box, INK, mix } from './draw';
 import type { Ctx, Rect } from './draw';
 
 const WIRE = '#e6eaf8';
@@ -70,28 +70,27 @@ export function drawBasket(ctx: Ctx, r: Rect, up: number): void {
   ctx.restore();
 }
 
-/** A card hung over a fryer that has not been bought yet. `x` is its middle, and `rim` where its strings are tied. */
-export function drawClosedSign(ctx: Ctx, x: number, y: number, rim: number): void {
-  const w = 212;
-  const h = 92;
+/** Two strips of caution tape crossed over a fryer that has not been bought yet. */
+export function drawTape(ctx: Ctx, r: Rect): void {
+  const W = 40;
+  const half = Math.hypot(r.w, r.h) / 2 + W;
   ctx.save();
-  ctx.translate(x, y);
-  ctx.lineCap = 'round';
-  for (const [color, line] of [[INK, 5], ['#e8d9b8', 2.4]] as const) {
-    ctx.strokeStyle = color; ctx.lineWidth = line;
-    for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(d * 66, rim - y); ctx.lineTo(d * 78, 9); ctx.stroke(); }
+  // It wraps round the edges of the fryer.
+  ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 18); ctx.clip();
+  ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+  for (const way of [-1, 1]) {
+    ctx.save();
+    ctx.rotate(way * Math.atan2(r.h, r.w));
+    ctx.fillStyle = 'rgba(20,15,46,.38)'; ctx.fillRect(-half, -W / 2 + 7, half * 2, W);
+    ctx.fillStyle = '#ffd21f'; ctx.fillRect(-half, -W / 2, half * 2, W);
+    ctx.fillStyle = '#17141f';
+    for (let x = -half - W; x < half; x += 46) { ctx.beginPath(); ctx.moveTo(x, W / 2); ctx.lineTo(x + 23, W / 2); ctx.lineTo(x + 23 + W * 0.7, -W / 2); ctx.lineTo(x + W * 0.7, -W / 2); ctx.fill(); }
+    // The light on it, and its edges.
+    const shine = ctx.createLinearGradient(0, -W / 2, 0, W / 2);
+    shine.addColorStop(0, 'rgba(255,255,255,.42)'); shine.addColorStop(0.4, 'rgba(255,255,255,0)'); shine.addColorStop(1, 'rgba(60,20,10,.28)');
+    ctx.fillStyle = shine; ctx.fillRect(-half, -W / 2, half * 2, W);
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.strokeRect(-half, -W / 2, half * 2, W);
+    ctx.restore();
   }
-  ctx.rotate(-0.018);
-  box(ctx, { x: -w / 2 + 4, y: 7, w, h }, 10, 'rgba(20,15,46,.4)');
-  box(ctx, { x: -w / 2, y: 0, w, h }, 10, CREAM, INK, 3);
-  ctx.save();
-  ctx.beginPath(); ctx.roundRect(-w / 2 + 1.5, 1.5, w - 3, 17, [8, 8, 0, 0]); ctx.clip();
-  ctx.fillStyle = AMBER; ctx.fillRect(-w / 2, 0, w, 19);
-  ctx.fillStyle = INK;
-  for (let i = -w / 2 - 10; i < w / 2; i += 24) { ctx.beginPath(); ctx.moveTo(i, 19); ctx.lineTo(i + 12, 0); ctx.lineTo(i + 24, 0); ctx.lineTo(i + 12, 19); ctx.fill(); }
-  ctx.restore();
-  for (const d of [-1, 1]) { ellipse(ctx, d * 78, 9, 6, 6, INK); ellipse(ctx, d * 78, 9, 3.4, 3.4, '#c3c9e4'); }
-  text(ctx, 'OUT OF SERVICE', 0, 42, 22.5, '#c22a4b', { font: DISPLAY, weight: 400 });
-  text(ctx, 'Get it in the shop', 0, 71, 17, INK, { weight: 700 });
   ctx.restore();
 }

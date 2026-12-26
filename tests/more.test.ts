@@ -11,6 +11,7 @@ import { twistOn, TWISTS } from '../src/data/nights';
 import { RECIPES } from '../src/data/recipes';
 import { Bench, FINISH_THIS } from '../src/logic/bench';
 import { builtSo, marksFor } from '../src/logic/checks';
+import { newsFor, seenAs } from '../src/logic/news';
 import { newBook, stampAll } from '../src/logic/book';
 import { hasFillings, newDog, startLayer } from '../src/logic/dog';
 import { BURNERS, evenOf, ICE, isHot, letGo, newExtra, putDown, remake, run, shake, started, stepOf } from '../src/logic/extras';
@@ -518,21 +519,17 @@ describe('the board at the Build station', () => {
     expect([bench.held, bench.rack]).toEqual([null, [a, b, c, d]]);
   });
 
-  it('has a finished dog served before the next fried one', () => {
-    const { shift, bench, orders: [a, b, c] } = night();
+  it('has nothing on the board once a finished dog has been sent out', () => {
+    const { shift, bench, orders: [a, b] } = night();
     bench.arrive(b);
-    expect(shift.plate(b)).toBe(true);
-    expect(bench.put(a)).toBe(`Serve #${b.id} first`);
-    expect(bench.arrive(a)).toBe(b);
-    // A raw one can be started in the meantime.
-    c.stage = 'prep';
-    expect(bench.arrive(b)).toBe(c);
-    expect(bench.held).toBe(c);
+    touch(b);
+    expect(bench.put(a)).toBe(FINISH_THIS);
+    shift.plate(b);
     expect(shift.serve(b)).not.toBeNull();
-    expect(bench.put(a)).toBeNull();
+    expect([bench.held, bench.put(a)]).toEqual([null, null]);
   });
 
-  it('never waits for a customer who cannot be served yet', () => {
+  it('lets the next one on while a finished dog waits for its drink', () => {
     const { shift, bench, orders: [a, b] } = night();
     b.extras.push(newExtra('yuzu_ade', 8));
     bench.arrive(b);
@@ -665,5 +662,52 @@ describe('ticking off the ticket', () => {
     expect(marks().coating).toBe(0);
     startLayer(o.dog, 'classic')!.fill(1);
     expect(marks().coating).toBe(1);
+  });
+});
+
+describe('lessons, each where it is of use', () => {
+  const order = () => {
+    const shift = new Shift(save({ day: 6 }));
+    while (!shift.orders.length) shift.update(1);
+    const [o] = shift.orders;
+    o.ticket = { top: 'sausage', bottom: 'mozzarella', batter: 'classic', coating: 'panko', fry: 'light', finish: ['sugar', 'ketchup', 'parmesan'] };
+    o.dog = newDog(); o.special = false; o.party = null; o.extras = [newExtra('yuzu_ade', 8)];
+    return { shift, o, at: (seen: string[] = []) => (['order', 'prep', 'fry', 'extras'] as const).map((s) => newsFor(o, s, seen, true)) };
+  };
+
+  it('says nothing at the counter when an ordinary order is taken', () => {
+    const { shift, o, at } = order();
+    shift.take(o);
+    expect(at()).toEqual([[], ['mix'], [], ['drinks']]);
+  });
+
+  it('keeps how brown they want it for the fryer, and the rest for a fried dog', () => {
+    const { o, at } = order();
+    o.stage = 'rack';
+    expect(at()).toEqual([[], [], ['level'], ['drinks']]);
+    o.stage = 'frying';
+    expect(at()[2]).toEqual(['level']);
+    o.dog.cook = [0, 12];
+    expect(at()[2]).toEqual([]);
+    o.stage = 'finish';
+    expect(at()[1]).toEqual(['dusting', 'topping']);
+    expect(newsFor(o, 'prep', [], false)).toEqual([]);
+    startLayer(o.dog, 'sugar')![0] = 1;
+    expect(at()[1]).toEqual([]);
+  });
+
+  it('points out Extras when a dog waits for its drink, unless the player knows the way', () => {
+    const { o, at } = order();
+    o.stage = 'ready';
+    expect(at()[0]).toEqual(['wait']);
+    expect(at([seenAs('drinks')])[0]).toEqual([]);
+  });
+
+  it('shows each one once, and leaves a dog that has been started alone', () => {
+    const { o, at } = order();
+    o.stage = 'prep';
+    expect(at([seenAs('mix')])[1]).toEqual([]);
+    o.dog.top = 'sausage';
+    expect(at()[1]).toEqual([]);
   });
 });

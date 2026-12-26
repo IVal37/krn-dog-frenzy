@@ -75,6 +75,14 @@ const fryer = (ctx: Ctx, x: number, y: number, s: number, up: number) => {
   drawTank(ctx, { x: -132, y: -50, w: 264, h: 100 }); drawBasket(ctx, { x: -121, y: -40, w: 242, h: 80 }, up);
   ctx.restore();
 };
+/** A finished dog that goes over to the customer by itself, again and again. Returns how far it has got, 0 to 1. */
+function sent(ctx: Ctx, t: number, x: number, y: number): number {
+  const k = Math.min(1, Math.max(0, ((t / 2.4) % 1 - 0.25) * 2.6));
+  const glide = k * k * (3 - 2 * k);
+  drawDog(ctx, DOGS.done, x + (152 - x) * glide, y + (100 - y) * glide - Math.sin(k * Math.PI) * 26, 0.2 - 0.05 * glide);
+  return glide;
+}
+
 /** Draws the still part of a picture and returns the movement to show on top. */
 const PICTURES: Record<Picture, (ctx: Ctx, flash: number, t: number) => Cue | null> = {
   take(ctx) {
@@ -95,11 +103,11 @@ const PICTURES: Record<Picture, (ctx: Ctx, flash: number, t: number) => Cue | nu
     });
     return { kind: 'tap', at: at(112, 78) };
   },
-  serve(ctx) {
-    drawCustomer(ctx, customer('minji').look, 164, 112, 0.4, 'happy');
+  serve(ctx, _, t) {
+    drawCustomer(ctx, customer('minji').look, 164, 122, 0.42, 'happy');
     ellipse(ctx, 58, 122, 52, 17, '#e9ecfa');
-    drawDog(ctx, DOGS.done, 50, 116, 0.2);
-    return { kind: 'drag', from: at(56, 112), to: at(160, 62) };
+    sent(ctx, t, 50, 116);
+    return null;
   },
   fill(ctx) {
     drawPile(ctx, 'sausage', 66, 36, false);
@@ -203,10 +211,10 @@ const PICTURES: Record<Picture, (ctx: Ctx, flash: number, t: number) => Cue | nu
     drawPicture(ctx, 'coin', 170, 60, 0.95); drawPicture(ctx, 'star', 184, 96, 0.8);
     return null;
   },
-  two(ctx) {
-    drawCustomer(ctx, customer('minji').look, 178, 112, 0.36, 'happy');
-    for (const y of [84, 122]) { ellipse(ctx, 62, y + 5, 54, 14, '#e9ecfa'); drawDog(ctx, DOGS.done, 54, y, 0.2); }
-    return { kind: 'drag', from: at(66, 100), to: at(170, 62) };
+  two(ctx, _, t) {
+    drawCustomer(ctx, customer('minji').look, 172, 122, 0.4, 'happy');
+    for (const y of [84, 124]) { ellipse(ctx, 62, y + 5, 54, 14, '#e9ecfa'); sent(ctx, t, 54, y); }
+    return null;
   },
   long(ctx) {
     drawDog(ctx, DOGS.done, 82, 34, 0.24);
@@ -248,12 +256,12 @@ const PICTURES: Record<Picture, (ctx: Ctx, flash: number, t: number) => Cue | nu
     drawHeat(ctx, { x: 24, y: 124, w: 174, h: 18 }, RICE.cook, flash);
     return { kind: 'drag', from: at(92, 60), to: at(196, 60) };
   },
-  together(ctx) {
-    drawCustomer(ctx, customer('minji').look, 170, 112, 0.4, 'happy');
+  together(ctx, _, t) {
+    drawCustomer(ctx, customer('minji').look, 170, 122, 0.42, 'happy');
     ellipse(ctx, 56, 122, 50, 16, '#e9ecfa');
-    drawDog(ctx, DOGS.done, 48, 116, 0.19);
-    drawIcon(ctx, 'banana_milk', 104, 108, 0.75);
-    return { kind: 'drag', from: at(56, 112), to: at(164, 62) };
+    const k = sent(ctx, t, 48, 116);
+    drawIcon(ctx, 'banana_milk', 104 + 62 * k, 108 - 8 * k, 0.75);
+    return null;
   },
 };
 

@@ -430,7 +430,7 @@ describe('tutorial', () => {
     expect(tut.lesson('fry', null).go).toBe('prep');
     see('prep'); see('prep', 'ketchup'); fill(o.dog, 'ketchup');
     see('prep', 'ketchup'); shift.plate(o);
-    see('order'); shift.update(500);
+    shift.update(500);
     expect(shift.serve(o)!.total).toBe(100);
     see('order'); tut.next('score');
     expect(tut.done).toBe(true);

@@ -32,7 +32,6 @@ export interface App {
   has(upgrade: string): boolean;
   select(o: Order | null): void;
   go(station: StationId): void;
-  serve(o: Order): void;
   /** Finished orders whose verdict hasn't been seen yet, left on the counter. */
   readonly receipts: Order[];
   read(o: Order, from: Point, tilt: number): void;
@@ -46,6 +45,8 @@ export interface App {
   readonly covered: Rect | null;
   /** The tutorial step to do at this station, if there is one. */
   readonly teaching: StepId | null;
+  /** Says what a customer whose dog is done is still waiting for. */
+  waitsFor(o: Order): void;
   toast(message: string): void;
   /** False, with a message to the player, when the tutorial wants something else first. */
   guard(act: Act): boolean;

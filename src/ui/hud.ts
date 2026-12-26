@@ -355,7 +355,7 @@ export class Hud {
   private buildActions(o: Order | null, station: StationId, send: HudView['send']): void {
     this.side.classList.toggle('pass', !!o && station === 'extras' && leadOf(o).extras.length > 0);
     if (send) {
-      const name = send.to === 'fry' ? 'To the fryer' : 'To the counter';
+      const name = send.to === 'fry' ? 'To the fryer' : 'To the customer';
       this.actions.replaceChildren(h('button', { class: 'main go send', onclick: () => this.act.send(), 'aria-label': name, title: name }, picture(send.to === 'fry' ? 'fry' : 'serve', 66), symbol('arrow', 44)));
       return;
     }
@@ -367,7 +367,8 @@ export class Hud {
   }
 
   /** Parts of the frame the tutorial points at. */
-  part(name: 'ticket' | 'card' | 'send' | 'tonight' | StationId): HTMLElement | null {
+  part(name: 'ticket' | 'filling' | 'fryLine' | 'card' | 'send' | 'tonight' | StationId): HTMLElement | null {
+    if (name === 'filling' || name === 'fryLine') return this.ticket.querySelector(name === 'filling' ? '.sec.filling' : '.sec.fry');
     if (name === 'send') return this.actions.querySelector('.send');
     if (name === 'tonight') return this.tonight;
     if (name === 'ticket') return this.ticket.querySelector('.ticket');

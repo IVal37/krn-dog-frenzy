@@ -106,7 +106,7 @@ export class BuildStation implements Station {
       return;
     }
     const hit = this.bins.find((b) => inside(p, b.r, 3));
-    if (!dog) { if (hit) this.no(app.bench.toServe ? `Serve #${app.bench.toServe.id} first` : 'Take an order first'); return; }
+    if (!dog) { if (hit) this.no('Take an order first'); return; }
     if (hit) { this.pick(hit, p, dog); return; }
     if (this.lift(p, dog)) return;
     board.down(p, dog);
@@ -235,6 +235,9 @@ export class BuildStation implements Station {
     const pile = this.bins.find((b) => b.id === carry.id);
     this.carry = { ...carry, from: carry.home && pile ? standing(carry.id, pile.r) : carry.from, back: true };
   }
+
+  /** Where things of one kind lie on the table. */
+  matOf(category: Category): Rect | null { return this.mats.find((m) => m.category === category)?.r ?? null; }
 
   landing(o: Order): Landing | null {
     return this.app.bench.held === o ? { at: { x: CX, y: CY }, scale: 1 } : warmLanding(this.app, o);

@@ -78,7 +78,7 @@ export class Tutorial {
       case 'finish':
         if (!this.covered(t.finish[0])) return tool === t.finish[0] ? 'drizzle' : 'sauce';
         return 'plate';
-      case 'ready': return 'serve';
+      case 'ready':
       case 'served': return 'score';
     }
   }

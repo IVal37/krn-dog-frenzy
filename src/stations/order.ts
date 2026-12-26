@@ -12,7 +12,6 @@ import type { Ctx, Point, Rect } from '../render/draw';
 import { drawBubble, placeBubble, rowsOf } from '../render/bubble';
 import { drawCustomer, heightOf, voiceOf } from '../render/customer';
 import type { Mood } from '../render/customer';
-import { drawDog, roomFor } from '../render/dog';
 import { drawIcon } from '../render/food';
 import { drawCarrier } from '../render/drops';
 import type { Landing } from '../render/drops';
@@ -42,7 +41,6 @@ interface Placed { o: Order; extra: Extra | null; at: Point }
 
 export class OrderStation implements Station {
   private spots = new Map<number, number>();
-  private carry: { o: Order; from: Point; at: Point } | null = null;
   private size = 1;
   /** Seconds since each customer was tapped, for their little jump. */
   private hops = new Map<number, number>();
@@ -65,7 +63,7 @@ export class OrderStation implements Station {
 
   constructor(private app: App) {}
 
-  enter(): void { this.carry = null; this.chatter?.again(); }
+  enter(): void { this.chatter?.again(); }
 
   /** How far through their food a customer is, or null when they aren't eating. */
   private meal(o: Order): number | null {
@@ -124,7 +122,12 @@ export class OrderStation implements Station {
 
   standing(o: Order): number | undefined { return this.spots.get(leadOf(o).id); }
 
-  landing(o: Order): Landing { return { at: this.plateOf(o), scale: 1 }; }
+  /** On its plate, or straight into the hand of whoever it is for. */
+  landing(o: Order): Landing {
+    if (o.stage !== 'served') return { at: this.plateOf(o), scale: 1 };
+    const x = this.spots.get(leadOf(o).id) ?? 150;
+    return { at: { x: x + 20, y: mouthOf(o.who.look, x, this.size).y + 40 }, scale: 0.36 * this.size };
+  }
 
   private at(p: Point): Order | undefined {
     if (p.y > COUNTER_Y + 10 || p.y < 200) return undefined;
@@ -147,12 +150,7 @@ export class OrderStation implements Station {
     // A drink stands in front of its plate, so look there first.
     const hit = this.placed.sort((a, b) => Number(!!b.extra) - Number(!!a.extra))
       .find(({ extra, at }) => Math.abs(p.x - at.x) < (extra ? 30 : 98) && Math.abs(p.y - at.y) < (extra ? 42 : 48));
-    if (hit) {
-      this.app.select(hit.o);
-      this.carry = { o: leadOf(hit.o), from: p, at: p };
-      this.app.sound.tap();
-      return;
-    }
+    if (hit) { this.app.select(hit.o); this.app.waitsFor(hit.o); return; }
     const slip = this.slipAt(p);
     if (slip) { this.app.read(slip.o, slip.at, this.tilt(slip.o)); return; }
     const o = this.at(p);
@@ -163,22 +161,12 @@ export class OrderStation implements Station {
     } else {
       const all = orderOf(o);
       this.app.select(all.find((x) => x === this.app.active) ?? all.find((x) => x.stage !== 'ready') ?? o);
-      if (!this.app.shift.missing(o)) this.app.toast('Drag it over from the counter');
+      if (all.some((x) => x.stage === 'ready')) this.app.waitsFor(o);
     }
   }
 
-  move(p: Point): void { if (this.carry) this.carry.at = p; }
-
-  up(p: Point): void {
-    const { carry } = this;
-    this.carry = null;
-    if (!carry) return;
-    if (Math.hypot(p.x - carry.from.x, p.y - carry.from.y) < 14) this.app.toast(`Drag it to ${carry.o.who.name}`);
-    const to = this.at(p);
-    if (!to) return;
-    if (to === carry.o) this.app.serve(to);
-    else { this.app.toast(`#${carry.o.id} is for ${carry.o.who.name}`); this.app.sound.no(); }
-  }
+  move(): void {}
+  up(): void {}
 
   /** Sticks already in the tin, counting those from anyone who left while you were elsewhere. */
   private get sticks(): number {
@@ -257,7 +245,6 @@ export class OrderStation implements Station {
     const x = this.spots.get(o.id) ?? 1120;
     const person = { x: x - 78, y: 166, w: 156, h: COUNTER_Y - 166 };
     if (step === 'take') return { kind: 'tap', at: { x: x + 18, y: 400 }, rings: [person] };
-    if (step === 'serve') return { kind: 'drag', from: this.plateOf(o), to: { x, y: 390 }, rings: [person] };
     return null;
   }
 
@@ -285,7 +272,7 @@ export class OrderStation implements Station {
     // Food goes in front of everyone, or the next customer along would hide it.
     for (const o of this.shown()) {
       const x = this.spots.get(o.id);
-      if (x === undefined || o.stage !== 'served' || this.tosses.has(o.id)) continue;
+      if (x === undefined || o.stage !== 'served' || this.tosses.has(o.id) || (this.app.flying && leadOf(this.app.flying) === o)) continue;
       const after = Math.max(0, shift.time - o.servedAt - eatTime(o));
       const { dog, part } = this.course(o);
       this.grips.set(o.id, drawHeld(ctx, o.who.look, dog.dog, x, this.size, part, after, this.app.fx.calm));
@@ -314,10 +301,10 @@ export class OrderStation implements Station {
     };
     for (const { o, extra, at } of placed) {
       if (extra || this.app.flying === o) continue;
-      drawCarrier(ctx, 'plate', { at, scale: 1 }, this.carry?.o === leadOf(o) ? null : o.dog);
+      drawCarrier(ctx, 'plate', { at, scale: 1 }, o.dog);
     }
-    placed.forEach(({ o, extra, at }) => {
-      if (extra && this.carry?.o !== o) this.drawExtra(ctx, extra.id, at, 1.3);
+    placed.forEach(({ extra, at }) => {
+      if (extra) this.drawExtra(ctx, extra.id, at, 1.3);
     });
     // Numbers go on last, so nothing hides them. A drink with no plate beside it has its own.
     placed.forEach(({ o, extra, at }, i) => {
@@ -333,11 +320,6 @@ export class OrderStation implements Station {
       const dots = this.app.fx.calm ? 3 : Math.floor(clock * 2.5) % 4;
       drawPicture(ctx, 'person', 470, 420, 1);
       for (let i = 0; i < dots; i++) ellipse(ctx, 512 + i * 18, 430, 5, 5, CREAM);
-    }
-    if (this.carry) {
-      const { o, at } = this.carry;
-      orderOf(o).filter((x) => x.stage === 'ready').forEach((x, i) => drawDog(ctx, x.dog, at.x, at.y + i * 46, 0.5 * roomFor(x.dog)));
-      o.extras.filter((e) => e.score !== null).forEach((e, i) => drawIcon(ctx, e.id, at.x + 128 + i * 50, at.y + 4, 1.2));
     }
   }
 

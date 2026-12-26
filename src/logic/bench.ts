@@ -11,8 +11,8 @@ export const FINISH_THIS = 'Finish this dog first';
 
 /**
  * The one board at the Build station, and the dog on it. The big ticket is always the one for that dog. A fried dog that
- * has been started holds the board until it leaves for the counter, and has to be served before the next fried one
- * comes on. Until then, and with raw dogs, any other can be picked in its place.
+ * has been started holds the board until it is sent out. Until then, and with raw dogs, any other can be picked in
+ * its place.
  */
 export class Bench {
   private on: Order | null = null;
@@ -23,17 +23,12 @@ export class Bench {
   get held(): Order | null { return onBuild(this.on) ? this.on : null; }
   /** Nothing else can come on until it leaves. */
   get locked(): boolean { const o = this.held; return o?.stage === 'finish' && begun(o); }
-  /** A finished dog waiting on the counter with nothing left to make for its customer. */
-  get toServe(): Order | null { return this.shift.at('ready').find((o) => !this.shift.missing(o)) ?? null; }
   /** Fried dogs waiting their turn. The one on the board has left the rack. */
   get rack(): Order[] { return this.shift.at('finish').filter((o) => o !== this.held); }
 
   /** Why a dog can't come onto the board just now, or null when it can. */
   why(o: Order): string | null {
-    if (o === this.held) return null;
-    if (this.locked) return FINISH_THIS;
-    if (o.stage === 'finish' && this.toServe) return `Serve #${this.toServe.id} first`;
-    return null;
+    return o !== this.held && this.locked ? FINISH_THIS : null;
   }
 
   /** Brings a dog onto the board in place of the one there. Says why not if it can't. */
@@ -56,7 +51,7 @@ export class Bench {
     ].find((o) => o && !this.why(o));
     if (next) { this.on = next; return next; }
     this.on = null;
-    return this.toServe ?? active;
+    return active;
   }
 
   /** What to go back to once something has been served: the dog left half done. */
