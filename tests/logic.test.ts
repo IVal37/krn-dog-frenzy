@@ -255,15 +255,15 @@ describe('unlocks and tickets', () => {
 const met = Object.fromEntries(GUESTS.map((g) => [g.id, 1]));
 
 describe('days', () => {
-  it('starts with 2, 3, 4 and 5 customers, then follows rank', () => {
+  it('starts with 2, 4, 5 and 6 customers, then follows rank', () => {
     const count = (day: number, rank: number) => planDay({ ...newSave(), day, rank, stars: met }).length;
-    expect([count(1, 1), count(2, 2), count(3, 2), count(4, 3)]).toEqual([2, 3, 4, 5]);
-    expect([[6, 3], [6, 4], [8, 7], [22, 16], [42, 23]].map(([d, r]) => count(d, r))).toEqual([5, 5, 6, 9, 9]);
+    expect([count(1, 1), count(2, 2), count(3, 2), count(4, 3)]).toEqual([2, 4, 5, 6]);
+    expect([[6, 3], [6, 4], [8, 7], [22, 16], [42, 23]].map(([d, r]) => count(d, r))).toEqual([6, 7, 8, 11, 11]);
     // Still at rank 1: only three people know about the stall.
     expect([count(3, 1), count(8, 1)]).toEqual([3, 3]);
     for (let day = 1; day < 30; day++) if (day % 5 && !twistOn(day)) for (let rank = 1; rank <= 23; rank++) expect(count(day, rank)).toBe(customersPerDay(day, rank));
-    expect([1, 2, 3, 4, 5].map((d) => arrivalGap(d, 2))).toEqual([36, 60, 48, 40, 37]);
-    expect(arrivalGap(20, 16)).toBe(31);
+    expect([1, 2, 3, 4, 5, 6].map((d) => arrivalGap(d, 2))).toEqual([36, 40, 38, 36, 26, 19]);
+    expect(arrivalGap(20, 16)).toBe(16);
   });
 
   it('adds closers from day 3 and rank 2, a second at rank 10, and brings new customers in', () => {

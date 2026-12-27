@@ -11,11 +11,11 @@ import { GUESTS } from '../src/data/guests';
 import { twistOn, TWISTS } from '../src/data/nights';
 import { RECIPES } from '../src/data/recipes';
 import { Bench, FINISH_THIS } from '../src/logic/bench';
-import { builtSo, marksFor } from '../src/logic/checks';
+import { marksFor } from '../src/logic/checks';
 import { newsFor, seenAs } from '../src/logic/news';
 import { newBook, stampAll } from '../src/logic/book';
 import { hasFillings, newDog, startLayer } from '../src/logic/dog';
-import { begun, cap, drinkDone, drinkMarks, isOver, isRipe, newDrink, redo, run, scoreDrink, tapFlavor, tapIce, tapTop } from '../src/logic/drinks';
+import { begun, cap, drinkMarks, isOver, isRipe, newDrink, redo, run, scoreDrink, tapFlavor, tapIce, tapTop } from '../src/logic/drinks';
 import { perksFor, withSpecial } from '../src/logic/perks';
 import { buy, chooseSpecial } from '../src/logic/progress';
 import { newSave, parseSave } from '../src/logic/save';
@@ -225,19 +225,17 @@ describe('drinks', () => {
 
   it('tick off their lines on the ticket', () => {
     const d = newDrink(want());
-    expect([drinkMarks(d), drinkDone(d)]).toEqual([[0, 0, 0], false]);
+    expect(drinkMarks(d)).toEqual([0, 0, 0]);
     tapTop(d, 'rainbow_jelly'); tapFlavor(d, 'matcha');
     expect(drinkMarks(d)).toEqual(['wrong', 'wrong', 0]);
-    expect([drinkMarks(made(want())), drinkDone(made(want()))]).toEqual([[1, 1, 1], true]);
+    expect(drinkMarks(made(want()))).toEqual([1, 1, 1]);
     expect(drinkMarks(made(want(), 1))[0]).toBe('wrong');
     // No ice is done once it is poured, unless some goes in.
     const plain = newDrink(want({ top: null, ice: false }));
     expect(drinkMarks(plain)).toEqual([0, 0]);
     tapFlavor(plain, 'taro'); run(plain, BALANCE.drinks.pour.line * BALANCE.drinks.pour.seconds);
-    expect([drinkMarks(plain), drinkDone(plain)]).toEqual([[1, 1], false]);
-    tapFlavor(plain, 'taro'); expect(drinkDone(plain)).toBe(true);
-    tapIce(plain); expect([drinkMarks(plain), drinkDone(plain)]).toEqual([[1, 'wrong'], false]);
-    tapIce(plain); tapTop(plain, 'boba'); expect(drinkDone(plain)).toBe(false);
+    expect(drinkMarks(plain)).toEqual([1, 1]);
+    tapIce(plain); expect(drinkMarks(plain)).toEqual([1, 'wrong']);
   });
 
   it('score by how close they are to the line, less whatever is wrong', () => {
@@ -674,18 +672,18 @@ describe('ticking off the ticket', () => {
     startLayer(o.dog, 'classic')!.fill(0.4);
     expect(marks().batter).toBeCloseTo(0.42, 1);
     o.dog.layers.classic.fill(1);
-    expect([marks().batter, builtSo(o)]).toEqual([1, false]);
+    expect(marks().batter).toBe(1);
     startLayer(o.dog, 'panko')!.fill(1);
-    expect([marks().coating, builtSo(o)]).toEqual([1, true]);
+    expect(marks().coating).toBe(1);
     o.stage = 'frying';
     o.dog.cook = [0, 17.5];
     expect(marks().fry).toBeCloseTo(0.5, 1);
     o.stage = 'finish';
     o.dog.cook = [20, 20];
-    expect([marks().fry, builtSo(o)]).toEqual([1, false]);
+    expect(marks().fry).toBe(1);
     o.dog.cook = [3, 20];
     startLayer(o.dog, 'ketchup')!.fill(1); startLayer(o.dog, 'parmesan')!.fill(1);
-    expect([marks().finish, builtSo(o)]).toEqual([[1, 1], true]);
+    expect(marks().finish).toEqual([1, 1]);
   });
 
   it('marks the wrong batter and coating, and has nothing to do for a plain one', () => {

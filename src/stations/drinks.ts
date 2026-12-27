@@ -9,6 +9,7 @@ import type { Order } from '../logic/shift';
 import { ALERT, box, clamp, ellipse, INK, inside, TEAL } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
 import { cupAt, cupY, CUP, drawFlavor, drawMachine, drawMade, drawSpout, drawTub } from '../render/drinks';
+import type { Landing } from '../render/drops';
 import { drawPicture, drawSymbol } from '../render/icons';
 import { middle } from '../render/pointers';
 import type { Cue } from '../render/pointers';
@@ -25,6 +26,8 @@ const SPOUT: Point = { x: 580, y: 300 };
 /** The middle of the cup's base, and its size. */
 const FOOT: Point = { x: SPOUT.x, y: 600 };
 const SIZE = 0.93;
+/** Where a finished drink is picked up from. */
+export const SERVED: Landing = { at: { x: FOOT.x, y: FOOT.y - 118 }, scale: 3.4 };
 /** Both mats have their middle level with the middle of the cup. */
 const MIDDLE = 452;
 const TUBS = { x: 192, w: 244, row: 126 };
@@ -227,7 +230,7 @@ export class DrinksStation implements Station {
     const away = !!held?.moved;
     drawSpout(ctx, SPOUT.x, SPOUT.y, d?.flowing ? { id: d.flavor!, to: FOOT.y - (CUP.floor - cupY(d.fill)) * SIZE } : null);
     if (!d || !order) { drawEmpty(ctx, app.active, STAND.x + STAND.w / 2, FOOT.y - 120); return; }
-    if (away) return;
+    if (away || (app.flying && leadOf(app.flying) === leadOf(order))) return;
     const lid = d.score === null ? 0 : this.far(this.since.lid, FALL);
     cupAt(ctx, d, FOOT.x, FOOT.y, SIZE, { glow: 0.5 + wave / 2, sway: d.flowing ? wave * 2 : 0, drop: this.far(this.since.drop, FALL), fall: this.far(this.since.fall, FALL + 0.1), lid });
     drawNumber(ctx, app, order, STAND.x + 36, STAND.y + STAND.h - 36);

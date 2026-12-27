@@ -4,7 +4,6 @@ import type { Category } from '../data/ingredients';
 import type { StepId } from '../data/lessons';
 import { sectionOf } from '../data/sections';
 import { unlockedIn } from '../data/unlocks';
-import { onBuild } from '../logic/bench';
 import { hasFillings, slotsOf } from '../logic/dog';
 import type { Dog, Slot } from '../logic/dog';
 import type { Order } from '../logic/shift';
@@ -31,6 +30,9 @@ const HOP = 0.2;
 /** Things of one kind, on a mat in the colour of their part of the ticket. */
 interface Mat { r: Rect; category: Category }
 
+/** Where a dog lies on the board. */
+export const ON_BOARD: Landing = { at: { x: CX, y: CY }, scale: 1 };
+
 /**
  * Where dogs are built, before the fryer and after it. The table always holds what the dog on the board can take next:
  * fillings, batters and coatings for a raw one, and dustings, sauces and toppings for a fried one.
@@ -53,9 +55,13 @@ export class BuildStation implements Station {
 
   get tool(): string | null { return this.board.tool; }
 
-  private get order(): Order | null { const o = this.app.active; return onBuild(o) && this.app.bench.held === o ? o : null; }
+  private get order(): Order | null {
+    const { active: o, bench, flying } = this.app;
+    // The table stays as it is until a finished dog has left.
+    return o && (bench.held === o || (flying === o && o.stage === 'ready')) ? o : null;
+  }
   private get dog(): Dog | null { return this.order?.dog ?? null; }
-  private get fried(): boolean { return this.order?.stage === 'finish'; }
+  private get fried(): boolean { const { order } = this; return !!order && order.stage !== 'prep'; }
 
   enter(): void {
     this.laid = '';
@@ -65,7 +71,7 @@ export class BuildStation implements Station {
   /** Clears up and lays the table again when another dog comes onto the board. */
   private sync(): void {
     const o = this.order;
-    const now = `${o?.id}|${o?.stage}`;
+    const now = `${o?.id}|${this.fried}`;
     if (now === this.laid) return;
     this.settle();
     this.laid = now;

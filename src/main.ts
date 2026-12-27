@@ -5,7 +5,7 @@ import './style.css';
 import type { App, DropArea, Station, StationId } from './app';
 import { Sound } from './audio';
 import { Bench, FINISH_THIS, onBuild } from './logic/bench';
-import { builtSo, marksFor } from './logic/checks';
+import { marksFor } from './logic/checks';
 import { canFry, hasFillings, isEmpty, rowsFor } from './logic/dog';
 import { mean } from './logic/grid';
 import { loadBests, recordBest } from './logic/best';
@@ -25,11 +25,11 @@ import { BALANCE } from './data/balance';
 import { item } from './data/ingredients';
 import type { ModeId } from './data/modes';
 import { stampAll } from './logic/book';
-import { begun as inCup, cap, drinkDone } from './logic/drinks';
+import { begun as inCup, cap } from './logic/drinks';
 import type { Drink } from './logic/drinks';
 import { unlockedCustomers } from './logic/progress';
 import { linesOn } from './logic/tickets';
-import { closeDay, isLead, leadOf, Shift, toMake, verdictOf } from './logic/shift';
+import { closeDay, isLead, leadOf, orderOf, Shift, toMake, verdictOf } from './logic/shift';
 import type { Order } from './logic/shift';
 import { Tutorial } from './logic/tutorial';
 import type { Act, Lesson } from './logic/tutorial';
@@ -40,6 +40,7 @@ import { Effects } from './render/effects';
 import { drawTray, Flight } from './render/drops';
 import { TrashBin } from './render/trash';
 import type { Carrier, Landing } from './render/drops';
+import { Handoff, handoffArt } from './render/handoff';
 import { drawCue } from './render/pointers';
 import type { Cue } from './render/pointers';
 import { clearPictures } from './render/icons';
@@ -47,10 +48,10 @@ import type { PictureId } from './render/icons';
 import { festivalOver } from './render/festival';
 import { backdrop, clearBackdrops, dress } from './render/scene';
 import { warm } from './render/warm';
-import { drinksArt, DrinksStation } from './stations/drinks';
+import { drinksArt, DrinksStation, SERVED } from './stations/drinks';
 import { FryStation } from './stations/fry';
 import { OrderStation } from './stations/order';
-import { BuildStation } from './stations/build';
+import { BuildStation, ON_BOARD } from './stations/build';
 import { binArt, rackTray, SPOT } from './stations/common';
 import { newDog, startLayer } from './logic/dog';
 import { Coach } from './ui/coach';
@@ -91,6 +92,8 @@ class Game implements App {
   readonly fx = new Effects();
   readonly trash = new TrashBin();
   private flight: Flight | null = null;
+  /** A finished order on its way to its customer. */
+  private handoff: Handoff | null = null;
   private save: Save;
   private bests: Bests = { time: 0, arcade: 0 };
   private station: StationId = 'order';
@@ -129,8 +132,6 @@ class Game implements App {
   /** What Esc does on the paused screen that is showing. */
   private back: () => void = () => {};
   private helping = false;
-  /** The dog that was sent on before it was done, which takes a second press, and when. */
-  private unsure: { o: Order; at: number } | null = null;
   /** The order whose drink has just got its lid, and seconds until the player goes on to the next thing. */
   private capped: { o: Order; in: number } | null = null;
   /** Seconds until tonight's twist or festival is introduced, the first time it comes round. */
@@ -377,11 +378,12 @@ class Game implements App {
     this.tutor = this.lesson = null;
     this.readSteps.clear();
     this.yourTurn = false;
-    this.pen = this.greet = this.unsure = this.capped = this.nightIn = null;
+    this.pen = this.greet = this.capped = this.nightIn = null;
     this.endIn = 0;
     this.playing = true;
     this.paused = false;
     this.fx.clear();
+    this.clearTray();
     this.hud.reset();
     this.go('order');
     this.show(null, true);
@@ -482,7 +484,7 @@ class Game implements App {
     if (!due.length) { news.of = ''; return; }
     const of = `${this.station}:${this.active!.id}:${due.join()}`;
     if (of !== news.of) this.news = { of, in: 0.35 };
-    if (this.pointer !== null || this.flight || this.hud.sliding || (this.news.in -= dt) > 0) return;
+    if (this.pointer !== null || this.flight || this.handoff || this.hud.sliding || (this.news.in -= dt) > 0) return;
     news.of = '';
     this.save.seen.push(...due.map(seenAs));
     this.persist();
@@ -510,7 +512,7 @@ class Game implements App {
   }
 
   /** Paints whatever tomorrow or today will show while nothing else is going on. */
-  private paintAhead(rank = this.save.rank, day = this.save.day): void { warm(rank, this.scale, (ctx) => [() => drawTray(ctx, rackTray), ...binArt(ctx), ...drinksArt(ctx, day)]); }
+  private paintAhead(rank = this.save.rank, day = this.save.day): void { warm(rank, this.scale, (ctx) => [() => drawTray(ctx, rackTray), ...handoffArt(ctx), ...binArt(ctx), ...drinksArt(ctx, day)]); }
 
   private newsRects(at: NewsSpot): { left: number; top: number; right: number; bottom: number }[] {
     if (at === 'ticket' || at === 'drinks' || at === 'filling' || at === 'fry') return [(this.hud.part(at === 'fry' ? 'fryLine' : at) ?? this.hud.el).getBoundingClientRect()];
@@ -584,7 +586,10 @@ class Game implements App {
     this.pen = { o: second, t: 0, lines: 1 };
   }
 
-  get flying(): Order | null { return this.flight?.o ?? null; }
+  get flying(): Order | null {
+    const { flight, handoff: out } = this;
+    return flight?.o ?? (out && (out.gathering || this.station === 'order') ? out.o : null);
+  }
 
   fly(o: Order, on: Carrier, from: Landing, to?: Landing): void { if (!this.fx.calm) this.flight = new Flight(o, on, from, to); }
 
@@ -611,6 +616,7 @@ class Game implements App {
   private sendOut(o: Order): void {
     this.sound.pop();
     const missing = this.shift.missing(o);
+    if (!missing && !this.fx.calm) { this.handOver(o); return; }
     const next = missing && !('stage' in missing) ? leadOf(o) : this.bench.next;
     if (next && !this.tutor) {
       this.go(homeOf(next), next);
@@ -631,6 +637,51 @@ class Game implements App {
     this.fly(o, 'plate', SPOT);
   }
 
+  /** Brings the food and the tickets of a finished order together on a tray, which then goes to the customer. */
+  private handOver(o: Order): void {
+    // Whatever was finished earlier has been waiting on the counter.
+    const { x, y, w, h } = this.rectOf(this.hud.part('order'))!;
+    const counter = { x: x + w / 2, y: y + h / 2 };
+    const { drink } = leadOf(o);
+    const dishes = orderOf(o).map((x) => (x === o && this.station === 'prep' ? { o: x, from: ON_BOARD, plated: false } : { o: x, from: { at: counter, scale: 0.3 }, plated: true }));
+    const cup = this.station === 'drinks' ? SERVED : { at: counter, scale: 0.6 };
+    this.handoff = new Handoff(o, dishes, drink && { made: drink, from: cup.at, scale: cup.scale }, this.hud.lift(orderOf(o)), this.run ? 1.6 : 1);
+  }
+
+  /** The tray leaves, and the player gets on with the earliest order that has something left to do, or goes along with it. */
+  private launch(out: Handoff): void {
+    const next = this.tutor ? null : this.bench.next;
+    this.handoff = null;
+    this.go(next ? homeOf(next) : 'order', next);
+    this.serve(out.o);
+    this.handoff = out;
+    // Off to the counter by way of its tab, or straight to whoever it is for.
+    out.leave(() => {
+      if (!next) return this.stations.order.landing!(out.o)!;
+      const { x, y, w, h } = this.rectOf(this.hud.part('order'))!;
+      return { at: { x: x + w / 2, y: y + h / 2 }, scale: 0.16 };
+    });
+  }
+
+  private carryOut(dt: number): void {
+    const { handoff: out } = this;
+    if (!out) return;
+    const now = out.update(dt);
+    if (now === 'joined') this.sound.clink();
+    else if (now === 'landed') {
+      this.sound.clink();
+      const { at } = this.stations.order.landing!(out.o)!;
+      if (this.station === 'order') this.fx.burst(at.x, at.y, 9); else this.hud.hop('order');
+    }
+    if (out.gathering && out.packed) this.launch(out);
+    else if (out.done) this.clearTray();
+  }
+
+  private clearTray(): void {
+    this.handoff?.drop();
+    this.handoff = null;
+  }
+
   waitsFor(o: Order): void {
     const missing = this.shift.missing(o);
     if (missing) this.toast('stage' in missing ? `Waiting for #${missing.id} to go with it` : `${leadOf(o).who.name} still needs a drink`);
@@ -639,13 +690,12 @@ class Game implements App {
   /** The drink being made at Drinks for the order on the big ticket. */
   private get cup(): Drink | null { return this.station === 'drinks' && this.active ? toMake(this.active) : null; }
 
-  /** The big button. A dog or drink that isn't done yet takes a second press, so that it can't be sent on by accident. */
+  /** The big button. It looks the same and does the same however far along things are: telling when it is time is up to the player. */
   private send(): void {
     const { active: o, cup } = this;
     if (this.live && o && cup) {
       if (this.busy()) return;
       if (!inCup(cup)) { this.toast('Pour a drink first'); this.sound.no(); return; }
-      if (!drinkDone(cup) && !this.surely(o)) return;
       this.letGo();
       cap(cup);
       this.drinks.close();
@@ -653,18 +703,8 @@ class Game implements App {
       return;
     }
     if (!this.live || !o || this.bench.held !== o || this.flight || this.busy()) return;
-    if (!this.tutor && !builtSo(o) && (o.stage === 'finish' || canFry(o.dog)) && !this.surely(o)) return;
-    this.unsure = null;
     this.letGo();
     this.drop(o, 'on');
-  }
-
-  /** Whether this is the second press in a row. The first one says that something isn't finished. */
-  private surely(o: Order): boolean {
-    const sure = this.unsure?.o === o && this.clock - this.unsure.at < 3;
-    this.unsure = sure ? null : { o, at: this.clock };
-    if (!sure) { this.toast('Not finished. Press again to send it anyway'); this.sound.no(); }
-    return sure;
   }
 
   private touchDown(o: Order): void {
@@ -676,6 +716,7 @@ class Game implements App {
 
   /** True, with a message, while a customer is still saying their order. Nothing else can be done until they finish. */
   private busy(): boolean {
+    if (this.handoff?.gathering) return true;
     if (!this.pen) return false;
     this.toast(`${this.pen.o.who.name} is still ordering`);
     return true;
@@ -690,6 +731,7 @@ class Game implements App {
   go(station: StationId, pick: Order | null = null): void {
     this.letGo();
     this.flight = null;
+    this.clearTray();
     this.finishWriting();
     if (station !== this.station && !this.tutor) this.closeReview();
     this.station = station;
@@ -736,11 +778,13 @@ class Game implements App {
 
   /** Sends out an order whose drink has just been made, once its lid is on. */
   private deliver(dt: number): void {
+    if (this.handoff?.gathering) return;
     const o = this.shift.at('ready').find((x) => isLead(x) && !this.shift.missing(x));
     if (!o) { this.sendIn = 0; return; }
     if ((this.sendIn += dt) < 0.9) return;
     this.sendIn = 0;
-    if (this.station !== 'order') this.toast(`#${o.id} is on its way to ${o.who.name}`);
+    if (!this.fx.calm && this.capped && leadOf(this.capped.o) === o) { this.capped = null; this.handOver(o); return; }
+    if (this.station !== 'order') { if (this.fx.calm) this.toast(`#${o.id} is on its way to ${o.who.name}`); else this.hud.hop('order'); }
     this.serve(o);
   }
 
@@ -851,7 +895,7 @@ class Game implements App {
       return;
     }
     // Let the customer finish talking, or eating, before going on.
-    if (this.pen || (tutor.order.stage === 'served' && !tutor.order.eaten)) { this.lesson = null; this.coach.update(null, this.station); return; }
+    if (this.pen || this.handoff?.gathering || (tutor.order.stage === 'served' && !tutor.order.eaten)) { this.lesson = null; this.coach.update(null, this.station); return; }
     const now = this.lesson = tutor.lesson(this.station, this.tool);
     if (tutor.done || (now.step === 'score' && !this.hud.part('card'))) {
       this.endTutorial();
@@ -881,6 +925,7 @@ class Game implements App {
 
   private cue(): Cue | null {
     const { tutor, lesson } = this;
+    if (this.handoff?.gathering) return null;
     if (!tutor) return this.stations[this.station].prompt?.() ?? null;
     if (!lesson) return null;
     const part = (name: Parameters<Hud['part']>[0]): Cue | null => {
@@ -909,6 +954,7 @@ class Game implements App {
     if (this.playing) {
       const to = this.flight && (this.flight.to ?? this.stations[this.station].landing?.(this.flight.o));
       if (to) this.flight!.draw(ctx, to);
+      this.handoff?.draw(ctx);
       this.stations[this.station].drawHeld?.(ctx);
     }
     if (!cue) { this.handFade = 0; return; }
@@ -1042,13 +1088,14 @@ class Game implements App {
       if (this.trash.update(dt)) this.sound.bang();
       if (this.flight?.update(dt)) this.touchDown(this.flight.o);
       if (this.flight?.done) this.flight = null;
+      this.carryOut(dt);
       this.write(dt * speed);
       this.teach();
       const glow = this.lesson ? this.lesson.go : this.guide();
       const { active } = this;
       const { cup, capped } = this;
-      const send = cup ? { to: 'order' as const, ready: drinkDone(cup) } : capped && capped.o === active ? { to: 'order' as const, ready: true } : this.station === 'prep' && active && !this.flight && this.bench.held === active ? { to: active.stage === 'prep' ? 'fry' as const : 'order' as const, ready: builtSo(active) } : null;
-      this.hud.update(this.shift, { active, station: this.station, marks: this.marks, send, nudge: glow, writing: this.pen, alarms: [...(this.run?.late.length && this.station !== 'order' ? ['order' as const] : []), ...(this.has('bell') && this.shift.due ? ['fry' as const] : [])] });
+      const send = cup || (capped && capped.o === active) ? 'order' : this.station === 'prep' && active && !this.flight && this.bench.held === active ? active.stage === 'prep' ? 'fry' : 'order' : null;
+      this.hud.update(this.shift, { active, station: this.station, marks: this.marks, send, nudge: this.handoff?.gathering ? null : glow, leaving: !!this.handoff?.gathering, writing: this.pen, alarms: [...(this.run?.late.length && this.station !== 'order' ? ['order' as const] : []), ...(this.has('bell') && this.shift.due ? ['fry' as const] : [])] });
       if (this.nightIn !== null && (this.nightIn -= dt) <= 0) this.showNight();
       else if (this.greet) this.welcome(dt);
       this.teachNew(dt);

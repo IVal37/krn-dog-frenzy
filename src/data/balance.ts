@@ -34,7 +34,7 @@ export const BALANCE = {
   /** Nights with a twist. `guests` are added, `tip` is a share on top, and the rest multiply. */
   twists: {
     stroll: { guests: 2, wait: 1.5 },
-    quick: { guests: -2, gap: 0.55, wait: 0.7, tip: 0.4 },
+    quick: { guests: -2, gap: 0.75, wait: 0.7, tip: 0.4 },
     craving: { tip: 0.2 },
     quiet: { guests: -3, tip: 0.6 },
     crispy: { green: 0.75, tip: 0.25 },
@@ -115,20 +115,21 @@ export const BALANCE = {
      */
     early: [
       { customers: 2, gap: 36 },
-      { customers: 3, gap: 60 },
-      { customers: 4, gap: 48 },
-      { customers: 5, gap: 40 },
+      { customers: 4, gap: 40 },
+      { customers: 5, gap: 38 },
+      { customers: 6, gap: 36 },
+      { customers: 6, gap: 26 },
     ],
     /** Closers need both this day and this rank. */
     closerDay: 3,
     closerRank: 2,
     secondCloserRank: 10,
-    baseCustomers: 3,
+    baseCustomers: 5,
     ranksPerExtra: 3,
-    maxCustomers: 8,
+    maxCustomers: 10,
     firstArrival: 1.5,
-    slowGap: 37,
-    fastGap: 31,
+    slowGap: 19,
+    fastGap: 16,
     fastGapRank: 16,
     /** With nobody in the stall, the next customer turns up this soon. */
     idleGap: 3,

@@ -70,8 +70,6 @@ export function drinkMarks(d: Drink): Mark[] {
     d.ice !== want.ice ? (d.ice ? 'wrong' : 0) : want.ice || poured === 1 ? 1 : 0,
   ];
 }
-/** Just as it says on the ticket. */
-export const drinkDone = (d: Drink): boolean => !d.flowing && (d.top === d.want.top) && drinkMarks(d).every((m) => m === 1);
 
 export function scoreDrink(d: Drink): number {
   const { pour, wrong } = BALANCE.drinks;

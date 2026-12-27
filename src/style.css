@@ -63,6 +63,7 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .mini .levels { width: 100%; max-width: 24px; height: 17px; }
 .mini .levels b { height: 9px; border-width: 1px; }
 .mini .levels b.on { height: 17px; border-width: 2px; }
+.lifted { position: absolute; left: 0; top: 0; pointer-events: none; box-shadow: 0 6px 16px #0009; will-change: transform; }
 .ticket.ghost { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
 .sys { flex: none; width: 168px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-items: center; }
 .sys button { height: 56px; }
@@ -142,17 +143,7 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .note .levels { background: var(--cream); border-radius: 7px; padding: 5px 6px; width: 56px; height: 36px; }
 .actions { display: grid; gap: 8px; }
 .go { display: flex; align-items: center; justify-content: center; gap: 14px; height: 76px; }
-/* Dull until everything on the ticket is on, then bright green with its arrow on the move. */
-.go.send { height: 96px; gap: 20px; background: #3b3780; border-color: #5a54a3; color: #a7a1de; }
-.go.send img { opacity: .55; }
-.go.send:hover:not(:disabled) { background: #47429a; }
-.go.send.ready { background: #2fc56d; border-color: #b6ffd2; color: #fff; }
-.go.send.ready:hover:not(:disabled) { background: #3ad67c; }
-.go.send.ready img { opacity: 1; }
-@media (prefers-reduced-motion: no-preference) {
-  .go.send.ready .symbol { animation: onward .7s ease-in-out infinite alternate; }
-  @keyframes onward { from { transform: translateX(-7px); } to { transform: translateX(9px); } }
-}
+.go.send { height: 96px; gap: 20px; }
 
 .bottom { position: absolute; left: 0; bottom: 0; width: 1010px; height: 68px; display: flex; align-items: center; gap: 16px; padding: 0 12px; background: #0c0c30; }
 .tabs { display: flex; gap: 8px; }

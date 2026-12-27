@@ -44,6 +44,8 @@ interface Placed { o: Order; drink: Made | null; at: Point }
 export class OrderStation implements Station {
   private spots = new Map<number, number>();
   private size = 1;
+  /** How much of the counter each customer has to themselves. */
+  private room = 178;
   /** Seconds since each customer was tapped, for their little jump. */
   private hops = new Map<number, number>();
   /** Bites each customer has taken, and seconds since each receipt was put down. */
@@ -67,9 +69,12 @@ export class OrderStation implements Station {
 
   enter(): void { this.chatter?.again(); }
 
+  /** Their food is still in the air. */
+  private fetching(o: Order): boolean { const { flying } = this.app; return !!flying && leadOf(flying) === o; }
+
   /** How far through their food a customer is, or null when they aren't eating. */
   private meal(o: Order): number | null {
-    return o.stage === 'served' && !o.eaten ? clamp((this.app.shift.time - o.servedAt) / eatTime(o), 0, 1) : null;
+    return o.stage === 'served' && !o.eaten && !this.fetching(o) ? clamp((this.app.shift.time - o.servedAt) / eatTime(o), 0, 1) : null;
   }
   /** Which of their dogs a customer is on, and how far through it. */
   private course(o: Order): { dog: Order; part: number; n: number } {
@@ -207,7 +212,7 @@ export class OrderStation implements Station {
       const { x } = this.slipPos(i);
       this.slipX.set(o.id, this.app.fx.calm ? x : ease(this.slipX.get(o.id) ?? x, x, dt, 12));
     });
-    for (const o of this.app.shift.eating.filter(isLead)) {
+    for (const o of this.app.shift.eating.filter((x) => isLead(x) && !this.fetching(x))) {
       const { part, n } = this.course(o);
       const bite = n * 10 + bitesBy(part);
       if (bite <= (this.bites.get(o.id) ?? 0)) continue;
@@ -219,6 +224,7 @@ export class OrderStation implements Station {
     const shown = this.shown();
     const staying = shown.filter((o) => !this.leaving(o));
     const gap = Math.min(178, 800 / Math.max(1, staying.length));
+    this.room = gap;
     this.size = ease(this.size, Math.min(1, gap / 135), dt, 5);
     staying.forEach((o, i) => this.spots.set(o.id, ease(this.spots.get(o.id) ?? 1120, 150 + i * gap, dt, 5)));
     // Nobody talks over an order, or while the tutorial is explaining things.
@@ -275,7 +281,7 @@ export class OrderStation implements Station {
     // Food goes in front of everyone, or the next customer along would hide it.
     for (const o of this.shown()) {
       const x = this.spots.get(o.id);
-      if (x === undefined || o.stage !== 'served' || this.tosses.has(o.id) || (this.app.flying && leadOf(this.app.flying) === o)) continue;
+      if (x === undefined || o.stage !== 'served' || this.tosses.has(o.id) || this.fetching(o)) continue;
       const after = Math.max(0, shift.time - o.servedAt - eatTime(o));
       const { dog, part } = this.course(o);
       this.grips.set(o.id, drawHeld(ctx, o.who.look, dog.dog, x, this.size, part, after, this.app.fx.calm));
@@ -289,7 +295,7 @@ export class OrderStation implements Station {
 
     // A drink stands in front of whoever is having it.
     for (const o of this.shown()) {
-      if (o.stage !== 'served' || this.leaving(o)) continue;
+      if (o.stage !== 'served' || this.leaving(o) || this.fetching(o)) continue;
       if (o.drink) this.drawDrink(ctx, o.drink, { x: (this.spots.get(o.id) ?? -200) + 34, y: COUNTER_Y + 24 }, 0.95);
     }
     for (const o of this.waiting) if (o !== this.talking) this.label(ctx, o);
@@ -447,12 +453,18 @@ export class OrderStation implements Station {
       text(ctx, o.critic ? 'CRITIC' : 'CLOSER', x + 16, r.y + 13, 16, INK, { font: DISPLAY, weight: 400 });
       text(ctx, o.who.name, x + 16, r.y + 30, 15, INK, { weight: 700 });
     } else {
-      const plate = ctx.measureText(o.who.name).width + 18;
+      // In a crowd, long names get shorter, and then smaller, to keep off the ones next to them.
+      const most = this.room - 22;
+      const name = ctx.measureText(o.who.name).width <= most ? o.who.name : o.who.name.split(' ')[0];
+      const wide = ctx.measureText(name).width;
+      const k = clamp(most / wide, 0.7, 1);
+      const plate = wide * k + 18;
       box(ctx, { x: x - plate / 2, y: by + 13, w: plate, h: 23 }, 11, 'rgba(20,15,46,.62)');
-      text(ctx, o.who.name, x, by + 25, 17, '#fff7e6', { weight: 700 });
+      text(ctx, name, x, by + 25, 17 * k, '#fff7e6', { weight: 700 });
     }
     if (patience === null) return;
-    box(ctx, { x: x - 45, y: by, w: 90, h: 10 }, 5, INK);
-    if (left > 0.02) box(ctx, { x: x - 43, y: by + 2, w: 86 * left, h: 6 }, 3, left > 0.5 ? TEAL : left > 0.2 ? AMBER : mix(PINK, '#ffffff', 0.1));
+    const bar = Math.min(90, this.room - 12);
+    box(ctx, { x: x - bar / 2, y: by, w: bar, h: 10 }, 5, INK);
+    if (left > 0.02) box(ctx, { x: x - bar / 2 + 2, y: by + 2, w: (bar - 4) * left, h: 6 }, 3, left > 0.5 ? TEAL : left > 0.2 ? AMBER : mix(PINK, '#ffffff', 0.1));
   }
 }

@@ -40,9 +40,3 @@ export function marksFor(o: Order, green: number): Marks {
     finish: t.finish.map((id) => layerDone(dog, id)),
   };
 }
-
-/** Everything the ticket asks for at the Build station is on, so the dog can move on. */
-export function builtSo(o: Order): boolean {
-  const m = marksFor(o, 1);
-  return (o.stage === 'prep' ? [...m.fills, m.batter, m.coating] : m.finish).every((x) => x === 1);
-}

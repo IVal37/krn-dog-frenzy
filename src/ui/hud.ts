@@ -16,6 +16,7 @@ import { fillingsOn } from '../logic/tickets';
 import { drinkMarks } from '../logic/drinks';
 import { HOME } from '../logic/tutorial';
 import { iconUrl } from '../render/food';
+import type { Paper } from '../render/handoff';
 import { picture, symbol } from '../render/icons';
 import type { Point } from '../render/draw';
 import { drawReceipt, verdict } from '../render/receipt';
@@ -41,8 +42,10 @@ export interface HudView {
   writing: { o: Order; lines: number } | null;
   /** What has been done of everything on the big ticket. */
   marks: Marks | null;
-  /** The dog on the board, or the drink being made, when there is one: where it goes next, and whether everything on the ticket is on it. */
-  send: { to: StationId; ready: boolean } | null;
+  /** Where the dog on the board, or the drink being made, goes next, when there is one. */
+  send: StationId | null;
+  /** The big ticket is being taken along with its order. */
+  leaving: boolean;
   /** Stations with an alarm going. They show a red ! in place of their count. */
   alarms: StationId[];
 }
@@ -118,7 +121,7 @@ export class Hud {
     this.keys = {};
     this.shown = null;
     this.row = [];
-    for (const g of this.el.querySelectorAll('.ghost')) g.remove();
+    for (const g of this.el.querySelectorAll('.ghost, .lifted')) g.remove();
     this.cards.replaceChildren();
     this.bannerEl.replaceChildren();
     this.splashEl.replaceChildren();
@@ -160,7 +163,7 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 2200);
   }
 
-  update(shift: Shift, { active, station, nudge, writing, marks, send, alarms }: HudView): void {
+  update(shift: Shift, { active, station, nudge, writing, marks, send, leaving, alarms }: HudView): void {
     const tips = shift.at('served').reduce((s, o) => s + (o.eaten ? o.result!.tip : 0), 0);
     const { save } = shift;
     const run = shift instanceof Run ? shift : null;
@@ -190,12 +193,12 @@ export class Hud {
     const said = (o: Order) => !writing || leadOf(o) !== leadOf(writing.o) || (o.id < writing.o.id);
     const others = shift.tickets.filter((o) => said(o) && o !== writing?.o && o !== active);
     const swapped = active !== this.shown;
-    const leaving = swapped && this.shown && others.includes(this.shown) ? this.shown : null;
+    const back = swapped && this.shown && others.includes(this.shown) ? this.shown : null;
     const before = swapped ? { mini: active && this.mini(active)?.getBoundingClientRect(), big: this.ticket.querySelector<HTMLElement>('.ticket') } : null;
     const bigAt = before?.big?.getBoundingClientRect();
     if (swapped) {
       const place = active ? this.row.indexOf(active.id) : -1;
-      if (place >= 0 && leaving) this.row[place] = leaving.id;
+      if (place >= 0 && back) this.row[place] = back.id;
       this.shown = active;
     }
     const kept = this.row.filter((id) => others.some((o) => o.id === id));
@@ -215,10 +218,9 @@ export class Hud {
     const drink = active && leadOf(active).drink;
     const made = drink ? Number(drink.score !== null) : '';
     if (this.changed('ticket', `${active?.id}|${station}|${lines}|${made}`)) this.ticket.replaceChildren(this.buildTicket(active, station, save.stars, lines));
-    if (before && !calm) this.swap(before.mini ?? null, leaving, before.big, bigAt);
+    if (before && !calm) this.swap(before.mini ?? null, back, before.big, bigAt);
     this.check(marks, drink ? drinkMarks(drink) : []);
-    if (this.changed('actions', `${active?.id}|${active?.stage}|${station}|${lines}|${made}|${send?.to}`)) this.buildActions(lines === null ? active : null, station, lines === null ? send : null);
-    this.actions.querySelector('.send')?.classList.toggle('ready', !!send?.ready);
+    if (this.changed('actions', `${active?.id}|${active?.stage}|${station}|${lines}|${made}|${send}|${leaving}`)) this.buildActions(lines === null && !leaving ? active : null, station, lines === null ? send : null);
 
     const counts: Record<StationId, number> = {
       order: shift.open.filter((o) => isLead(o) && (o.stage === 'queue' || !shift.missing(o))).length, prep: shift.at('prep').length + shift.at('finish').length,
@@ -254,6 +256,32 @@ export class Hud {
       h('b', {}, o.exact && picture(o.critic ? 'pen' : 'crown', 20), `#${o.id}`), h('span', { class: 'who' }, h('span', {}, dogs.length > 1 ? `${dogs.indexOf(o) + 1}/2` : o.who.name), ...(o.drink ? [icon(o.drink.want.flavor)] : [])),
       h('span', { class: `list${t.middle ? ' six' : ''}` }, ...[...fillingsOn(t), t.batter, t.coating].map(icon), levels(t.fry)),
       h('span', { class: `list${t.finish.length > 5 ? ' six' : ''}` }, ...(t.finish.length ? t.finish.map(icon) : [h('em', {}, 'Nothing on it')])));
+  }
+
+  /** Takes the tickets of a finished order down, to go along with it. What is left behind can't be seen. */
+  lift(orders: Order[]): Paper[] {
+    const frame = this.el.getBoundingClientRect();
+    const fit = frame.width / this.el.offsetWidth;
+    return orders.flatMap((o) => {
+      const own = o === this.shown ? this.ticket.querySelector<HTMLElement>('.ticket') : this.mini(o);
+      if (!own) return [];
+      const r = own.getBoundingClientRect();
+      const [w, h] = [own.offsetWidth, own.offsetHeight];
+      const el = own.cloneNode(true) as HTMLElement;
+      el.classList.add('lifted');
+      el.setAttribute('aria-hidden', 'true');
+      el.removeAttribute('data-order');
+      for (const s of el.querySelectorAll('.here')) s.classList.remove('here', 'now');
+      el.style.width = `${w}px`; el.style.height = `${h}px`;
+      own.style.visibility = 'hidden';
+      this.el.append(el);
+      return [{ el, w, h, from: { x: (r.left + r.width / 2 - frame.left) / fit, y: (r.top + r.height / 2 - frame.top) / fit }, scale: 1 }];
+    });
+  }
+
+  /** Something has just arrived at a station. */
+  hop(id: StationId): void {
+    if (!calm) this.tabs.get(id)!.btn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' });
   }
 
   /** Flies the picked ticket from its place on the rail to the big spot, and the old one the other way. */
@@ -352,8 +380,8 @@ export class Hud {
   /** The way on for the dog on the board, or a way to the station where the order is. */
   private buildActions(o: Order | null, station: StationId, send: HudView['send']): void {
     if (send) {
-      const name = send.to === 'fry' ? 'To the fryer' : 'To the customer';
-      this.actions.replaceChildren(h('button', { class: 'main go send', onclick: () => this.act.send(), 'aria-label': name, title: name }, picture(send.to === 'fry' ? 'fry' : station === 'drinks' ? 'drinks' : 'serve', 66), symbol('arrow', 44)));
+      const name = send === 'fry' ? 'To the fryer' : 'To the customer';
+      this.actions.replaceChildren(h('button', { class: 'main go send', onclick: () => this.act.send(), 'aria-label': name, title: name }, picture(send === 'fry' ? 'fry' : station === 'drinks' ? 'drinks' : 'serve', 66), symbol('arrow', 44)));
       return;
     }
     const home = o && homeOf(o);
