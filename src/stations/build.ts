@@ -17,7 +17,7 @@ import type { Cue } from '../render/pointers';
 import { backdrop } from '../render/scene';
 import { Board } from './board';
 import { drawMat, drawOnTable, drawScoop, row, ROWS, standing } from '../render/table';
-import { areaAt, BINS, drawBinArea, drawEmpty, drawWarmer, mapRect, warmAt, warmLanding } from './common';
+import { areaAt, BINS, drawBinArea, drawEmpty, drawGap, drawWarmer, mapRect, warmAt, warmLanding } from './common';
 import type { Bin } from './common';
 
 /** The board lies in the middle of the table, and its map hangs on the wall above. */
@@ -61,7 +61,9 @@ export class BuildStation implements Station {
     return o && (bench.held === o || (flying === o && o.stage === 'ready')) ? o : null;
   }
   private get dog(): Dog | null { return this.order?.dog ?? null; }
-  private get fried(): boolean { const { order } = this; return !!order && order.stage !== 'prep'; }
+  /** Fried dogs are waiting, and it is up to the player which one comes onto the board. */
+  private get choosing(): boolean { return !this.order && this.app.bench.rack.length > 0; }
+  private get fried(): boolean { const { order } = this; return order ? order.stage !== 'prep' : this.choosing; }
 
   enter(): void {
     this.laid = '';
@@ -107,12 +109,13 @@ export class BuildStation implements Station {
     const { dog, board, app } = this;
     const waiting = warmAt(app, p);
     if (waiting) {
+      const from = warmLanding(app, waiting);
       const no = app.bench.put(waiting);
-      if (no) this.no(no); else { app.select(waiting); app.sound.pop(); this.sync(); }
+      if (no) this.no(no); else { app.select(waiting); app.sound.pop(); this.sync(); if (from) app.fly(waiting, 'none', from); }
       return;
     }
     const hit = this.bins.find((b) => inside(p, b.r, 3));
-    if (!dog) { if (hit) this.no('Take an order first'); return; }
+    if (!dog) { if (hit) this.no(this.choosing ? 'Tap a dog first' : 'Take an order first'); return; }
     if (hit) { this.pick(hit, p, dog); return; }
     if (this.lift(p, dog)) return;
     board.down(p, dog);
@@ -264,7 +267,14 @@ export class BuildStation implements Station {
     if (Math.hypot(carry.at.x - carry.from.x, carry.at.y - carry.from.y) < 6) this.carry = null;
   }
 
-  prompt(): Cue | null { return this.dog && this.board.prompt(); }
+  /** Points at the shelf while a dog has to be picked from it. */
+  private get pickOne(): Cue | null {
+    const { bench } = this.app;
+    const first = this.choosing && warmLanding(this.app, bench.rack.reduce((a, b) => (b.id < a.id ? b : a)));
+    return first ? { kind: 'tap', at: first.at } : null;
+  }
+
+  prompt(): Cue | null { return this.dog ? this.board.prompt() : this.pickOne; }
 
   cue(step: StepId, o: Order): Cue | null {
     const map = [mapRect(CX, MAP_Y)];
@@ -275,6 +285,7 @@ export class BuildStation implements Station {
       case 'bottom': return tap(t.bottom);
       case 'batter': return tap(t.batter);
       case 'coating': return tap(t.coating);
+      case 'board': return this.pickOne;
       case 'sauce': return tap(t.finish[0]);
       case 'swirl': return { kind: 'swirl', at: { x: CX, y: CY }, rings: map };
       case 'roll': return { kind: 'rub', at: { x: CX, y: CY }, rings: map };
@@ -291,14 +302,14 @@ export class BuildStation implements Station {
     const { carry } = this;
     for (const { id, r } of this.bins) drawOnTable(ctx, id, r, this.board.tool === id || (carry?.id === id && !carry.back), (carry?.id === id && !carry.home) || this.board.out(id));
     const { dog } = this;
-    drawWarmer(ctx, this.app);
+    drawWarmer(ctx, this.app, this.choosing);
     if (dog && this.app.flying === this.order) { this.board.drawBare(ctx, dog); drawBinArea(ctx, this.app, BINS.table, false); } else if (dog) {
       this.board.draw(ctx, dog, { slots: !this.fried, loose: !!carry?.home && !carry.back });
       this.board.drawMap(ctx, dog, MAP_Y);
       this.board.drawTool(ctx);
     } else {
       this.board.drawBare(ctx);
-      drawEmpty(ctx, this.app.active, CX, CY);
+      if (this.choosing) drawGap(ctx, CX, CY); else drawEmpty(ctx, this.app.active, CX, CY);
       drawBinArea(ctx, this.app, BINS.table, false);
     }
     const { scoop } = this;

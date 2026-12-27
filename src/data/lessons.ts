@@ -14,7 +14,7 @@ export type StepId =
   | 'take' | 'ticket'
   | 'top' | 'bottom' | 'batter' | 'swirl' | 'coating' | 'roll' | 'send'
   | 'drop' | 'cook1' | 'flip' | 'cook2' | 'pull'
-  | 'sauce' | 'drizzle' | 'plate'
+  | 'board' | 'sauce' | 'drizzle' | 'plate'
   | 'score';
 
 /** The little moving pictures that do most of the explaining. They are drawn in `ui/motion.ts`. */
@@ -43,6 +43,7 @@ export const STEPS: Record<StepId, Step> = {
   flip: { title: 'Green! Tap to flip' },
   cook2: { title: 'Now this side', picture: 'again' },
   pull: { title: 'Done! Take it out' },
+  board: { title: 'Tap your dog' },
   sauce: { title: 'Tap the ketchup' },
   drizzle: { title: 'Hold and draw a line' },
   plate: { title: 'Send it out!' },

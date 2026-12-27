@@ -10,9 +10,9 @@ export const begun = (o: Order): boolean => (o.stage === 'finish' ? o.dog.log.so
 export const FINISH_THIS = 'Finish this dog first';
 
 /**
- * The one board at the Build station, and the dog on it. The big ticket is always the one for that dog. A fried dog that
- * has been started holds the board until it is sent out. Until then, and with raw dogs, any other can be picked in
- * its place.
+ * The one board at the Build station, and the dog on it. The big ticket is always the one for that dog. A fried dog only
+ * comes onto it when the player picks it, and then stays until it is sent out or, before anything has gone on it, until
+ * another is picked in its place.
  */
 export class Bench {
   private on: Order | null = null;
@@ -20,11 +20,17 @@ export class Bench {
   constructor(private shift: Shift) {}
 
   /** The dog on the board, if it is still being built. */
-  get held(): Order | null { return onBuild(this.on) ? this.on : null; }
+  get held(): Order | null {
+    // One that has left has to be picked again if it comes back.
+    if (!onBuild(this.on)) this.on = null;
+    return this.on;
+  }
   /** Nothing else can come on until it leaves. */
   get locked(): boolean { const o = this.held; return o?.stage === 'finish' && begun(o); }
   /** Fried dogs waiting their turn. The one on the board has left the rack. */
   get rack(): Order[] { return this.shift.at('finish').filter((o) => o !== this.held); }
+  /** The same at Fry, where one that hasn't been started can still go back in the oil. */
+  get cooked(): Order[] { return this.shift.at('finish').filter((o) => o !== this.held || !this.locked); }
 
   /** Why a dog can't come onto the board just now, or null when it can. */
   why(o: Order): string | null {
@@ -38,20 +44,19 @@ export class Bench {
     return no;
   }
 
-  /** Chooses the dog to work on when the player gets here, and returns the ticket to bring up. */
+  /**
+   * Settles what is on the board when the player gets here, and returns the ticket to bring up. Fried dogs are never
+   * picked for them: those wait on the shelf, with no ticket up, until one is tapped.
+   */
   arrive(active: Order | null): Order | null {
     const { held } = this;
-    const half = held && begun(held) ? held : null;
-    if (this.locked) return held;
-    const own = active && [active, ...orderOf(active)].filter(onBuild);
-    const next = [
-      // A fried dog goes ahead of one that is half built, as it is nearly done.
-      own?.find((o) => o.stage === 'finish'), half, own?.[0],
-      ...this.shift.at('finish'), ...this.shift.at('prep'),
-    ].find((o) => o && !this.why(o));
-    if (next) { this.on = next; return next; }
+    if (held && (held.stage === 'finish' || begun(held))) return held;
     this.on = null;
-    return active;
+    const waiting = this.rack.length > 0;
+    const own = active && active.stage !== 'finish' ? [active, ...orderOf(active)].find((o) => o.stage === 'prep') : null;
+    const raw = own ?? (waiting ? null : this.shift.at('prep')[0]);
+    if (raw) { this.on = raw; return raw; }
+    return waiting ? null : active;
   }
 
   /** What to go back to once something has been served: the dog left half done. */
@@ -60,10 +65,10 @@ export class Bench {
   /** The earliest order with something left to do: what to get on with once one has been sent out. */
   get next(): Order | null {
     const o = this.shift.tickets.filter((x) => x.stage !== 'ready' || toMake(x)).sort((a, b) => a.id - b.id)[0] ?? null;
-    // Its turn on the board comes after the dog that is being finished there.
-    return o && onBuild(o) && this.why(o) ? this.held : o;
+    // Its turn on the board comes after the dog that was picked to be finished there.
+    return onBuild(o) && this.held?.stage === 'finish' ? this.held : o;
   }
 
-  /** Walking off leaves a dog that has been started on the board. Any other goes back to wait with the rest. */
-  leave(): void { if (!this.unfinished) this.on = null; }
+  /** Walking off leaves the dog on the board, unless it is still an empty skewer. */
+  leave(): void { if (this.held?.stage !== 'finish' && !this.unfinished) this.on = null; }
 }

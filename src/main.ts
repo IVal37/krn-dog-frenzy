@@ -619,7 +619,7 @@ class Game implements App {
     if (!missing && !this.fx.calm) { this.handOver(o); return; }
     const next = missing && !('stage' in missing) ? leadOf(o) : this.bench.next;
     if (next && !this.tutor) {
-      this.go(homeOf(next), next);
+      this.onTo(next);
       if (missing) this.waitsFor(o);
       else {
         if (!this.run) this.toast(`#${o.id} is on its way to ${o.who.name}`);
@@ -652,7 +652,7 @@ class Game implements App {
   private launch(out: Handoff): void {
     const next = this.tutor ? null : this.bench.next;
     this.handoff = null;
-    this.go(next ? homeOf(next) : 'order', next);
+    this.onTo(next);
     this.serve(out.o);
     this.handoff = out;
     // Off to the counter by way of its tab, or straight to whoever it is for.
@@ -727,6 +727,13 @@ class Game implements App {
     if (station !== this.station && !this.run?.over && !this.busy()) this.go(station);
   }
 
+  /** Goes to where the next order is worked on, or to the counter without one. A fried dog waits on its shelf for the player to pick it. */
+  private onTo(next: Order | null): void {
+    if (next?.stage !== 'finish' || this.bench.held === next) { this.go(next ? homeOf(next) : 'order', next); return; }
+    this.active = null;
+    this.go('prep');
+  }
+
   /** Changes station. `pick` is the order to bring up there, if it matters which. */
   go(station: StationId, pick: Order | null = null): void {
     this.letGo();
@@ -773,7 +780,9 @@ class Game implements App {
     // What the player is busy with stays up. Otherwise it is on to the next.
     if (this.active && this.active.stage !== 'served') return;
     const { tickets } = this.shift;
-    this.active = this.bench.held ?? this.bench.unfinished ?? (this.station === 'drinks' ? tickets.find((x) => toMake(x)) : null) ?? tickets[0] ?? null;
+    const { held, rack } = this.bench;
+    if (this.station === 'prep' && !held && rack.length) { this.active = null; return; }
+    this.active = held ?? (this.station === 'drinks' ? tickets.find((x) => toMake(x)) : null) ?? tickets[0] ?? null;
   }
 
   /** Sends out an order whose drink has just been made, once its lid is on. */
@@ -793,8 +802,7 @@ class Game implements App {
     if (!this.capped || (this.capped.in -= dt) > 0 || this.pointer !== null) return;
     this.capped = null;
     if (this.station !== 'drinks') return;
-    const { next } = this.bench;
-    this.go(next ? homeOf(next) : 'order', next);
+    this.onTo(this.bench.next);
   }
 
   /** The dog is finished: hear the verdict if you are there, or find it on the counter later. */
@@ -853,7 +861,7 @@ class Game implements App {
   private get tool(): string | null { return this.stations[this.station].tool ?? null; }
 
   guard(act: Act): boolean {
-    const why = this.tutor?.refuse(act, this.station, this.tool);
+    const why = this.tutor?.refuse(act, this.station, this.tool, this.bench.held === this.tutor.order);
     if (!why) return true;
     this.toast(why);
     this.sound.no();
@@ -896,7 +904,7 @@ class Game implements App {
     }
     // Let the customer finish talking, or eating, before going on.
     if (this.pen || this.handoff?.gathering || (tutor.order.stage === 'served' && !tutor.order.eaten)) { this.lesson = null; this.coach.update(null, this.station); return; }
-    const now = this.lesson = tutor.lesson(this.station, this.tool);
+    const now = this.lesson = tutor.lesson(this.station, this.tool, this.bench.held === tutor.order);
     if (tutor.done || (now.step === 'score' && !this.hud.part('card'))) {
       this.endTutorial();
       this.yourTurn = true;

@@ -497,7 +497,7 @@ describe('the board at the Build station', () => {
 
   it('keeps a fried dog that has been started, whatever is tapped elsewhere', () => {
     const { bench, orders: [a, b, c] } = night();
-    expect(bench.arrive(b)).toBe(b);
+    bench.put(b);
     expect(bench.locked).toBe(false);
     touch(b);
     expect(bench.locked).toBe(true);
@@ -512,7 +512,7 @@ describe('the board at the Build station', () => {
 
   it('lets another be picked until the dog is started', () => {
     const { bench, orders: [a, b, c, d] } = night();
-    bench.arrive(a);
+    bench.put(a);
     expect(bench.rack).toEqual([b, c, d]);
     expect(bench.put(b)).toBeNull();
     expect([bench.held, bench.rack]).toEqual([b, [a, c, d]]);
@@ -523,16 +523,30 @@ describe('the board at the Build station', () => {
     expect(bench.put(a)).toBe(FINISH_THIS);
   });
 
-  it('puts one that was not started back with the others when the player leaves', () => {
+  it('never picks a fried dog for the player, or swaps the one they picked', () => {
     const { bench, orders: [a, b, c, d] } = night();
-    bench.arrive(b);
+    for (const o of [null, a, b]) expect([bench.arrive(o), bench.held]).toEqual([null, null]);
+    expect(bench.rack).toEqual([a, b, c, d]);
+    bench.put(c);
     bench.leave();
-    expect([bench.held, bench.rack]).toEqual([null, [a, b, c, d]]);
+    // Nothing is on it yet, but it is still the one they want.
+    for (const o of [null, a, c]) expect(bench.arrive(o)).toBe(c);
+    d.stage = 'prep';
+    expect([bench.arrive(d), bench.next]).toEqual([c, c]);
+  });
+
+  it('brings up the raw dog the player came for while fried ones wait', () => {
+    const { bench, orders: [a, b, c] } = night();
+    b.stage = 'prep';
+    expect([bench.arrive(b), bench.held, bench.rack]).toEqual([b, b, expect.arrayContaining([a, c])]);
+    bench.leave();
+    // Without a ticket for one, it is the player's choice.
+    expect([bench.arrive(null), bench.held]).toEqual([null, null]);
   });
 
   it('has nothing on the board once a finished dog has been sent out', () => {
     const { shift, bench, orders: [a, b] } = night();
-    bench.arrive(b);
+    bench.put(b);
     touch(b);
     expect(bench.put(a)).toBe(FINISH_THIS);
     shift.plate(b);
@@ -543,7 +557,7 @@ describe('the board at the Build station', () => {
   it('lets the next one on while a finished dog waits for its drink', () => {
     const { shift, bench, orders: [a, b] } = night();
     b.drink = newDrink({ flavor: 'milk_tea', top: null, ice: true });
-    bench.arrive(b);
+    bench.put(b);
     shift.plate(b);
     expect(bench.put(a)).toBeNull();
   });
@@ -571,10 +585,11 @@ describe('the board at the Build station', () => {
   });
 
   it('goes on to the second of two dogs after the first', () => {
-    const { shift, bench, orders: [, b, c] } = night();
+    const { shift, bench, orders: [a, b, c, d] } = night();
     b.party = c.party = [b, c];
-    bench.arrive(b);
+    bench.put(b);
     shift.plate(b);
+    a.stage = d.stage = 'served'; c.stage = 'prep';
     expect(bench.arrive(b)).toBe(c);
   });
 
@@ -585,7 +600,7 @@ describe('the board at the Build station', () => {
     a.dog = Object.assign(newDog(), { top: a.ticket.top, bottom: a.ticket.bottom });
     for (const id of [a.ticket.batter, a.ticket.coating]) startLayer(a.dog, id)!.fill(1);
     a.dog.cook = [20, 20];
-    bench.arrive(a);
+    bench.put(a);
     expect(shift.plate(a)).toBe(true);
     expect(scoreOrder(a.ticket, a.dog, 0, 0)).toMatchObject({ total: 100, mistakes: [] });
   });
@@ -618,10 +633,10 @@ describe('the board at the Build station', () => {
     // Any ticket can still be picked there.
     expect(bench.put(a)).toBeNull();
     c.dog.top = null;
-    // A fried dog that the player came with goes ahead of a half-built one.
+    // A half-built one stays, even when a fried dog has come in.
     a.dog.top = 'sausage';
     d.stage = 'finish';
-    expect(bench.arrive(d)).toBe(d);
+    expect(bench.arrive(d)).toBe(a);
   });
 
   it('gives a dog back to the fryer until it has been started', () => {
@@ -633,8 +648,11 @@ describe('the board at the Build station', () => {
     shift.pull(a);
     expect(shift.fryers[0]).toBeNull();
     // One that goes back in the oil is no longer on the board.
-    bench.arrive(a);
+    bench.put(a);
+    expect([bench.rack, bench.cooked]).toEqual([expect.not.arrayContaining([a]), expect.arrayContaining([a])]);
     shift.drop(a, 0);
+    expect(bench.held).toBeNull();
+    shift.pull(a);
     expect(bench.held).toBeNull();
     touch(b);
     expect(shift.canTakeBack(b)).toBe(false);
@@ -643,8 +661,9 @@ describe('the board at the Build station', () => {
 
   it('starts a dog that is thrown away again on the same board', () => {
     const { shift, bench, orders: [, b] } = night();
-    bench.arrive(b);
+    bench.put(b);
     touch(b);
+    expect(bench.cooked).not.toContain(b);
     shift.bin(b);
     expect([bench.held, bench.locked, b.stage]).toEqual([b, false, 'prep']);
   });

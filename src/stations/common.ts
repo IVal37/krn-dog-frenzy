@@ -55,37 +55,42 @@ const SHOWN = 9;
 const doneSpot = (i: number): Point => ({ x: DONE.x + 62, y: DONE.y + 96 + i * 48 });
 /** Where a dog lies on it, or null past the last place. */
 export function doneLanding({ bench }: App, o: Order): Landing | null {
-  const i = bench.rack.indexOf(o);
+  const i = bench.cooked.indexOf(o);
   return i >= 0 && i < SHOWN ? { at: doneSpot(i), scale: 0.25 * roomFor(o.dog) } : null;
 }
 export const doneAt = ({ bench, flying }: App, p: Point): Order | undefined =>
-  bench.rack.slice(0, SHOWN).find((o, i) => o !== flying && inside(p, DONE) && Math.abs(p.y - doneSpot(i).y) < 24);
+  bench.cooked.slice(0, SHOWN).find((o, i) => o !== flying && inside(p, DONE) && Math.abs(p.y - doneSpot(i).y) < 24);
 
 /** The same dogs at the Build station, keeping warm on a shelf on the wall until they are tapped. */
 const WARMER: Rect = { x: 14, y: 104, w: 384, h: 112 };
-const warmSpot = (i: number): Point => ({ x: WARMER.x + 76 + (i % 3) * 122, y: WARMER.y + 30 + Math.floor(i / 3) * 34 });
+/** Where each of `n` dogs lies on it, and its size. They are bigger while there are only a few. */
+const warmSpot = (i: number, n: number): Landing => (n <= 4
+  ? { at: { x: WARMER.x + 98 + (i % 2) * 186, y: WARMER.y + 32 + Math.floor(i / 2) * 48 }, scale: 0.28 }
+  : { at: { x: WARMER.x + 76 + (i % 3) * 122, y: WARMER.y + 30 + Math.floor(i / 3) * 34 }, scale: 0.2 });
 export function warmLanding({ bench }: App, o: Order): Landing | null {
   const i = bench.rack.indexOf(o);
-  return i >= 0 && i < SHOWN ? { at: warmSpot(i), scale: 0.2 * roomFor(o.dog) } : null;
+  if (i < 0 || i >= SHOWN) return null;
+  const { at, scale } = warmSpot(i, bench.rack.length);
+  return { at, scale: scale * roomFor(o.dog) };
 }
 export const warmAt = ({ bench, flying }: App, p: Point): Order | undefined =>
-  bench.rack.slice(0, SHOWN).find((o, i) => { const s = warmSpot(i); return o !== flying && Math.abs(p.x - s.x + 8) < 60 && Math.abs(p.y - s.y) < 17; });
-/** It is only there while something is on it. Dogs that can't come onto the board yet are faint. */
-export function drawWarmer(ctx: Ctx, app: App): void {
+  bench.rack.slice(0, SHOWN).find((o, i, { length }) => { const { at, scale } = warmSpot(i, length); return o !== flying && Math.abs(p.x - at.x + 8) < scale * 300 && Math.abs(p.y - at.y) < scale * 85; });
+/** It is only there while something is on it. Dogs that can't come onto the board yet are faint. It is lit up while one has to be picked. */
+export function drawWarmer(ctx: Ctx, app: App, lit: boolean): void {
   const dogs = app.bench.rack.slice(0, SHOWN);
   if (!dogs.length) return;
   steelTop(ctx, WARMER, 0.45);
-  box(ctx, WARMER, 16, undefined, STEEL_EDGE, 3);
+  box(ctx, WARMER, 16, undefined, lit ? TEAL : STEEL_EDGE, lit ? 5 : 3);
   const glow = ctx.createLinearGradient(0, WARMER.y, 0, WARMER.y + WARMER.h);
   glow.addColorStop(0, 'rgba(255,150,50,.5)'); glow.addColorStop(1, 'rgba(255,150,50,.08)');
   box(ctx, { x: WARMER.x + 5, y: WARMER.y + 5, w: WARMER.w - 10, h: WARMER.h - 10 }, 12, glow);
   dogs.forEach((o, i) => {
     if (app.flying === o) return;
-    const s = warmSpot(i);
+    const { at: s, scale } = warmSpot(i, dogs.length);
     ctx.save();
     if (app.bench.why(o)) ctx.globalAlpha = 0.45;
-    drawDog(ctx, o.dog, s.x, s.y, 0.2 * roomFor(o.dog));
-    drawNumber(ctx, app, o, s.x - 50, s.y);
+    drawDog(ctx, o.dog, s.x, s.y, scale * roomFor(o.dog));
+    drawNumber(ctx, app, o, s.x - 12 - scale * 210, s.y);
     ctx.restore();
   });
 }
@@ -109,7 +114,7 @@ export function drawDone(ctx: Ctx, app: App, lifted: Order | null, lit = false, 
   drawSymbol(ctx, 'arrow', DONE.x + 40, DONE.y + 36, 30, TEAL);
   drawPicture(ctx, 'finish', DONE.x + 96, DONE.y + 36, 1.05);
   drawTray(ctx, rackTray);
-  app.bench.rack.slice(0, SHOWN).forEach((o, i) => {
+  app.bench.cooked.slice(0, SHOWN).forEach((o, i) => {
     if (app.flying === o) return;
     const s = doneSpot(i);
     if (lifted !== o) drawDog(ctx, o.dog, s.x, s.y, 0.25 * roomFor(o.dog));
@@ -282,6 +287,15 @@ export function drawSpreadMap(ctx: Ctx, grid: Grid | null, rows: number, id: str
 }
 
 /** Shown when the selected order is not at this station: its number and a picture of where it is. */
+/** Room on the board for a dog from the shelf above. */
+export function drawGap(ctx: Ctx, cx: number, cy: number): void {
+  ctx.save();
+  ctx.setLineDash([12, 9]);
+  box(ctx, { x: cx - 150, y: cy - 46, w: 300, h: 92 }, 46, 'rgba(20,15,46,.62)', TEAL, 3);
+  ctx.restore();
+  drawSymbol(ctx, 'arrow', cx, cy, 52, AMBER, -Math.PI * 0.75);
+}
+
 export function drawEmpty(ctx: Ctx, o: Order | null, cx: number, cy: number): void {
   const w = o ? 270 : 150;
   box(ctx, { x: cx - w / 2, y: cy - 52, w, h: 104 }, 22, 'rgba(16,13,46,.88)', mix(INK, CREAM, 0.35), 2);

@@ -411,8 +411,8 @@ describe('tutorial', () => {
   it('walks through every step in order', () => {
     const { shift, o, tut } = begin();
     const seen: string[] = [];
-    const see = (station: 'order' | 'prep' | 'fry', tool: string | null = null) => {
-      const { step, go } = tut.lesson(station, tool);
+    const see = (station: 'order' | 'prep' | 'fry', tool: string | null = null, boarded = true) => {
+      const { step, go } = tut.lesson(station, tool, boarded);
       expect(go).toBeNull();
       seen.push(step);
     };
@@ -433,7 +433,7 @@ describe('tutorial', () => {
     expect(o.dog.cook).toEqual([20, 20]);
     shift.pull(o);
     expect(tut.lesson('fry', null).go).toBe('prep');
-    see('prep'); see('prep', 'ketchup'); fill(o.dog, 'ketchup');
+    see('prep', null, false); see('prep'); see('prep', 'ketchup'); fill(o.dog, 'ketchup');
     see('prep', 'ketchup'); shift.plate(o);
     shift.update(500);
     expect(shift.serve(o)!.total).toBe(100);

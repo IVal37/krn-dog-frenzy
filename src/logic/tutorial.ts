@@ -58,7 +58,7 @@ export class Tutorial {
     return true;
   }
 
-  private step(tool: string | null): StepId {
+  private step(tool: string | null, boarded: boolean): StepId {
     const { order: o } = this;
     const { dog, ticket: t } = o;
     switch (o.stage) {
@@ -76,6 +76,7 @@ export class Tutorial {
         return here ? (other ? 'pull' : 'flip') : other ? 'cook2' : 'cook1';
       }
       case 'finish':
+        if (!boarded) return 'board';
         if (!this.covered(t.finish[0])) return tool === t.finish[0] ? 'drizzle' : 'sauce';
         return 'plate';
       case 'ready':
@@ -83,7 +84,8 @@ export class Tutorial {
     }
   }
 
-  lesson(station: StationId, tool: string | null): Lesson {
+  /** `boarded` is whether the dog is on the board at the Build station, which a fried one has to be put on. */
+  lesson(station: StationId, tool: string | null, boarded = true): Lesson {
     const { order: o } = this;
     if (o.dog !== this.dog) {
       this.dog = o.dog;
@@ -91,15 +93,15 @@ export class Tutorial {
     }
     // Walking off to another station counts as having read the ticket.
     if (o.stage !== 'queue' && station !== 'order') this.readTicket = true;
-    const step = o.stage === 'prep' && !this.readTicket ? 'ticket' : this.step(tool);
+    const step = o.stage === 'prep' && !this.readTicket ? 'ticket' : this.step(tool, boarded);
     const go = step !== 'ticket' && HOME[o.stage] !== station ? HOME[o.stage] : null;
     return { step, n: STEP_IDS.indexOf(step) + 1, go };
   }
 
   /** A message when `act` is not what this step needs, or null to let it happen. */
-  refuse(act: Act, station: StationId, tool: string | null): string | null {
+  refuse(act: Act, station: StationId, tool: string | null, boarded = true): string | null {
     const { ticket: t } = this.order;
-    const { step } = this.lesson(station, tool);
+    const { step } = this.lesson(station, tool, boarded);
     const wants: Partial<Record<StepId, string>> = {
       top: t.top, bottom: t.bottom, batter: t.batter, swirl: t.batter, coating: t.coating, roll: t.coating,
       send: t.coating, sauce: t.finish[0], drizzle: t.finish[0], plate: t.finish[0],
