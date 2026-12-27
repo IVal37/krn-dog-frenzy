@@ -7,14 +7,14 @@ import type { Order } from '../logic/shift';
 import { drawBasket, drawTank, drawTape, LIFT } from '../render/basket';
 import { ALERT, AMBER, box, CREAM, ease, ellipse, INK, inside, mix, TEAL } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
-import { BURNT, drawDog, roomFor } from '../render/dog';
+import { BURNT, drawDog, halfOf, R, roomFor } from '../render/dog';
 import type { Dog } from '../logic/dog';
 import { drawCarrier } from '../render/drops';
 import type { Landing } from '../render/drops';
 import { drawPicture, drawSymbol } from '../render/icons';
 import type { Cue } from '../render/pointers';
 import { backdrop } from '../render/scene';
-import { BINS, DONE, doneAt, doneLanding, drawAlert, drawBinArea, drawDial, drawDone, drawLevels, drawNumber, drawSide, flashing, GREEN, STEEL_EDGE, steelTop } from './common';
+import { BINS, DONE, doneAt, doneLanding, drawAlert, drawBinArea, drawBar, drawDone, drawNumber, flashing, GREEN, STEEL_EDGE, steelTop } from './common';
 import type { FryAct } from './common';
 
 const SCALE = 0.52;
@@ -24,16 +24,19 @@ const HOP = 36;
 /** How long a dog takes to get from the rack into the oil. */
 const DIVE = 0.3;
 const fryerRect = (i: number): Rect => ({ x: 232 + (i % 2) * 302, y: 112 + Math.floor(i / 2) * 272, w: 292, h: 260 });
-const vatRect = (r: Rect): Rect => ({ x: r.x + 14, y: r.y + 22, w: r.w - 28, h: 108 });
-/** The dial in front of it, which is also a button. */
-const DIAL = 46;
-const dialAt = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + 200 });
+/** The oil has the top half, and the bar that says how it is doing the bottom. */
+const vatRect = (r: Rect): Rect => ({ x: r.x + 14, y: r.y + 20, w: r.w - 28, h: 124 });
+const barRect = (r: Rect): Rect => ({ x: r.x + 18, y: r.y + 206, w: r.w - 36, h: 24 });
+/** The height at which a dog lies in the oil. */
+const oilY = (r: Rect): number => r.y + 83;
+/** It lies with the side that is cooking up, so that its colour shows how done it is. */
+const rollOf = (dog: Dog): number => (dog.side === 1 ? Math.PI : 0);
 const basketRect = (vat: Rect): Rect => ({ x: vat.x + 11, y: vat.y + 10, w: vat.w - 22, h: vat.h - 20 });
 const BIN = BINS.fry;
 const RACK: Rect = { x: 14, y: 254, w: 206, h: 390 };
 const sizeOf = (dog: Dog): number => SCALE * roomFor(dog);
 /** How far into its fryer the middle of a dog lies. */
-const inFryer = (dog: Dog): number => (dog.xl ? 128 : 122);
+const inFryer = (dog: Dog): number => (dog.xl ? 130 : 127);
 
 export class FryStation implements Station {
   /** The dog under the pointer. It is lifted out once `moved`; until then letting go is a tap. */
@@ -88,7 +91,7 @@ export class FryStation implements Station {
     this.app.select(o);
     sound.dunk();
     const r = fryerRect(to);
-    for (let i = 0; i < 8; i++) fx.steam(r.x + 60 + Math.random() * 170, r.y + 90);
+    for (let i = 0; i < 8; i++) fx.steam(r.x + 60 + Math.random() * 170, oilY(r) + 10);
     if (from && !fx.calm) this.dives.set(o.id, { from, t: 0 });
     return true;
   }
@@ -127,7 +130,7 @@ export class FryStation implements Station {
       if (!moved) {
         // A second tap while it is in the air would only turn it back.
         if (this.flips.has(o.id)) return;
-        if (this.next(o) === 'out') { const r = fryerRect(o.fryer!); this.take(o, { x: r.x + inFryer(o.dog), y: r.y + 76 }); return; }
+        if (this.next(o) === 'out') { const r = fryerRect(o.fryer!); this.take(o, { x: r.x + inFryer(o.dog), y: oilY(r) }); return; }
         if (!this.app.guard({ do: 'flip' })) return;
         shift.flip(o);
         sound.flip();
@@ -153,7 +156,7 @@ export class FryStation implements Station {
 
   private splash(o: Order): void {
     const r = fryerRect(o.fryer!);
-    this.app.fx.splash(r.x + inFryer(o.dog), r.y + 80);
+    this.app.fx.splash(r.x + inFryer(o.dog), oilY(r) + 4);
   }
 
   update(dt: number): void {
@@ -170,7 +173,7 @@ export class FryStation implements Station {
       this.steamIn = 0.16;
       this.app.shift.fryers.forEach((o, i) => {
         const r = fryerRect(i);
-        if (o) this.app.fx.steam(r.x + 40 + Math.random() * 210, r.y + 66, Math.max(...o.dog.cook) > BURNT);
+        if (o) this.app.fx.steam(r.x + 40 + Math.random() * 210, oilY(r) - 14, Math.max(...o.dog.cook) > BURNT);
       });
     }
     this.lifts = this.app.shift.fryers.map((_, i) => (this.app.fx.calm ? this.raised(i) : ease(this.lifts[i] ?? 1, this.raised(i), dt, 11)));
@@ -180,8 +183,8 @@ export class FryStation implements Station {
   cue(step: StepId, o: Order): Cue | null {
     if (step === 'drop') return { kind: 'tap', at: this.rackSpot(this.app.shift.at('rack').indexOf(o)) };
     if (o.fryer === null) return null;
-    if (step === 'flip' || step === 'pull') return { kind: 'tap', at: dialAt(fryerRect(o.fryer)) };
-    // While it cooks, the green part of the dial flashes.
+    if (step === 'flip' || step === 'pull') { const r = fryerRect(o.fryer); return { kind: 'tap', at: { x: r.x + inFryer(o.dog), y: oilY(r) + 12 } }; }
+    // While it cooks, the green on the bar flashes.
     return { kind: 'look' };
   }
 
@@ -208,7 +211,7 @@ export class FryStation implements Station {
 
     if (this.carry?.moved) {
       const { o, at } = this.carry;
-      drawDog(ctx, o.dog, at.x, at.y, sizeOf(o.dog) * this.app.trash.fit, o.stage === 'frying' && o.dog.side === 0 ? Math.PI : 0);
+      drawDog(ctx, o.dog, at.x, at.y, sizeOf(o.dog) * this.app.trash.fit, o.stage === 'frying' ? rollOf(o.dog) : 0);
     }
   }
 
@@ -249,25 +252,32 @@ export class FryStation implements Station {
       const ready = dropHere || shift.at('rack').length > 0;
       ctx.save();
       ctx.setLineDash([12, 9]);
-      box(ctx, { x: r.x + 34, y: vat.y + 31 - up * LIFT, w: 180, h: 46 }, 23, dropHere ? 'rgba(46,230,214,.55)' : 'rgba(255,243,220,.3)', INK, 3);
+      box(ctx, { x: r.x + 34, y: oilY(r) - 23 - up * LIFT, w: 180, h: 46 }, 23, dropHere ? 'rgba(46,230,214,.55)' : 'rgba(255,243,220,.3)', INK, 3);
       ctx.restore();
       const bob = ready && !fx.calm ? Math.sin(clock * 7) * 5 : 0;
-      if (ready) drawSymbol(ctx, 'arrow', r.x + 124, vat.y + 54 - up * LIFT + bob, 34, INK, Math.PI / 2);
+      if (ready) drawSymbol(ctx, 'arrow', r.x + 124, oilY(r) - up * LIFT + bob, 34, INK, Math.PI / 2);
       return;
     }
     const { dog } = o;
-    const act = this.next(o);
     if (!held) {
       // From 1 as it leaves the oil to 0 as it lands.
       const flip = (this.flips.get(o.id) ?? 0) / FLIP;
       const hop = Math.sin(flip * Math.PI);
       const dive = this.dives.get(o.id);
       const k = dive ? Math.min(1, dive.t / DIVE) : 1;
-      const at = { x: r.x + inFryer(dog), y: vat.y + 54 - up * LIFT + (fx.calm ? 0 : Math.sin(clock * 5 + i) * 2) - hop * HOP };
+      const at = { x: r.x + inFryer(dog), y: oilY(r) - up * LIFT + (fx.calm ? 0 : Math.sin(clock * 5 + i) * 2) - hop * HOP };
       if (dive) { at.x = dive.from.x + (at.x - dive.from.x) * k; at.y = dive.from.y + (at.y - dive.from.y) * k - Math.sin(k * Math.PI) * 60; }
       // It rocks from side to side when it wants turning.
       const rock = due && !flip && !fx.calm ? Math.sin(clock * 9) * 0.055 : 0;
-      drawDog(ctx, dog, at.x, at.y, sizeOf(dog) * (1 + hop * 0.12), (dog.side === 0 ? Math.PI : 0) - flip * flip * (3 - 2 * flip) * Math.PI + rock * 5);
+      // Pale foam round it, so that its colour stands out from the oil.
+      if (k === 1 && !hop) {
+        const [hw, hh] = [halfOf(dog) * sizeOf(dog), R * sizeOf(dog)];
+        for (const [out, a] of [[13, 0.22], [7, 0.5]]) box(ctx, { x: at.x - hw - out, y: at.y - hh - out, w: (hw + out) * 2, h: (hh + out) * 2 }, hh + out, `rgba(255,240,196,${a * (1 - up)})`);
+      }
+      // All of it goes by the side that is cooking. The other one is only seen as it turns over.
+      const cook: Dog['cook'] = [now, now];
+      cook[dog.side ? 0 : 1] += (dog.cook[dog.side ? 0 : 1] - now) * Math.sqrt(flip);
+      drawDog(ctx, { ...dog, cook }, at.x, at.y, sizeOf(dog) * (1 + hop * 0.12), rollOf(dog) * k - flip * flip * (3 - 2 * flip) * Math.PI + rock * 5);
       if (k === 1) for (let b = 0; b < 16; b++) {
         const t = (clock * (0.9 + (b % 5) * 0.2) + b * 0.37) % 1;
         const bx = vat.x + 14 + ((b * 47) % (vat.w - 28));
@@ -277,16 +287,9 @@ export class FryStation implements Station {
       ctx.globalAlpha = 1;
     }
     drawNumber(ctx, this.app, o, r.x + 20, r.y + 20);
-    // With the lights out there is nothing to go by but the colour they asked for.
-    if (dark) { box(ctx, { x: r.x + r.w - 76, y: r.y + 7, w: 66, h: 30 }, 9, CREAM, INK, 2); drawLevels(ctx, r.x + r.w - 43, r.y + 22, 52, 21, level); }
-    if (due && this.app.has('baskets')) drawAlert(ctx, r.x + r.w - 22, r.y + 22, fx.calm ? 0 : beat);
+    if (due && this.app.has('baskets')) drawAlert(ctx, r.x + r.w - 14, r.y + 12, fx.calm ? 0 : beat);
 
-    const d = dialAt(r);
-    // The side that went in first is on the left.
-    for (const [side, x] of [[1, d.x - 92], [0, d.x + 92]] as const) {
-      drawSide(ctx, x, d.y, dog.cook[side], dog.side === side && !held, !dark && Math.abs(dog.cook[side] - BALANCE.fry.target[level]) <= zones.perfect, fx.calm ? 0.3 : clock);
-    }
     const learning = o.guided && !!teaching && ['cook1', 'cook2'].includes(teaching);
-    drawDial(ctx, d.x, d.y, DIAL, { secs: now, level, zones, act, dark, flash: learning ? flashing(clock, fx.calm) : undefined, pulse: beat });
+    drawBar(ctx, barRect(r), { cook: dog.cook, side: dog.side, level, zones, dark, flash: learning ? flashing(clock, fx.calm) : undefined, pulse: beat });
   }
 }

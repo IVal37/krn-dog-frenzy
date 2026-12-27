@@ -142,7 +142,7 @@ export function findMistakes(ticket: Ticket, dog: Dog): Mistake[] {
 
 export function scoreOrder(
   ticket: Ticket, dog: Dog, takeWait: number, fulfilWait: number,
-  opts: { exact?: boolean; perks?: Pick<Perks, 'wait' | 'queue' | 'green'>; weights?: typeof BALANCE.weights; extras?: number[] } = {},
+  opts: { exact?: boolean; perks?: Pick<Perks, 'wait' | 'queue' | 'green'>; weights?: typeof BALANCE.weights; drink?: number | null } = {},
 ): Score {
   const spread = spreadScore(ticket, dog);
   const fry = fryScore(dog, ticket.fry, opts.exact, opts.perks?.green);
@@ -150,20 +150,20 @@ export function scoreOrder(
   const mistakes = findMistakes(ticket, dog);
   const w = opts.weights ?? BALANCE.weights;
   const lost = mistakes.reduce((sum, m) => sum + m.points, 0);
-  const { share } = BALANCE.extras;
-  const extras = opts.extras ?? [];
-  const dogs = spread * w.spread + fry * w.fry + speed * w.speed - lost;
-  const total = Math.max(0, Math.round(dogs * (1 - share * extras.length) + extras.reduce((sum, e) => sum + e * share, 0)));
+  const { share } = BALANCE.drinks;
+  const drink = opts.drink ?? null;
+  const own = spread * w.spread + fry * w.fry + speed * w.speed - lost;
+  const total = Math.max(0, Math.round(drink === null ? own : own * (1 - share) + drink * share));
   return { spread, fry, speed, mistakes, total };
 }
 
-/** `extras` are the scores of any drinks and sides, which add a little each. */
+/** `drink` is the score of any drink that went with it, which adds a little. */
 export function tipFor(
-  score: number, opts: { closer?: boolean; regular?: boolean; xl?: boolean; extras?: number[]; perks?: Pick<Perks, 'tip' | 'closerTip'> } = {},
+  score: number, opts: { closer?: boolean; regular?: boolean; xl?: boolean; drink?: number | null; perks?: Pick<Perks, 'tip' | 'closerTip'> } = {},
 ): number {
   const t = BALANCE.tips;
   if (score < t.minScore) return 0;
-  const more = (opts.extras ?? []).reduce((sum, e) => sum + (e / 100) * BALANCE.extras.tip, 0);
+  const more = ((opts.drink ?? 0) / 100) * BALANCE.drinks.tip;
   const tip = (t.max * (score / 100) * (opts.xl ? BALANCE.xl.tip : 1) * (opts.closer ? t.closer * (opts.perks?.closerTip ?? 1) : 1) + more) *
     (opts.regular ? t.regular : 1) * (opts.perks?.tip ?? 1);
   return Math.round(tip * 100) / 100;

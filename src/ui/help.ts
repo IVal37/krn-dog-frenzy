@@ -5,7 +5,7 @@ import { picture, symbol } from '../render/icons';
 import { h } from './h';
 import { moving } from './motion';
 
-const TABS: [HelpTab, string][] = [['order', 'Order'], ['prep', 'Build'], ['fry', 'Fry'], ['extras', 'Extras'], ['scoring', 'Scoring']];
+const TABS: [HelpTab, string][] = [['order', 'Order'], ['prep', 'Build'], ['fry', 'Fry'], ['drinks', 'Drinks'], ['scoring', 'Scoring']];
 
 function scoring(): HTMLElement {
   const { weights: w, penalty: p, speed: s, stars } = BALANCE;
@@ -23,10 +23,10 @@ function scoring(): HTMLElement {
       h('p', {}, `${stars.gainAt} or more earns a star. Below ${stars.loseBelow} loses one. ${stars.max} stars makes a regular, who tips more.`)));
 }
 
-/** Everything the tutorial teaches, one tab per station, mostly in moving pictures. `extras` is whether that one has opened. */
-export function helpScreen(open: HelpTab, extras: boolean, close: () => void): HTMLElement {
+/** Everything the tutorial teaches, one tab per station, mostly in moving pictures. `drinks` is whether that one has opened. */
+export function helpScreen(open: HelpTab, drinks: boolean, close: () => void): HTMLElement {
   const body = h('div', { class: 'help-body' });
-  const tabs = TABS.filter(([id]) => extras || id !== 'extras').map(([id, name]) => ({ id, btn: h('button', { class: `tab ${id}`, onclick: () => show(id) }, picture(id === 'scoring' ? 'star' : id, 38), h('span', {}, name)) }));
+  const tabs = TABS.filter(([id]) => drinks || id !== 'drinks').map(([id, name]) => ({ id, btn: h('button', { class: `tab ${id}`, onclick: () => show(id) }, picture(id === 'scoring' ? 'star' : id, 38), h('span', {}, name)) }));
 
   const show = (id: HelpTab) => {
     for (const t of tabs) {

@@ -20,5 +20,5 @@ export const CATCH_NEWS = [
 /** Easy to tell apart when they are falling. */
 export const FALLING = [
   'sausage', 'mozzarella', 'cheddar', 'squid_ink', 'sweet_potato', 'cornflakes', 'ketchup', 'mustard',
-  'spicy_mayo', 'garlic_mayo', 'green_onion', 'cinnamon', 'cheese_powder', 'hot_chips',
+  'wasabi_mayo', 'garlic_mayo', 'green_onion', 'cinnamon', 'cheese_powder', 'crispy_onion',
 ];

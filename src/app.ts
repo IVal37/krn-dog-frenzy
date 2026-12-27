@@ -10,7 +10,7 @@ import type { Ctx, Point, Rect } from './render/draw';
 import type { Cue } from './render/pointers';
 
 /** `prep` is the Build station, where dogs are put together and finished. */
-export type StationId = 'order' | 'prep' | 'fry' | 'extras';
+export type StationId = 'order' | 'prep' | 'fry' | 'drinks';
 
 /** Where a dog can be dropped: on to its next station, or in the trash. */
 export type DropArea = 'on' | 'trash';

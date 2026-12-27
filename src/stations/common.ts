@@ -147,60 +147,103 @@ export function drawLevels(ctx: Ctx, cx: number, cy: number, w: number, h: numbe
 export const flashing = (t: number, calm: boolean): number => (calm ? 0.8 : (1 - Math.cos(t * 8)) / 2);
 
 export const GREEN = '#2fc56d';
-const FROM = Math.PI * 0.75;
-const SWEEP = Math.PI * 1.5;
-
 /** What tapping a fryer does next. */
 export type FryAct = 'flip' | 'out';
-export interface DialLook { secs: number; level: FryLevel; zones: FryZones; act: FryAct; dark?: boolean; flash?: number; pulse?: number }
+export interface BarLook {
+  /** How long each side has had, and which one is in the oil. */
+  cook: [number, number]; side: 0 | 1;
+  level: FryLevel; zones: FryZones;
+  /** With the lights out it only shows what was ordered, and the colour of each side. */
+  dark?: boolean;
+  /** Lights the green up, from 0 to 1, to point it out. */
+  flash?: number;
+  /** Swells the mark for what to do now. */
+  pulse?: number;
+  /** Leaves the marks out, where there is no room for them. */
+  bare?: boolean;
+  /** Leaves out the pointer. */
+  still?: boolean;
+}
+const RAW = '#fff0c8';
 
-/**
- * The one thing to watch on a fryer. The white marker runs round to the green, which sits where they ordered it, and the
- * middle is a button for the next thing to do. It lights up green in time, and red once it is late. `flash` lights the
- * green part up, from 0 to 1, to point it out, and `pulse` swells the button.
- */
-export function drawDial(ctx: Ctx, x: number, y: number, r: number, { secs, level, zones, act, dark = false, flash, pulse = 0 }: DialLook): void {
-  const { target, end } = BALANCE.fry;
-  const at = (s: number) => FROM + (Math.min(end, Math.max(0, s)) / end) * SWEEP;
-  const wide = r * 0.27;
-  const mid = r - wide / 2 - r * 0.05;
-  const arc = (from: number, to: number, color: string, line: number) => { ctx.beginPath(); ctx.arc(x, y, mid, at(from), at(to)); ctx.strokeStyle = color; ctx.lineWidth = line; ctx.stroke(); };
-  ctx.save();
-  ctx.lineCap = 'butt';
-  ellipse(ctx, x, y + r * 0.06, r + 5, r + 5, 'rgba(20,15,46,.35)');
-  ellipse(ctx, x, y, r + 4, r + 4, INK);
-  ellipse(ctx, x, y, r, r, '#2a2560');
-  const from = target[level] - zones.perfect, to = target[level] + zones.perfect;
-  const due = !dark && secs >= from;
-  const late = !dark && secs > to;
-  arc(0, end, '#5a54a3', wide);
-  if (!dark) {
-    arc(BURNT, end, '#b3213a', wide);
-    arc(from, to, INK, wide + 7);
-    arc(from + 0.35, to - 0.35, flash === undefined ? GREEN : mix('#1c7d45', '#8dffb9', flash), wide + 3 + (flash ?? 0) * 4);
-    const a = at(secs);
-    ctx.lineCap = 'round';
-    for (const [color, line] of [[INK, r * 0.2], ['#ffffff', r * 0.1]] as const) {
-      ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * (mid - wide * 0.62), y + Math.sin(a) * (mid - wide * 0.62)); ctx.lineTo(x + Math.cos(a) * (mid + wide * 0.72), y + Math.sin(a) * (mid + wide * 0.72));
-      ctx.strokeStyle = color; ctx.lineWidth = line; ctx.stroke();
-    }
-  }
-  const button = r * 0.62 * (1 + (due ? pulse * 0.1 : 0));
-  ellipse(ctx, x, y, button + 3, button + 3, INK);
-  ellipse(ctx, x, y, button, button, late ? ALERT : due ? GREEN : '#443e8f');
-  drawSymbol(ctx, act === 'flip' ? 'flip' : 'arrow', x, y, button * (act === 'flip' ? 1.45 : 1.2), due || dark ? '#ffffff' : '#a7a1de', act === 'flip' ? 0 : -Math.PI / 2);
-  ctx.restore();
+/** Where the green of one side is on a bar. The side that goes in first has the left half. */
+export function barSpot(r: Rect, side: 0 | 1, secs: number): number {
+  const half = (r.w - 6) / 2;
+  return r.x + (side ? 0 : half + 6) + (Math.min(BALANCE.fry.end, Math.max(0, secs)) / BALANCE.fry.end) * half;
 }
 
-/** One side of a dog, in the colour it has reached. It gets a check once it is just as they ordered it, and bubbles while it is in the oil. */
-export function drawSide(ctx: Ctx, x: number, y: number, secs: number, inOil: boolean, good: boolean, t: number): void {
-  const s = inOil ? 1.12 : 0.92;
-  if (inOil) for (let i = 0; i < 5; i++) { const k = (t * 0.9 + i * 0.37) % 1; ctx.globalAlpha = 1 - k; ellipse(ctx, x - 24 + i * 12, y + 24 - k * 8, 2.5 + k * 2, 2.5 + k * 2, '#ffe3a0'); }
-  ctx.globalAlpha = 1;
-  box(ctx, { x: x - 33 * s, y: y - 14 * s, w: 66 * s, h: 28 * s }, 14 * s, cookColor('#fff0c8', secs), INK, 3);
-  box(ctx, { x: x - 22 * s, y: y - 9 * s, w: 36 * s, h: 4.5 * s }, 2.2 * s, 'rgba(255,255,255,.35)');
-  if (good) drawPicture(ctx, 'check', x + 26 * s, y - 13 * s, 0.56);
-  else if (secs > BURNT) drawPicture(ctx, 'flame', x + 26 * s, y - 13 * s, 0.56);
+/** A white tick for a round mark of this size. */
+export function drawTick(ctx: Ctx, x: number, y: number, size: number): void {
+  ctx.beginPath(); ctx.moveTo(x - size * 0.46, y + size * 0.04); ctx.lineTo(x - size * 0.1, y + size * 0.4); ctx.lineTo(x + size * 0.5, y - size * 0.36);
+  ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = size * 0.3; ctx.stroke();
+}
+/** The pointer on a bar, `u` being how big everything on it is. */
+function drawPin(ctx: Ctx, r: Rect, x: number, u: number): void {
+  const pin = new Path2D(`M${x - 1.8 * u} ${r.y - 8 * u}h${3.6 * u}V${r.y + r.h + 4 * u}l${8.4 * u} ${13 * u}h${-20.4 * u}l${8.4 * u} ${-13 * u}z`);
+  ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 3.6 * u; ctx.stroke(pin); ctx.fillStyle = '#ffffff'; ctx.fill(pin);
+}
+
+/**
+ * The one thing to watch on a fryer. It runs from left to right: the first side as far as the flip, then the second as
+ * far as done. What is filled is the very colour the dog has reached, and the green is where they ordered it.
+ */
+export function drawBar(ctx: Ctx, r: Rect, { cook, side: now, level, zones, dark = false, flash, pulse = 0, bare = false, still = false }: BarLook): void {
+  const { target, end } = BALANCE.fry;
+  const u = r.h / 24;
+  const half = (r.w - 6) / 2;
+  const [from, to] = [target[level] - zones.perfect, target[level] + zones.perfect];
+  ctx.save();
+  box(ctx, { x: r.x - 5 * u, y: r.y - 5 * u, w: r.w + 10 * u, h: r.h + 12 * u }, 13 * u, 'rgba(20,15,46,.4)');
+  box(ctx, { x: r.x - 4 * u, y: r.y - 4 * u, w: r.w + 8 * u, h: r.h + 8 * u }, 11 * u, INK);
+  for (const side of [1, 0] as const) {
+    const x = barSpot(r, side, 0);
+    const shape = { x, y: r.y, w: half, h: r.h };
+    const corners = side ? [8 * u, 2 * u, 2 * u, 8 * u] : [2 * u, 8 * u, 8 * u, 2 * u];
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(shape.x, shape.y, shape.w, shape.h, corners); ctx.clip();
+    ctx.fillStyle = dark ? cookColor(RAW, cook[side]) : '#2a1f3c'; ctx.fillRect(x, r.y, half, r.h);
+    if (!dark) {
+      const run = ctx.createLinearGradient(x, 0, x + half, 0);
+      for (let i = 0; i <= 12; i++) run.addColorStop(i / 12, cookColor(RAW, (i / 12) * end));
+      ctx.fillStyle = run;
+      // What is still to come is faint, and red where it burns.
+      ctx.globalAlpha = 0.5; ctx.fillRect(x, r.y, half, r.h);
+      const burn = barSpot(r, side, BURNT);
+      ctx.globalAlpha = 0.85; ctx.fillStyle = '#b3213a'; ctx.fillRect(burn, r.y, x + half - burn, r.h);
+      ctx.globalAlpha = 1; ctx.fillStyle = cookColor(RAW, cook[side]); ctx.fillRect(x, r.y, barSpot(r, side, cook[side]) - x, r.h);
+      ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(x, r.y + 3 * u, half, 4 * u);
+    }
+    ctx.restore();
+  }
+  if (dark) { drawLevels(ctx, r.x + r.w / 2, r.y + r.h / 2, r.h * 4, r.h * 1.5, level); ctx.restore(); return; }
+  for (const side of [1, 0] as const) {
+    const other = side ? 0 : 1;
+    const inOil = side === now;
+    const due = inOil && cook[side] >= from;
+    const late = cook[side] > to;
+    const good = !late && cook[side] >= from;
+    const [a, b] = [barSpot(r, side, from), barSpot(r, side, to)];
+    const mid = (a + b) / 2;
+    const up = r.y - 25 * u;
+    const lit = inOil && flash !== undefined ? mix('#1c7d45', '#8dffb9', flash) : GREEN;
+    box(ctx, { x: a - 2.5 * u, y: r.y - 6 * u, w: b - a + 5 * u, h: r.h + 12 * u }, 4 * u, INK);
+    if (!bare) box(ctx, { x: mid - 4 * u, y: up, w: 8 * u, h: 22 * u }, 0, INK);
+    box(ctx, { x: a, y: r.y - 3.5 * u, w: b - a, h: r.h + 7 * u }, 2.5 * u, lit);
+    if (bare) continue;
+    // Flip first, then done. It is the other way round for someone who turns it back to finish the first side.
+    const last = inOil ? cook[other] >= target[level] - zones.perfect : side === 0;
+    const size = 16 * u * (1 + (due ? pulse * 0.14 : 0));
+    ellipse(ctx, mid, up, size + 3 * u, size + 3 * u, INK);
+    ellipse(ctx, mid, up, size, size, due && late ? ALERT : due || good ? GREEN : flash !== undefined && inOil ? mix('#443e8f', GREEN, flash) : '#554dab');
+    if (last) drawTick(ctx, mid, up, size);
+    else drawSymbol(ctx, 'flip', mid, up, size * 1.5, '#ffffff');
+    if (!inOil && cook[side] > BURNT) drawPicture(ctx, 'flame', mid + 14 * u, up - 8 * u, 0.5 * u);
+    else if (!inOil && good && !last) drawPicture(ctx, 'check', mid + 14 * u, up - 8 * u, 0.46 * u);
+  }
+  if (still) { ctx.restore(); return; }
+  // Where it has got to.
+  drawPin(ctx, r, barSpot(r, now, cook[now]), u);
+  ctx.restore();
 }
 
 /** The dog's surface laid flat: dark is bare, teal is covered, and pink with a line is too much. `id` is what is going on. */

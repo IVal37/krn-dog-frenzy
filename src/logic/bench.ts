@@ -1,5 +1,5 @@
 import { isEmpty } from './dog';
-import { orderOf } from './shift';
+import { orderOf, toMake } from './shift';
 import type { Order, Shift } from './shift';
 
 /** Whether a dog is worked on at the Build station: raw ones waiting for their fillings, batter and coating, and fried ones for the rest. */
@@ -56,6 +56,13 @@ export class Bench {
 
   /** What to go back to once something has been served: the dog left half done. */
   get unfinished(): Order | null { const o = this.held; return o && begun(o) ? o : null; }
+
+  /** The earliest order with something left to do: what to get on with once one has been sent out. */
+  get next(): Order | null {
+    const o = this.shift.tickets.filter((x) => x.stage !== 'ready' || toMake(x)).sort((a, b) => a.id - b.id)[0] ?? null;
+    // Its turn on the board comes after the dog that is being finished there.
+    return o && onBuild(o) && this.why(o) ? this.held : o;
+  }
 
   /** Walking off leaves a dog that has been started on the board. Any other goes back to wait with the rest. */
   leave(): void { if (!this.unfinished) this.on = null; }

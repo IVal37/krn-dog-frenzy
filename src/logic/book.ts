@@ -11,7 +11,7 @@ export interface Book {
   /** Customers: orders served, and the best score. */
   visits: Record<string, number>;
   best: Record<string, number>;
-  /** Ingredients, drinks and sides: orders with one in, and how many of those were good. */
+  /** Ingredients, and what goes in drinks: orders with one in, and how many of those were good. */
   used: Record<string, number>;
   good: Record<string, number>;
   /** Nights: the best average. */

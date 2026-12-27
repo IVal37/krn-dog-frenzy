@@ -8,13 +8,13 @@ export const BALANCE = {
   /** How much on a patch counts as even. Rolling goes round and round, so it takes much more to overdo it: `rolled` is the limit there. */
   spread: { low: 0.6, high: 1.4, rolled: 1.9 },
   fry: {
-    target: { light: 22, golden: 30, extra: 38 } as Record<FryLevel, number>,
+    target: { light: 15, golden: 20, extra: 25 } as Record<FryLevel, number>,
     /** Every doneness bar is the same: raw, then a part this long centred on each target, then burnt up to `end`. */
-    part: 8,
-    end: 50,
+    part: 5,
+    end: 30,
     /** Seconds away from the target, either way: full marks, then nearly right, then raw or burnt. */
-    zones: { perfect: 3, near: 10, zero: 18 },
-    closerZones: { perfect: 1.5, near: 7, zero: 14 },
+    zones: { perfect: 2.5, near: 6, zero: 11 },
+    closerZones: { perfect: 1.25, near: 4.5, zero: 9 },
     /** What is left of the score at the edge of nearly right. */
     nearScore: 70,
   },
@@ -45,20 +45,13 @@ export const BALANCE = {
    * the score a regular wants before they share a recipe. `tip` is a share on top, and the rest multiply.
    */
   special: { orders: 2, many: 3, manyFrom: 7, offerAt: 90, tip: 0.5, points: 2, wait: 1.5, green: 1.4 },
-  /** Drinks and sides. `share` is how much of the score each one is worth, and `tip` the most it adds in dollars. */
-  extras: {
-    days: { drinks: 8, sides: 12, both: 16, drinkSteps: 24, sideSteps: 28 },
-    chance: 0.34, bothChance: 0.35, share: 0.1, tip: 1.5, seconds: 20,
-    ice: 3, iceEvery: 0.5,
-    /** Seconds to fill a cup, where the line is, and how far from it still scores in full, or at all. Below `least` it isn't a drink yet. */
-    pour: { seconds: 5, line: 0.82, full: 0.04, zero: 0.35, least: 0.3 },
-    /** Sides warm up on their own. They are ready at `target` and stay perfect for `window` seconds. `early` and `late` are how far outside that scores nothing. */
-    cook: { target: 12, window: 8, early: 10, late: 18, least: 4 },
-    burners: 2,
-    /** How many times across makes the ideal amount of topping, and how much must be on before it can be finished. `travel` and `gap` are pixels and seconds between shaker sounds. */
-    shake: { passes: 4, sigma: 0.1, travel: 32, gap: 0.04, least: 0.7 },
-    /** Letting go finishes it once it is this even in percent, or has this much on. */
-    good: 80, plenty: 1.15,
+  /** `chance` is how likely a regular is to want a drink, `share` how much of the score it is worth, `tip` the most it adds in dollars, and `seconds` how much longer they wait for it. */
+  drinks: {
+    chance: 0.38, share: 0.1, tip: 1.5, seconds: 20,
+    /** Seconds to fill a cup, where the line is, and how far from it still scores in full, or at all. */
+    pour: { seconds: 5, line: 0.82, full: 0.06, zero: 0.35 },
+    /** Points off a drink for each thing that isn't what they asked for. */
+    wrong: { flavor: 45, top: 30, ice: 25 },
   },
   /** One customer who wants two dogs. */
   party: { day: 18, chance: 0.34, seconds: 75, bonus: 0.2, goodAt: 80 },
@@ -121,10 +114,10 @@ export const BALANCE = {
      * the closer. After the last line, days follow rank and never drop below its customer count.
      */
     early: [
-      { customers: 2, gap: 45 },
-      { customers: 3, gap: 75 },
-      { customers: 4, gap: 60 },
-      { customers: 5, gap: 50 },
+      { customers: 2, gap: 36 },
+      { customers: 3, gap: 60 },
+      { customers: 4, gap: 48 },
+      { customers: 5, gap: 40 },
     ],
     /** Closers need both this day and this rank. */
     closerDay: 3,
@@ -134,8 +127,8 @@ export const BALANCE = {
     ranksPerExtra: 3,
     maxCustomers: 8,
     firstArrival: 1.5,
-    slowGap: 45,
-    fastGap: 35,
+    slowGap: 37,
+    fastGap: 31,
     fastGapRank: 16,
     /** With nobody in the stall, the next customer turns up this soon. */
     idleGap: 3,

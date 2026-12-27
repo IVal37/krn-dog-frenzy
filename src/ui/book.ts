@@ -1,10 +1,9 @@
-import { BALANCE } from '../data/balance';
 import { page, PAGES } from '../data/book';
 import type { PageId } from '../data/book';
 import { BOOSTS } from '../data/boosts';
 import { CLOSERS, customer, CUSTOMERS } from '../data/customers';
 import { decor, SPOTS } from '../data/decor';
-import { extraItem, isExtra } from '../data/extras';
+import { drinkPart, isDrinkPart } from '../data/drinks';
 import { FESTIVALS } from '../data/festivals';
 import { GIFTS } from '../data/gifts';
 import { guest } from '../data/guests';
@@ -31,7 +30,7 @@ const everyone = [...CUSTOMERS, ...CLOSERS];
 export function met(save: Save, on: PageId, id: string): boolean {
   switch (on) {
     case 'customers': case 'gossip': return id in save.stars || id in save.book.visits;
-    case 'food': return isExtra(id) ? extraItem(id).day <= save.day : rankFor(id) <= save.rank;
+    case 'food': return isDrinkPart(id) ? drinkPart(id).day <= save.day : rankFor(id) <= save.rank;
     case 'nights': return id in save.book.nights;
     case 'specials': return save.recipes.includes(id);
   }
@@ -40,7 +39,7 @@ export function met(save: Save, on: PageId, id: string): boolean {
 export function entryName(on: PageId, id: string): string {
   switch (on) {
     case 'customers': case 'gossip': return customer(id).name;
-    case 'food': return isExtra(id) ? extraItem(id).name : item(id).name;
+    case 'food': return isDrinkPart(id) ? drinkPart(id).name : item(id).name;
     case 'nights': return [...FESTIVALS, ...TWISTS].find((n) => n.id === id)!.name;
     case 'specials': return RECIPES[id].name;
   }
@@ -67,7 +66,7 @@ const fact = (name: string, value: string | HTMLElement) => h('div', {}, h('dt',
 function details(save: Save, on: PageId, id: string): HTMLElement[] {
   const { book } = save;
   if (!met(save, on, id)) {
-    const how = { customers: 'You haven’t met them yet.', gossip: 'You haven’t met them yet.', food: on !== 'food' ? '' : isExtra(id) ? `Arrives on day ${extraItem(id).day}.` : `Unlocks at rank ${rankFor(id)}.`, nights: 'You haven’t worked one of these yet.', specials: 'A five-star customer who loves their dog may share this.' }[on];
+    const how = { customers: 'You haven’t met them yet.', gossip: 'You haven’t met them yet.', food: on !== 'food' ? '' : isDrinkPart(id) ? `Arrives on day ${drinkPart(id).day}.` : `Unlocks at rank ${rankFor(id)}.`, nights: 'You haven’t worked one of these yet.', specials: 'A five-star customer who loves their dog may share this.' }[on];
     return [h('h3', {}, '???'), h('p', {}, how)];
   }
   const { now, goal } = progressOn(save, on, id);
@@ -87,11 +86,11 @@ function details(save: Save, on: PageId, id: string): HTMLElement[] {
         toGo];
     }
     case 'food': {
-      const extra = isExtra(id) ? extraItem(id) : null;
+      const part = isDrinkPart(id) ? drinkPart(id) : null;
       const fans = everyone.filter((c) => c.id in save.stars && itemsOn(recipeTicket(c.id)).includes(id));
-      const kind = extra ? (extra.kind === 'drink' ? 'Drink' : 'Side') : item(id).category[0].toUpperCase() + item(id).category.slice(1);
-      return [name, h('p', {}, extra ? `${kind}. Topped with ${extra.top.name.toLowerCase()} from day ${extra.kind === 'drink' ? BALANCE.extras.days.drinkSteps : BALANCE.extras.days.sideSteps}.` : kind),
-        ...(extra ? [] : [h('div', {}, h('small', {}, 'Loved by'), fans.length ? h('span', { class: 'fans' }, ...fans.slice(0, 6).map((c) => { const p = portrait(c.look); p.title = c.name; return p; }), fans.length > 6 && `+${fans.length - 6}`) : h('p', {}, 'Nobody you know, yet'))]),
+      const kind = part ? (part.kind === 'flavor' ? 'Drink' : 'Drink topping') : item(id).category[0].toUpperCase() + item(id).category.slice(1);
+      return [name, h('p', {}, kind),
+        ...(part ? [] : [h('div', {}, h('small', {}, 'Loved by'), fans.length ? h('span', { class: 'fans' }, ...fans.slice(0, 6).map((c) => { const p = portrait(c.look); p.title = c.name; return p; }), fans.length > 6 && `+${fans.length - 6}`) : h('p', {}, 'Nobody you know, yet'))]),
         h('dl', {}, fact('Orders with it', String(book.used[id] ?? 0)), fact('Scored 90 or more', String(book.good[id] ?? 0))), toGo];
     }
     case 'nights': {

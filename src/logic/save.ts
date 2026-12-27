@@ -6,6 +6,7 @@ import type { StallLook } from '../data/decor';
 import { GIFTS } from '../data/gifts';
 import { PAGES } from '../data/book';
 import { RECIPES } from '../data/recipes';
+import { RETIRED } from '../data/upgrades';
 import { newBook, stampKey } from './book';
 import type { Book } from './book';
 
@@ -82,6 +83,7 @@ export function parseSave(text: string | null): Save | null {
       return null;
     const known = <T extends string>(v: unknown, ok: (id: T) => boolean): T[] =>
       Array.isArray(v) ? [...new Set(v as T[])].filter((id) => typeof id === 'string' && ok(id)) : [];
+    const upgrades = Array.isArray(d.upgrades) ? d.upgrades : [];
     const isBoost = (id: string) => BOOSTS.some((b) => b.id === id);
     const owned = known<string>(d.decor, (id) => !!decor(id));
     const gifts = known<string>(d.gifts, (id) => Object.hasOwn(GIFTS, id));
@@ -106,7 +108,8 @@ export function parseSave(text: string | null): Save | null {
       heard: counts(d.heard),
       book: parseBook(d.book),
       stars: d.stars && typeof d.stars === 'object' ? d.stars : {},
-      upgrades: Array.isArray(d.upgrades) ? d.upgrades : [],
+      upgrades: upgrades.filter((id) => !(id in RETIRED)),
+      money: d.money + upgrades.reduce((sum, id) => sum + (RETIRED[id] ?? 0), 0),
     };
   } catch {
     return null;

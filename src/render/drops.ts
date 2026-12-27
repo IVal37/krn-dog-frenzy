@@ -72,7 +72,8 @@ export class Flight {
   private t: number;
   private total = SETTLE + FLY + LAND;
 
-  constructor(readonly o: Order, private on: Carrier, private from: Landing) { this.t = on === 'none' ? SETTLE : 0; }
+  /** `to` is only for one that leaves the station. Otherwise that knows where it lands. */
+  constructor(readonly o: Order, private on: Carrier, private from: Landing, readonly to?: Landing) { this.t = on === 'none' ? SETTLE : 0; }
 
   /** Moves on, and says whether it touched down just now. */
   update(dt: number): boolean {

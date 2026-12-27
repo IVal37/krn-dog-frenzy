@@ -1,10 +1,10 @@
-import { EXTRAS } from '../data/extras';
+import { DRINK_PARTS } from '../data/drinks';
 import { INGREDIENTS } from '../data/ingredients';
 import { unlockedIn } from '../data/unlocks';
 import { FILL_HL, HL, paintFilling } from './dog';
 import type { Ctx } from './draw';
 import { drawPlate, drawTray } from './drops';
-import { drawIcon, drawPile, iconUrl } from './food';
+import { drawPile, iconUrl } from './food';
 import { drawBoard, drawPan } from './pan';
 import { drawOnTable } from './table';
 
@@ -23,7 +23,7 @@ export function warm(rank: number, scale: number, more: (ctx: Ctx) => (() => voi
     jobs.push(() => iconUrl(id));
   }
   jobs.push(() => drawBoard(ctx, { x: 0, y: 0, w: HL * 2 + 92, h: 184 }));
-  for (const { id } of EXTRAS) jobs.push(() => iconUrl(id), () => drawIcon(ctx, id, 0, 0, 1.35));
+  for (const id of [...DRINK_PARTS.map((p) => p.id), 'ice', 'no_ice']) jobs.push(() => iconUrl(id));
   jobs.push(() => drawPlate(ctx, 0, 0), () => drawTray(ctx, { x: 0, y: 0, w: 198, h: 68 }), ...more(ctx));
   // Trays last, as they take longest and are needed latest.
   for (const c of ['batter', 'coating', 'dusting'] as const) for (const id of unlockedIn(rank, c)) if (id !== 'plain') jobs.push(() => drawPan(ctx, { x: 0, y: 0, w: HL * 2 + 104, h: 192 }, id));

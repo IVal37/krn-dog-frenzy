@@ -40,12 +40,12 @@ function paintPan(ctx: Ctx, id: string, w: number, h: number): void {
     }));
     for (let i = 0; i < 7; i++) { const [x, y] = spot(i * 11 + 3); const s = 1.2 + noise(i) * 1.6; ctx.fillStyle = mix(color, deep, 0.16); ctx.fill(oval(x, y + 0.6, s, s * 0.85)); ctx.fillStyle = mix(color, '#ffffff', 0.3); ctx.fill(oval(x - s * 0.15, y - 0.2, s * 0.72, s * 0.55)); }
   } else {
-    const powder = category === 'dusting';
+    const powder = category === 'dusting' || id === 'spicy_chips';
     const base = mix(color, '#9a5a22', powder ? 0.12 : 0.5);
     soft((b) => solid(b, bed, base, { round: 7, tall: 0.5, bump: powder ? 2.4 : 0.8, grain: powder ? 0.11 : 0.09, tone: 0.24, gloss: 0.05, line: 0, dusk: id === 'sugar' ? '#5a5a96' : '#6a2c14' }));
     ctx.save(); ctx.clip(bed);
     // Coatings are packed in, piece over piece.
-    const count = powder ? 900 : { panko: 1500, crispy_rice: 860, ramen: 620, cornflakes: 520, potato: 420 }[id] ?? 600;
+    const count = powder ? (category === 'coating' ? 1500 : 900) : { panko: 1500, ramen: 620, cornflakes: 520, potato: 420 }[id] ?? 600;
     for (let i = 0; i < count; i++) {
       const [x, y] = spot(i * 7);
       const turn = noise(i * 7 + 4) * 6;
@@ -55,7 +55,7 @@ function paintPan(ctx: Ctx, id: string, w: number, h: number): void {
       if (!powder) { ctx.save(); ctx.globalAlpha = 0.3; at(ctx, x - 0.8, y - 1.2, 0.55, turn, () => drawBit(ctx, id, i * 19, '#ffffff')); ctx.restore(); }
     }
     // A shade darker than what ends up on the dog, so that it stands out.
-    if (!powder) { ctx.fillStyle = 'rgba(84,34,20,.27)'; ctx.fill(bed); }
+    if (category === 'coating') { ctx.fillStyle = 'rgba(84,34,20,.27)'; ctx.fill(bed); }
     ctx.restore();
   }
   // The near wall of the tray shades the top edge.

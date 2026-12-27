@@ -72,9 +72,6 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .small { min-height: 0; font-size: 15px; padding: 0 8px; }
 
 .side { position: absolute; right: 0; top: 97px; bottom: 0; width: 270px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: #14123f; border-left: 3px solid var(--line); }
-.side.pass { bottom: 144px; }
-.side.pass .actions { position: absolute; left: 14px; right: 14px; bottom: -136px; }
-.side.pass .go { height: 66px; min-height: 0; }
 .ticket-panel { flex: 1; min-height: 0; }
 .ticket { position: relative; background: var(--cream); color: var(--ink); border-radius: 4px 4px 14px 14px; padding: 8px; }
 .ticket h2 { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px; font: 400 21px/1.2 var(--display); white-space: nowrap; }
@@ -170,7 +167,7 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .badge.alert { top: -12px; right: -9px; font: 700 26px/34px var(--body); min-width: 34px; border-radius: 17px; background: #e0202c; color: #fff; }
 .toast { position: absolute; left: 505px; top: 480px; transform: translate(-50%, 8px); padding: 11px 20px; border-radius: 12px; background: var(--cream); color: var(--ink); font-weight: 700; opacity: 0; transition: opacity .15s, transform .15s; white-space: nowrap; }
 /* Clear of what is being made at Extras. */
-.at-the-extras .toast { left: 410px; top: 373px; }
+.at-the-drinks .toast { left: 597px; top: 268px; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 .cards { position: absolute; right: 284px; top: 108px; width: 290px; }
@@ -229,10 +226,14 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .tour-fry { right: 292px; top: 210px; }
 .tour-dusting { left: 260px; top: 344px; }
 .tour-topping { left: 620px; top: 344px; }
-.tour-extras { left: 330px; bottom: 96px; }
-.tour-drink { left: 540px; top: 404px; }
-.tour-drink .shows .moving { width: 178px; }
-.tour-side { left: 306px; top: 140px; }
+.tour-drinks { left: 330px; bottom: 96px; }
+.tour-drink { left: 764px; top: 268px; max-width: 244px; }
+.tour-drink .shows { flex-direction: column; }
+.tour-drink .shows .moving { width: 158px; }
+.tour-drink .row { gap: 8px; white-space: nowrap; }
+.tour-drink .row button { padding-inline: 11px; font-size: 17px; }
+.tour-drink .row span { font-size: 15px; }
+.tour-tops { left: 460px; top: 290px; }
 
 /* The evening shop */
 .shop.five { grid-template-columns: repeat(5, 1fr); }
@@ -266,7 +267,7 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .guest .job { color: var(--teal); font-size: 20px; font-weight: 700; }
 .guest .facts { list-style: none; padding: 0; display: flex; gap: 10px; margin: 6px 0; }
 .guest .facts li { display: grid; justify-items: center; gap: 6px; }
-.guest .facts .moving { width: 178px; height: 120px; border-radius: 12px; background: #2a2560; }
+.guest .facts .moving { width: 163px; height: 110px; border-radius: 12px; background: #2a2560; }
 .guest .facts b { font: 400 18px/1.1 var(--display); }
 .guest .spot > img { position: absolute; left: 139px; top: 10px; z-index: 1; }
 .guest .kind span { padding: 5px 12px; border-radius: 14px; background: #ffc24b22; font: 700 15px/1.2 var(--body); }

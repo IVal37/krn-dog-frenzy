@@ -25,7 +25,7 @@ export const BURNT = BALANCE.fry.target.extra + BALANCE.fry.part / 2;
 
 /** Pale, through the colour of each level, to burnt. */
 export function cookColor(base: string, secs: number, strength = 1): string {
-  const stops: [number, string][] = [[0, base], ...FRY_LEVELS.map((l): [number, string] => [BALANCE.fry.target[l.id], l.color]), [BURNT + 4, '#3d1c12'], [BURNT + 14, '#1d1210']];
+  const stops: [number, string][] = [[0, base], ...FRY_LEVELS.map((l): [number, string] => [BALANCE.fry.target[l.id], l.color]), [BURNT + 3, '#3d1c12'], [BURNT + 9, '#1d1210']];
   let out = stops[stops.length - 1][1];
   for (let i = 1; i < stops.length; i++) {
     if (secs <= stops[i][0]) {
@@ -175,8 +175,17 @@ const BITS: Record<string, BitStyle> = {
       ctx.stroke();
     },
   },
-  cornflakes: { per: 2.6, size: 11, draw: chunk(7, 0.3) },
-  crispy_rice: { per: 4.4, size: 7.5, draw: (ctx, s) => { ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.66, 0, 0, 7); ctx.fill(); } },
+  // Dust, which also colours what is under it.
+  spicy_chips: { per: 11, size: 3.8, draw: grain },
+  // Round, with a toasted rim.
+  cornflakes: {
+    per: 2.6, size: 10.5,
+    draw: (ctx, s) => {
+      ctx.beginPath(); ctx.arc(0, 0, s, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(112,48,8,.5)'; ctx.lineWidth = s * 0.2; ctx.beginPath(); ctx.arc(0, 0, s * 0.9, 0, 7); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,240,196,.5)'; ctx.lineWidth = s * 0.16; ctx.beginPath(); ctx.arc(0, 0, s * 0.52, 0.4, 2.6); ctx.stroke();
+    },
+  },
   sugar: { per: 8, size: 3, draw: grain },
   cinnamon: { per: 9, size: 3, draw: grain },
   cheese_powder: { per: 11, size: 3, draw: grain },
@@ -187,9 +196,20 @@ const BITS: Record<string, BitStyle> = {
     per: 3, size: 6, front: true,
     draw: (ctx, s) => { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.75, 0, 0, 7); ctx.stroke(); },
   },
-  hot_chips: { per: 5, size: 5.5, front: true, draw: chunk(4, 0.4) },
+  // Curved slivers, with a pale inner edge.
+  crispy_onion: {
+    per: 3.4, size: 7.5, front: true,
+    draw: (ctx, s) => {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = s * 0.5; ctx.beginPath(); ctx.arc(0, s * 0.35, s * 0.95, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,226,255,.6)'; ctx.lineWidth = s * 0.14; ctx.beginPath(); ctx.arc(0, s * 0.35, s * 0.82, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+    },
+  },
   sesame: { per: 6, size: 4, front: true, draw: (ctx, s) => { ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.55, 0, 0, 7); ctx.fill(); } },
 };
+
+/** How far a coating browns as it fries. Spicy chips stay red. */
+const BROWNS: Record<string, number> = { spicy_chips: 0.36 };
 
 /** One crumb, flake or seed at the current origin. */
 export function drawBit(ctx: Ctx, id: string, n: number, color = item(id).color, scale = 1): void {
@@ -208,10 +228,11 @@ function bits(ctx: Ctx, id: string, grid: Grid, roll: number, cook: [number, num
   const now = ctx.getTransform();
   // Too small to see on the rack.
   const raised = style.size >= 5 && Math.hypot(now.a, now.b) > 0.45;
+  if (id === 'spicy_chips') stain(ctx, id, grid, roll, cook, hl);
   for (let r = 0; r < rows; r++) {
     if (Math.cos(rowAngle(r) + roll) < -0.45) continue;
     const base = item(id).color;
-    const color = cook ? cookColor(base, cook[r < FRONT_ROWS ? 0 : 1], 0.55) : base;
+    const color = cook ? cookColor(base, cook[r < FRONT_ROWS ? 0 : 1], BROWNS[id] ?? 0.78) : base;
     for (let c = 0; c < COLS; c++) {
       const want = Math.min(grid[r * COLS + c], 2.4) * style.per * (hl / HL);
       const cell = seed + (r * COLS + c) * 53;
@@ -236,9 +257,29 @@ function bits(ctx: Ctx, id: string, grid: Grid, roll: number, cook: [number, num
   }
 }
 
+/** A layer of colour, stronger where there is more of it. Bare patches still show through. */
+function stain(ctx: Ctx, id: string, grid: Grid, roll: number, cook: [number, number] | null, hl: number): void {
+  const cw = (hl * 2) / COLS;
+  ctx.save();
+  capsule(ctx, hl, R + 1); ctx.clip();
+  for (let r = 0; r < ROWS; r++) {
+    const a = rowAngle(r) + roll;
+    if (Math.cos(a) < -0.5) continue;
+    const base = cook ? cookColor(item(id).color, cook[r < FRONT_ROWS ? 0 : 1], BROWNS[id]) : item(id).color;
+    const tone = mix(mix(base, '#ffffff', Math.max(0, -Math.sin(a)) * 0.16), '#4a0818', Math.max(0, Math.sin(a)) * 0.3);
+    for (let c = 0; c < COLS; c++) {
+      const amount = grid[r * COLS + c];
+      if (amount < 0.05) continue;
+      ctx.globalAlpha = Math.min(0.66, amount * 0.55);
+      ellipse(ctx, -hl + (c + 0.5) * cw, Math.sin(a) * (R - 8), cw * 0.8, 21, tone);
+    }
+  }
+  ctx.restore();
+}
+
 function batter(ctx: Ctx, dog: Dog, grid: Grid, id: string, roll: number): void {
   const { color } = item(id);
-  const strength = id === 'classic' ? 1 : id === 'squid_ink' ? 0.35 : 0.6;
+  const strength = id === 'classic' ? 1 : id === 'squid_ink' ? 0.35 : 0.75;
   const { cook } = dog;
   const hl = halfOf(dog);
   const cw = (hl * 2) / COLS;
@@ -351,7 +392,8 @@ function sauce(ctx: Ctx, dog: Dog, id: string): void {
   const { color } = item(id);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  for (const [w, c, dy] of [[12, mix(color, '#2a0a18', 0.45), 2], [9.5, color, 0], [2.5, mix(color, '#ffffff', 0.55), -2]] as const) {
+  // A dark edge keeps it clear of whatever it lies on.
+  for (const [w, c, dy] of [[14.5, mix(color, '#2a0a18', 0.66), 1.6], [9.5, color, 0], [2.5, mix(color, '#ffffff', 0.55), -2]] as const) {
     ctx.strokeStyle = c;
     ctx.lineWidth = w;
     for (const d of dog.drizzles) {

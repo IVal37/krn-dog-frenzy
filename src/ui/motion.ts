@@ -2,7 +2,7 @@ import { BALANCE } from '../data/balance';
 import type { Picture } from '../data/lessons';
 import { SECTIONS, sectionOf } from '../data/sections';
 import { item } from '../data/ingredients';
-import { isExtra } from '../data/extras';
+import { isDrinkPart } from '../data/drinks';
 import { customer } from '../data/customers';
 import { newDog, startLayer } from '../logic/dog';
 import { COLS, ROWS } from '../logic/grid';
@@ -14,12 +14,12 @@ import { drawBasket, drawTank } from '../render/basket';
 import { drawPan } from '../render/pan';
 import { drawCustomer } from '../render/customer';
 import { drawDog } from '../render/dog';
-import { newExtra } from '../logic/extras';
-import { cupAt, CUP, cupY, drawBay, drawBurner, drawHeat, drawMachine, drawTopper, panAt } from '../render/extras';
+import type { Drink } from '../logic/drinks';
+import { cupAt, CUP, cupY, drawFlavor, drawMade, drawSpout, drawTub } from '../render/drinks';
 import { drawIcon, drawPile, drawShaker } from '../render/food';
 import { drawCue } from '../render/pointers';
 import type { Cue } from '../render/pointers';
-import { drawDial, drawLevels, drawSpreadMap, flashing } from '../stations/common';
+import { drawBar, drawSpreadMap, flashing } from '../stations/common';
 import { drawPicture, drawSymbol } from '../render/icons';
 import { h } from './h';
 
@@ -41,12 +41,16 @@ function sample(layers: string[], cooked = 0, xl = false): Dog {
   return dog;
 }
 const GOLDEN = BALANCE.fry.target.golden;
+const EASY = fryZones(false);
 const empty = newDog();
 empty.top = 'sausage';
 const DOGS = {
   empty, bare: sample([]), battered: sample(['classic']), raw: sample(['classic', 'panko']),
   fried: sample(['classic', 'panko'], GOLDEN), done: sample(['classic', 'panko', 'ketchup'], GOLDEN),
+  /** One side is golden and the other still raw. */
+  half: { ...sample(['classic', 'panko']), cook: [2, GOLDEN] as [number, number] },
 };
+const LEVELS = { light: sample(['classic', 'panko'], BALANCE.fry.target.light), golden: DOGS.fried, extra: sample(['classic', 'panko'], BALANCE.fry.target.extra) };
 /** A map with a gap at one end and a blob at the other. */
 const MAP = Array.from({ length: COLS * ROWS }, (_, i) => {
   const c = i % COLS;
@@ -55,14 +59,14 @@ const MAP = Array.from({ length: COLS * ROWS }, (_, i) => {
 
 const XL = sample(['classic', 'panko', 'ketchup'], GOLDEN, true);
 const MIXED = sample([]);
-const MILK = { ...newExtra('banana_milk', 8), fill: 0.7 };
-const RICE = { ...newExtra('tteokbokki', 12), cook: BALANCE.extras.cook.target + 1.5 };
+const MILK: Drink = { want: { flavor: 'strawberry_milk', top: 'boba', ice: true }, flavor: 'strawberry_milk', fill: 0.7, flowing: true, top: null, ice: false, score: null };
+const FULL: Drink = { ...MILK, fill: BALANCE.drinks.pour.line, flowing: false };
 
 /** Lines of a ticket, each with its section's colour down the side. */
 function ticket(ctx: Ctx, x: number, y: number, ids: string[]): void {
   box(ctx, { x, y, w: 128, h: 12 + ids.length * 34 }, 8, CREAM);
   ids.forEach((id, i) => {
-    box(ctx, { x: x + 6, y: y + 8 + i * 34, w: 34, h: 30 }, 5, SECTIONS[isExtra(id) ? 'extras' : sectionOf(item(id).category)].color);
+    box(ctx, { x: x + 6, y: y + 8 + i * 34, w: 34, h: 30 }, 5, SECTIONS[isDrinkPart(id) ? 'drink' : sectionOf(item(id).category)].color);
     drawIcon(ctx, id, x + 64, y + 23 + i * 34, 0.62);
     drawPicture(ctx, 'check', x + 106, y + 23 + i * 34, 0.5);
   });
@@ -138,55 +142,63 @@ const PICTURES: Record<Picture, (ctx: Ctx, flash: number, t: number) => Cue | nu
     ctx.restore();
     return null;
   },
-  ice(ctx) {
-    drawIcon(ctx, 'banana_milk', 164, 78, 1.7);
-    drawSymbol(ctx, 'arrow', 108, 80, 26, AMBER);
-    for (const [x, y] of [[36, 62], [62, 82], [34, 98]]) { box(ctx, { x: x - 13, y: y - 13, w: 26, h: 26 }, 6, '#d9f3ff', INK, 2.5); box(ctx, { x: x - 8, y: y - 9, w: 11, h: 5 }, 2, '#ffffff'); }
-    return null;
+  // A tap, and a moment later it is in the cup.
+  ice(ctx, _, t) {
+    const k = Math.min(1, Math.max(0, ((t / 1.3) % 2) - 0.5) * 2.4);
+    drawTub(ctx, 'ice', 56, 74, 1.05);
+    cupAt(ctx, { ...FULL, ice: k > 0 }, 164, 136, 0.42, { fall: k, bare: true });
+    return { kind: 'tap', at: at(58, 82) };
   },
-  topSide(ctx) {
-    panAt(ctx, RICE, 104, 96, 0.44);
-    drawTopper(ctx, 'tteokbokki', 104, 38, 1, 1.05);
-    return { kind: 'rub', at: at(104, 84), reach: 52 };
+  scoop(ctx, _, t) {
+    const k = Math.min(1, Math.max(0, ((t / 1.3) % 2) - 0.5) * 2.4);
+    drawTub(ctx, 'boba', 56, 74, 1.05);
+    cupAt(ctx, { ...FULL, top: k > 0 ? 'boba' : null }, 164, 136, 0.42, { drop: k, bare: true });
+    return { kind: 'tap', at: at(58, 82) };
   },
   drop(ctx) {
     fryer(ctx, 154, 86, 0.46, 1);
     drawDog(ctx, DOGS.raw, 44, 40, 0.18);
     return { kind: 'tap', at: at(46, 42) };
   },
-  // The marker runs round into the green, over and over.
+  // The marker runs along into the green, over and over.
   bar(ctx, flash, t) {
-    // Comes round to the green, and rests there.
-    const secs = Math.min(GOLDEN, 6 + ((t * 7) % 34));
-    drawDial(ctx, 111, 80, 58, { secs, level: 'golden', zones: fryZones(false), act: 'flip', flash, pulse: flash });
+    // It gets to the green, and rests there.
+    const secs = Math.min(GOLDEN, 4 + ((t * 4.7) % 23));
+    drawBar(ctx, { x: 13, y: 74, w: 196, h: 28 }, { cook: [0, secs], side: 1, level: 'golden', zones: EASY, flash, pulse: flash });
+    return null;
+  },
+  /** The same for the second side. */
+  again(ctx, flash, t) {
+    const secs = Math.min(GOLDEN, 4 + ((t * 4.7) % 23));
+    drawBar(ctx, { x: 13, y: 74, w: 196, h: 28 }, { cook: [secs, GOLDEN], side: 0, level: 'golden', zones: EASY, flash, pulse: flash });
     return null;
   },
   flip(ctx, _, t) {
-    fryer(ctx, 86, 60, 0.56, 0);
-    const k = Math.min(1, Math.max(0, ((t / 1.3) % 1 - 0.55) * 2.4));
-    drawDog(ctx, DOGS.fried, 74, 58 - Math.sin(k * Math.PI) * 18, 0.27, k * Math.PI);
-    drawDial(ctx, 172, 102, 32, { secs: GOLDEN, level: 'golden', zones: fryZones(false), act: 'flip' });
-    return { kind: 'tap', at: at(172, 104) };
+    fryer(ctx, 111, 40, 0.6, 0);
+    const k = Math.min(1, Math.max(0, ((t / 1.3) % 1 - 0.45) * 2.4));
+    drawDog(ctx, DOGS.half, 98, 40 - Math.sin(k * Math.PI) * 22, 0.29, Math.PI * (1 - k));
+    drawBar(ctx, { x: 16, y: 116, w: 190, h: 17 }, { cook: k < 0.5 ? [0, GOLDEN] : [2, GOLDEN], side: k < 0.5 ? 1 : 0, level: 'golden', zones: EASY });
+    return k ? null : { kind: 'tap', at: at(112, 46) };
   },
   pull(ctx) {
-    fryer(ctx, 74, 52, 0.5, 0);
-    drawDog(ctx, DOGS.fried, 64, 52, 0.24);
-    drawDial(ctx, 164, 96, 36, { secs: GOLDEN, level: 'golden', zones: fryZones(false), act: 'out' });
-    return { kind: 'tap', at: at(164, 98) };
+    fryer(ctx, 111, 40, 0.6, 0);
+    drawDog(ctx, DOGS.fried, 98, 40, 0.29);
+    drawBar(ctx, { x: 16, y: 116, w: 190, h: 17 }, { cook: [GOLDEN, GOLDEN], side: 0, level: 'golden', zones: EASY });
+    return { kind: 'tap', at: at(112, 46) };
   },
   level(ctx) {
     (['light', 'golden', 'extra'] as const).forEach((level, i) => {
-      const x = 40 + i * 71;
-      drawLevels(ctx, x, 28, 54, 24, level);
-      drawDial(ctx, x, 92, 30, { secs: BALANCE.fry.target[level], level, zones: fryZones(false), act: 'flip' });
+      const y = 28 + i * 47;
+      drawDog(ctx, LEVELS[level], 34, y, 0.13);
+      drawBar(ctx, { x: 82, y: y - 9, w: 128, h: 18 }, { cook: [0, BALANCE.fry.target[level]], side: 1, level, zones: EASY, bare: true, still: true });
     });
     return null;
   },
   exact(ctx) {
-    drawDial(ctx, 58, 78, 40, { secs: 6, level: 'golden', zones: fryZones(false), act: 'flip' });
-    drawSymbol(ctx, 'arrow', 112, 78, 24, AMBER);
-    drawDial(ctx, 166, 78, 44, { secs: 6, level: 'golden', zones: fryZones(true), act: 'flip' });
-    drawPicture(ctx, 'crown', 166, 22, 0.8);
+    drawBar(ctx, { x: 14, y: 34, w: 150, h: 20 }, { cook: [0, 5], side: 1, level: 'golden', zones: EASY, bare: true });
+    drawSymbol(ctx, 'arrow', 89, 76, 24, AMBER, Math.PI / 2);
+    drawBar(ctx, { x: 14, y: 102, w: 150, h: 20 }, { cook: [0, 5], side: 1, level: 'golden', zones: fryZones(true), bare: true });
+    drawPicture(ctx, 'crown', 193, 112, 0.9);
     return null;
   },
   double(ctx) {
@@ -240,27 +252,22 @@ const PICTURES: Record<Picture, (ctx: Ctx, flash: number, t: number) => Cue | nu
     return { kind: 'rub', at: at(106, 96), reach: 66 };
   },
   want(ctx) {
-    ticket(ctx, 47, 18, ['panko', 'ketchup', 'banana_milk']);
+    ticket(ctx, 47, 18, ['panko', 'ketchup', 'strawberry_milk']);
     return { kind: 'look', rings: [{ x: 51, y: 92, w: 120, h: 32 }] };
   },
-  pour(ctx) {
-    ctx.save(); ctx.translate(74, 4); ctx.scale(0.53, 0.53);
-    drawMachine(ctx, { x: -4, y: -4, w: 148, h: 276 });
-    drawBay(ctx, { x: 0, y: 0, w: 140, h: 268 }, 'banana_milk', { flow: true, to: 244 - (CUP.floor - cupY(MILK.fill)) * 0.52 });
-    cupAt(ctx, MILK, 70, 244, 0.52, { glow: 0.6, pouring: true }); ctx.restore();
-    return { kind: 'drag', from: at(112, 112), to: at(196, 124) };
-  },
-  warm(ctx, flash) {
-    drawBurner(ctx, 88, 62, true, false, 0);
-    panAt(ctx, RICE, 88, 62, 0.36);
-    drawHeat(ctx, { x: 24, y: 124, w: 174, h: 18 }, RICE.cook, flash);
-    return { kind: 'drag', from: at(92, 60), to: at(196, 60) };
+  pour(ctx, _, t) {
+    const fill = Math.min(BALANCE.drinks.pour.line, 0.15 + ((t * 0.2) % 1));
+    const flowing = fill < BALANCE.drinks.pour.line;
+    ctx.save(); ctx.scale(0.62, 0.62); drawFlavor(ctx, { x: 12, y: 44, w: 131, h: 144 }, 'strawberry_milk', flowing); ctx.restore();
+    ctx.save(); ctx.translate(156, 0); ctx.scale(0.44, 0.44); drawSpout(ctx, 0, 34, flowing ? { id: 'strawberry_milk', to: 316 - (CUP.floor - cupY(fill)) } : null); ctx.restore();
+    cupAt(ctx, { ...MILK, fill, flowing }, 156, 139, 0.44, { glow: 0.6 });
+    return { kind: 'tap', at: at(52, 82) };
   },
   together(ctx, _, t) {
     drawCustomer(ctx, customer('minji').look, 170, 122, 0.42, 'happy');
     ellipse(ctx, 56, 122, 50, 16, '#e9ecfa');
     const k = sent(ctx, t, 48, 116);
-    drawIcon(ctx, 'banana_milk', 104 + 62 * k, 108 - 8 * k, 0.75);
+    drawMade(ctx, MILK.want, 104 + 62 * k, 108 - 8 * k, 0.75);
     return null;
   },
 };

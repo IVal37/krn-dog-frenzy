@@ -1,6 +1,7 @@
 import { at, clearSprites, form, halo, oval, rod, rr, shine, stamp } from './art';
 import { ALERT, AMBER, CREAM, DISPLAY, INK, mix, noise, PINK, TEAL, text } from './draw';
 import type { Ctx } from './draw';
+import { drawMade } from './drinks';
 import { paintFood, paintShaker } from './food';
 import { edge } from './people/brush';
 
@@ -151,12 +152,6 @@ const PICTURES = {
     ctx.translate(-1, 2); basket(ctx, () => cornDog(ctx, -8, -8, 0.7, 1.75));
     form(ctx, oval(15, -14, 11), ALERT); text(ctx, '!', 15, -13.4, 18, '#ffffff', { weight: 700 });
   },
-  timer(ctx) {
-    form(ctx, rr(-6, -24, 12, 7, 2.5), STEEL); form(ctx, oval(0, 2, 20), PINK); form(ctx, oval(0, 2, 14.5), CREAM, { line: 1.4 });
-    for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; rod(ctx, `M${Math.cos(a) * 10.5} ${2 + Math.sin(a) * 10.5}L${Math.cos(a) * 12.5} ${2 + Math.sin(a) * 12.5}`, INK, 1.6); }
-    form(ctx, 'M0 2V-9A11 11 0 0 1 9.5 7.5z', '#3fd07f', { line: 1 }); rod(ctx, 'M0 2L7 6', INK, 2.6); form(ctx, oval(0, 2, 2.2), INK, { line: 0 });
-    for (const d of [-1, 1]) rod(ctx, `M${d * 19}-13L${d * 23}-17`, CREAM, 2.6); shine(ctx, 'M-16-2Q-14-9-9-12', 2.2, 0.8);
-  },
   fryer3(ctx) { ctx.translate(-1, 2); basket(ctx, () => cornDog(ctx, -8, -8, 0.7, 1.75)); badge(ctx, '3'); },
   fryer4(ctx) { ctx.translate(-1, 2); basket(ctx, () => cornDog(ctx, -8, -8, 0.7, 1.75)); badge(ctx, '4'); },
   sign(ctx) {
@@ -235,7 +230,7 @@ const PICTURES = {
     form(ctx, oval(0, 0, 22, 14), '#ffffff'); form(ctx, oval(0, 0, 9.5), '#2fa8c9', { line: 1.4 }); form(ctx, oval(0, 0, 4.5), INK, { line: 0 }); form(ctx, oval(3, -3.5, 2.2), '#ffffff', { line: 0 });
     rod(ctx, 'M-22-13Q-10-24 4-19M10-18L21-22', '#4a2a4f', 4.5, INK);
   },
-  // The stamp book, and the station for drinks and sides
+  // The stamp book, and the station for drinks
   book(ctx) {
     form(ctx, rr(-19, -22, 38, 44, 4), '#c22a6b'); form(ctx, rr(-14, -22, 33, 40, 2.5), CREAM, { line: 1.3 }); form(ctx, rr(-19, -22, 33, 44, 4), PINK);
     form(ctx, oval(-1, -2, 10.5), CREAM, { line: 1.4 }); at(ctx, -1, -2, 0.36, 0, () => star(ctx, '#e0322b')); rod(ctx, 'M-14-18V18', '#c22a6b', 2.4); rod(ctx, 'M-8 14H7', CREAM, 2.4);
@@ -244,9 +239,7 @@ const PICTURES = {
     form(ctx, 'M-15-21H11Q19-21 19-13V-6Q19 2 11 2H2L-7 10V2H-15Q-23 2-23-6V-13Q-23-21-15-21z', CREAM); for (const x of [-12, -2, 8]) form(ctx, oval(x, -9.5, 2.6), PINK, { line: 0.8 });
     form(ctx, 'M6 6H16Q23 6 23 12V15Q23 21 17 21H16L11 26V21H6Q-1 21-1 15V12Q-1 6 6 6z', TEAL); rod(ctx, 'M5 13.5H17', INK, 2.2);
   },
-  extras(ctx) {
-    at(ctx, -9, -2, 0.86, -0.06, () => paintFood(ctx, 'strawberry_milk')); at(ctx, 9, 7, 0.66, 0.05, () => paintFood(ctx, 'butter_fries'));
-  },
+  drinks(ctx) { drawMade(ctx, { flavor: 'strawberry_milk', top: 'boba', ice: true }, 0, 0, 1.08); },
   // Festival nights
   lantern(ctx) {
     halo(ctx, 0, 0, 31, '255,150,70');

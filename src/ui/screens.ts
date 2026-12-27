@@ -36,7 +36,7 @@ export function portrait(look: Look, mood: Mood = 'happy'): HTMLCanvasElement {
   return canvas;
 }
 
-const BRINGS = { drink: ['pour', 'And a drink'], side: ['warm', 'And a side'], pair: ['two', 'Two dogs'], xl: ['long', 'Three fillings'] } as const;
+const BRINGS = { drink: ['pour', 'And a drink'], top: ['scoop', 'With a topping'], pair: ['two', 'Two dogs'], xl: ['long', 'Three fillings'] } as const;
 
 /** A closer or critic nobody has met before walks in. The stall waits while they say hello, and pictures show what makes them different. */
 export function helloScreen(who: Customer, critic: boolean, g: Guest | undefined, ready: () => void): HTMLElement {

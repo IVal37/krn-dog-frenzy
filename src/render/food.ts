@@ -1,6 +1,5 @@
-import { isExtra } from '../data/extras';
 import { INGREDIENTS, item } from '../data/ingredients';
-import { paintExtra } from './extras';
+import { isDrinkPicture, paintDrinkPart } from './drinks';
 import { at, form, oval, rod, rr, shine, stamp } from './art';
 import { drawBit, FILL_HL, paintFilling } from './dog';
 import { mix, noise } from './draw';
@@ -46,10 +45,13 @@ const chilli = (ctx: Ctx, color = '#e0322b'): void => {
 const LABELS: Record<string, [cap: string, draw: (ctx: Ctx) => void]> = {
   ketchup: ['#fff3dc', (ctx) => { form(ctx, oval(0, 1, 7, 6), '#e0322b', { line: 1.1 }); form(ctx, 'M0-3L-5-6L-2-6L0-9L2-6L5-6z', LEAF, { line: 0.8 }); rod(ctx, 'M-4-1Q-3-3-1-3', 'rgba(255,255,255,.7)', 1.2); }],
   mustard: ['#c8372d', (ctx) => { for (let i = 0; i < 5; i++) at(ctx, 0, 0, 1, i * 1.257, () => form(ctx, oval(0, -4.6, 2.8, 3.6), '#ffd23f', { line: 1, unit: 0.1 })); form(ctx, oval(0, 0, 2.6), '#a8641c', { line: 0.8 }); }],
-  spicy_mayo: ['#d92b2b', (ctx) => at(ctx, -1, 0, 0.72, -0.5, () => chilli(ctx))],
+  // A wasabi root, green with a leafy top.
+  wasabi_mayo: ['#2f7d3a', (ctx) => at(ctx, 0, 1, 1, 0.35, () => { form(ctx, 'M-4-4C-6 2-4 8 0 10C4 8 6 2 4-4C2-6-2-6-4-4z', '#8ccb45', { line: 1.1 }); rod(ctx, 'M-4 0H1M-1 4H4', '#4f8f2a', 1); for (const t of [-0.6, 0, 0.6]) at(ctx, 0, -5, 1, t, () => form(ctx, oval(0, -3.4, 1.9, 3.6), LEAF, { line: 0.8 })); })],
   gochujang: ['#ffc24b', (ctx) => { for (const [x, t] of [[-3, 0.9], [3, 0.5]]) at(ctx, x, 0, 0.6, t, () => chilli(ctx, '#b8201c')); }],
-  honey_butter: ['#a8641c', (ctx) => { form(ctx, 'M0-8C4-2 6 1 6 3.5A6 5 0 0 1-6 3.5C-6 1-4-2 0-8z', '#f5a41f', { line: 1.1 }); shine(ctx, 'M-2.5 1V4', 1.6); }],
-  sweet_chili: ['#3f9a4b', (ctx) => { for (const [x, y] of [[-3.5, -2], [3.5, 0], [-1, 5]]) { form(ctx, oval(x, y, 3.6), '#e0322b', { line: 1, unit: 0.12 }); form(ctx, oval(x, y, 1.5), '#ffd9a0', { line: 0 }); } }],
+  // Grilled chicken on a stick, shining with it.
+  teriyaki: ['#f4efe4', (ctx) => at(ctx, 0, 0, 1, 0.7, () => { rod(ctx, 'M0-11V11', '#d9b070', 1.6, edge('#d9b070')); for (const y of [-6, 0, 6]) { form(ctx, rr(-5, y - 2.6, 10, 5.2, 1.8), '#8a451c', { line: 1 }); rod(ctx, `M-3 ${y - 1}H1`, 'rgba(255,225,180,.75)', 1); } })],
+  // A corn chip.
+  nacho_cheese: ['#2f6fdb', (ctx) => { form(ctx, 'M-1-8Q1-9 2-7L9 6Q9 8 7 8H-7Q-9 8-8 6z', '#ffd34a', { line: 1.2 }); for (const [x, y] of [[0, -2], [-3, 4], [3, 3]]) form(ctx, oval(x, y, 1), '#c97a12', { line: 0 }); }],
   garlic_mayo: ['#7fa85a', (ctx) => { form(ctx, 'M0-9C1-5 7-3 7 2C7 7-7 7-7 2C-7-3-1-5 0-9z', '#fffaf0', { shade: 0.4, line: 1.1 }); rod(ctx, 'M0-4V5M-3-1Q-4 2-3 5M3-1Q4 2 3 5', '#b9a5c0', 0.9); }],
 };
 
@@ -159,16 +161,17 @@ function noodles(ctx: Ctx, c: string, { from, to, left, waves }: { from: number;
   for (let y = from + 2; y < to - 1; y += 4.4) strand(ctx, row(y, left + noise(y + 30) * 2), mix(c, '#c8701c', 0.25), 2.3, { line: 0.5, gloss: 0.3, dusk: TOAST, drop: 0.5 });
   for (let y = from, i = 0; y < to; y += 4.4, i++) noodle(ctx, row(y, left + noise(i + 3) * 3), mix(c, '#fff0b8', 0.12 + noise(i) * 0.25));
 }
-const FLAKES = ['M-8-1C-9-6-3-7 1-5C5-8 9-4 8 0C9 4 4 7 0 5C-4 8-8 4-8-1z', 'M-7-3C-3-8 3-6 7-4C10 0 6 5 2 6C-3 7-9 4-7-3z', 'M-8 1C-7-5-2-5 2-7C7-6 8-1 7 3C3 6-1 4-4 6C-7 6-9 4-8 1z'];
-const flake = (ctx: Ctx, c: string, i: number, n: number): void => solid(ctx, FLAKES[i % 3], mix(c, n > 0.7 ? '#a8400c' : '#ffb040', n > 0.7 ? 0.3 : n * 0.4), {
-  ...PIECE, round: 2.6, tall: 0.8, bump: 1.9, grain: 0.27, tone: 0.34, gloss: 0.42, tight: 16, dusk: '#8a2c08', seed: i * 4, depth: 1.6,
-  // Toasted at the rim, and cupped in the middle.
-  inside: (g) => { g.strokeStyle = 'rgba(150,64,10,.5)'; g.lineWidth = 2; g.stroke(new Path2D(FLAKES[i % 3])); },
-  carve: (g) => { g.globalAlpha = 0.6; g.fill(oval(0, 0, 4, 2.6)); g.globalAlpha = 1; },
+const DISC = oval(0, 0, 7.6, 7.4);
+/** One cornflake: round, toasted at the rim and cupped in the middle. */
+const flake = (ctx: Ctx, c: string, i: number, n: number): void => solid(ctx, DISC, mix(c, n > 0.7 ? '#b8641c' : '#ffd070', n > 0.7 ? 0.35 : n * 0.5), {
+  ...PIECE, round: 2.4, tall: 0.8, bump: 1.1, grain: 0.27, tone: 0.26, gloss: 0.42, tight: 16, dusk: '#8a3c08', seed: i * 4, depth: 1.6, line: 0.8, ink: '#6e3208',
+  inside: (g) => { g.strokeStyle = 'rgba(140,66,10,.6)'; g.lineWidth = 2.2; g.stroke(DISC); },
+  carve: (g) => { g.globalAlpha = 0.6; g.fill(oval(0, 0, 4, 3.6)); g.globalAlpha = 1; },
 });
-/** One grain of puffed rice: fat, smooth and white, so that it can't be taken for a crumb of panko. */
-const puff = (ctx: Ctx, c: string, i: number, n: number): void => solid(ctx, 'M-7.6 0.4C-7.6-3.4-3-4.4 1-4C5.4-4.2 8-2 7.7 0.6C7.4 3.4 2 4.2-1 4C-5.4 4.2-7.6 2.8-7.6 0.4z', mix(c, '#f6dcae', n > 0.75 ? 0.4 : n * 0.12), {
-  ...PIECE, line: 0.6, ink: '#8d7358', round: 4.4, bump: 0.2, grain: 0.1, tone: 0.06, gloss: 0.4, dusk: '#a98a6c', seed: i, reach: 9, depth: 0.8, carve: (g) => rod(g, 'M-4.4 0.8Q0-0.8 4.8 0', '#ffffff', 0.8),
+/** A curly corn chip, caked in chilli dust. */
+const curl = (ctx: Ctx, c: string, i: number): void => solid(ctx, i % 2 ? 'M-12 0C-9-6-3-1 1-4C6-7 12-3 12 1C10 5 5 2 1 4C-4 6-11 5-12 0z' : 'M-12 1C-11-4-6-5-2-3C2-1 5-5 9-4C13-2 12 3 8 4C4 5 1 2-3 4C-7 6-12 5-12 1z', mix(c, i % 2 ? '#ff7a22' : '#c0140f', 0.3), {
+  round: 4, bump: 1.6, grain: 0.42, tone: 0.4, gloss: 0.22, line: 0.7, dusk: '#5a0410', drop: 1, reach: 16, seed: i * 5,
+  inside: (g) => { for (let k = 0; k < 60; k++) { g.fillStyle = k % 3 ? 'rgba(120,6,14,.6)' : 'rgba(255,170,70,.7)'; g.fill(oval(noise(i * 60 + k) * 26 - 13, noise(i * 60 + k + 31) * 14 - 7, 0.3 + noise(k) * 0.55)); } },
 });
 function sugarCube(ctx: Ctx, c: string): void {
   const face = (d: string, color: string, s: number) => solid(ctx, d, color, { round: 1.2, tall: 0.7, bump: 0.7, grain: 0.9, gloss: 0.2, line: 0.7, reach: 12, dusk: '#5a5a96', ink: '#6d6f9c', seed: s });
@@ -191,6 +194,7 @@ const riceBlock = (ctx: Ctx, c: string): void => solid(ctx, rr(-9, -8, 18, 16, 5
 });
 const GRAINS: Record<string, string[]> = {
   sugar: ['#ffffff', '#ffffff', '#c4c9e6', '#dfe3f6'],
+  spicy_chips: ['#ff7a2e', '#ff5a1e', '#b8200c', '#ffa04a'],
   cinnamon: ['#fff4e4', '#fff4e4', '#6b3416', '#d99a5a'],
   cheese_powder: ['#ffd873', '#ffbe3a', '#d97a10'],
   injeolmi: ['#f3dfb4', '#e0c08a', '#94683a'],
@@ -213,8 +217,11 @@ const FOOD: Record<string, (ctx: Ctx, color: string) => void> = {
     noodles(ctx, c, { from: -13, to: 17, left: -21, waves: 5 });
     for (const d of ['M-14-13q4 5 1 10t2 9', 'M6-14q-4 6 0 11t-1 9', 'M16 12q4-4 6 0t5-1', 'M-20 9q-4 1-3 4t4 2']) noodle(ctx, d, mix(c, '#fff0b8', 0.3));
   },
-  cornflakes(ctx, c) { under(ctx, '#8a3208'); scatter(ctx, 30, 31, (i, n) => flake(ctx, c, i, n), { scale: 0.9, top: -13, base: 15, wide: 22 }); },
-  crispy_rice(ctx, c) { under(ctx, '#a58a66'); scatter(ctx, 40, 17, (i, n) => puff(ctx, c, i, n), { scale: 1.08, top: -13, base: 17, wide: 23 }); },
+  spicy_chips(ctx, c) {
+    mound(ctx, c, 1, { grains: GRAINS.spicy_chips, dusk: '#6a0a0c' });
+    at(ctx, 2, -2, 0.95, -0.35, () => curl(ctx, c, 1));
+  },
+  cornflakes(ctx, c) { under(ctx, '#8a4a10'); scatter(ctx, 20, 31, (i, n) => flake(ctx, c, i, n), { scale: 1.02, top: -12, base: 14, wide: 20 }); },
   sugar(ctx, c) {
     mound(ctx, '#f1f1fa', 1, { grains: GRAINS.sugar, spark: 16, dusk: '#5a5a96' });
     for (const [x, y, t] of [[-8, -6, -0.25], [8, -3, 0.3]]) at(ctx, x, y, 1, t, () => sugarCube(ctx, c));
@@ -257,12 +264,15 @@ const FOOD: Record<string, (ctx: Ctx, color: string) => void> = {
       solid(ctx, oval(0.2, 0.2, 1.7, 1.3), '#4a8a3a', { round: 1.2, tall: -1, line: 0.3, reach: 5 });
     }));
   },
-  hot_chips: (ctx, c) => {
-    [[-10, -5, -0.7], [2, -9, 0.2], [11, -3, 0.9], [-13, 6, 0.3], [3, 3, -0.5], [13, 9, 0.1], [-6, 13, 0.4], [5, 15, -0.2]].forEach(([x, y, t], i) => at(ctx, x, y, 1, t, () => solid(ctx, i % 2 ? 'M-12 0C-9-6-3-1 1-4C6-7 12-3 12 1C10 5 5 2 1 4C-4 6-11 5-12 0z' : 'M-12 1C-11-4-6-5-2-3C2-1 5-5 9-4C13-2 12 3 8 4C4 5 1 2-3 4C-7 6-12 5-12 1z', mix(c, i % 2 ? '#ff7a22' : '#c0140f', 0.3), {
-      round: 4, bump: 1.6, grain: 0.42, tone: 0.4, gloss: 0.22, line: 0.7, dusk: '#5a0410', drop: 1, reach: 16, seed: i * 5,
-      // Caked in chilli dust.
-      inside: (g) => { for (let k = 0; k < 60; k++) { g.fillStyle = k % 3 ? 'rgba(120,6,14,.6)' : 'rgba(255,170,70,.7)'; g.fill(oval(noise(i * 60 + k) * 26 - 13, noise(i * 60 + k + 31) * 14 - 7, 0.3 + noise(k) * 0.55)); } },
-    })));
+  crispy_onion: (ctx, c) => {
+    under(ctx, '#4a1a66');
+    for (let i = 0; i < 17; i++) {
+      const n = noise(i * 5 + 2), k = noise(i * 5 + 3);
+      at(ctx, (n * 2 - 1) * (6 + i * 0.75), -10 + i * 1.5, 1, (k - 0.5) * 2.6, () => {
+        strand(ctx, 'M-8 3C-7-6 7-6 8 3', mix(c, k > 0.6 ? '#e6b0ff' : '#5a1478', 0.3), 3.4, { line: 0.7, gloss: 0.7, dusk: '#2c0840', drop: 1 });
+        rod(ctx, 'M-6 2C-5-3.6 5-3.6 6 2', 'rgba(255,232,255,.75)', 0.9);
+      });
+    }
   },
   sesame: (ctx, c) => { under(ctx, '#a8763a'); scatter(ctx, 84, 88, (i, n) => solid(ctx, seedShape, i % 5 === 1 ? '#3a3042' : mix(c, n > 0.5 ? '#d9963c' : '#f7dca4', 0.25 + n * 0.35), { ...PIECE, line: 0.5, round: 2.6, bump: 0.2, tone: 0.1, gloss: 0.5, tight: 14, dusk: i % 5 === 1 ? '#0c0616' : '#94551f', seed: i, reach: 7 }), { scale: 0.92, top: -13, base: 17, wide: 23 }); },
 };
@@ -288,7 +298,7 @@ export const drawPile = (ctx: Ctx, id: string, x: number, y: number, taken: bool
 
 /** The bare painting, for use inside another picture. */
 export const paintFood = (ctx: Ctx, id: string): void => {
-  if (isExtra(id)) { paintExtra(ctx, id); return; }
+  if (isDrinkPicture(id)) { paintDrinkPart(ctx, id); return; }
   ctx.save(); FOOD[id](ctx, item(id).color); ctx.restore();
 };
 
@@ -315,8 +325,12 @@ const FILL: Record<string, (ctx: Ctx, color: string) => void> = {
     noodles(ctx, c, { from: -8, to: 16, left: -29, waves: 8 });
     for (const d of ['M-19-9q4 5 1 10t2 9', 'M-3-9q-4 6 0 11t-1 9', 'M14-9q4 5 1 9t2 10', 'M4 10q4-4 6 0t6-1t6 1', 'M-24 5q4-4 6 0t6-1']) noodle(ctx, d, mix(c, '#fff0b8', 0.3));
   })),
-  cornflakes: (ctx, c) => sunk(ctx, '#8a3208', () => spread(ctx, 'cornflakes', 31, 1.6, (g, i) => flake(g, c, i, noise(i + 31)), -5)),
-  crispy_rice: (ctx, c) => sunk(ctx, '#a58a66', () => spread(ctx, 'crispy_rice', 74, 1.5, (g, i) => puff(g, c, i, noise(i + 17)))),
+  spicy_chips: (ctx, c) => sunk(ctx, dark(c), () => powder(ctx, 'spicy_chips', c, '#6a0a0c', () => { for (const [x, y, t] of [[-15, 3, -0.3], [14, 4, 0.25]]) at(ctx, x, y, 1.1, t, () => curl(ctx, c, x > 0 ? 1 : 2)); })),
+  cornflakes: (ctx, c) => sunk(ctx, '#8a4a10', () => {
+    spread(ctx, 'cornflakes', 30, 1.35, (g, i) => flake(g, c, i, noise(i + 31)), -6);
+    // Some lie on top, so that their round shape shows.
+    for (const [x, y, i] of [[-27, 0, 3], [-6, 3, 8], [16, -1, 1], [31, 9, 5], [-18, 15, 6], [8, 16, 2]]) at(ctx, x, y, 1.4, i, () => flake(ctx, c, i, i / 12));
+  }),
   sugar: (ctx, c) => sunk(ctx, '#c4c9e6', () => powder(ctx, 'sugar', '#f1f1fa', '#5a5a96', () => { for (const [x, y, t] of [[-15, 3, -0.25], [4, 5, 0.3], [19, 2, -0.1]]) at(ctx, x, y, 1.35, t, () => sugarCube(ctx, c)); })),
   cinnamon: (ctx, c) => sunk(ctx, dark(c), () => powder(ctx, 'cinnamon', c, '#4a1408', () => { for (const [x, y, t] of [[-4, 0, -1.3], [5, 6, 1.15]]) at(ctx, x, y, 1.35, t, () => stick(ctx)); })),
   cheese_powder: (ctx, c) => sunk(ctx, dark(c), () => powder(ctx, 'cheese_powder', c, '#94380a', () => at(ctx, 3, 4, 0.86, -0.1, () => wedge(ctx, '#ffc93f')))),
@@ -324,7 +338,7 @@ const FILL: Record<string, (ctx: Ctx, color: string) => void> = {
 };
 export const paintFill = (ctx: Ctx, id: string): void => FILL[id](ctx, item(id).color);
 
-/** Picture of an ingredient, drink or side, used in bins and on tickets. Fits a 48px square at scale 1. */
+/** Picture of an ingredient, or of something in a drink, used in bins and on tickets. Fits a 48px square at scale 1. */
 export const drawIcon = (ctx: Ctx, id: string, x: number, y: number, scale = 1): void => stamp(ctx, id, x, y, scale, (c) => paintFood(c, id));
 
 /** A glass shaker with a steel lid, full of one topping. The lid is up. */

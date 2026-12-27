@@ -8,7 +8,7 @@ export const START_ITEMS = [
 /** Rank -> the ingredient and customer it brings, and sometimes one more ingredient. The stall opens with a single filling, and the second comes with the first new rank. */
 export const UNLOCKS: Record<number, { item: string; also?: string; customer: string }> = {
   2: { item: 'potato', also: 'mozzarella', customer: 'jun' },
-  3: { item: 'spicy_mayo', customer: 'bex' },
+  3: { item: 'wasabi_mayo', customer: 'bex' },
   4: { item: 'parmesan', customer: 'omar' },
   5: { item: 'cheddar', customer: 'winnie' },
   6: { item: 'cinnamon', customer: 'sooah' },
@@ -18,16 +18,16 @@ export const UNLOCKS: Record<number, { item: string; also?: string; customer: st
   10: { item: 'rice_cake', customer: 'marisol' },
   11: { item: 'squid_ink', customer: 'viktor' },
   12: { item: 'cheese_powder', customer: 'priya' },
-  13: { item: 'honey_butter', customer: 'haneul' },
-  14: { item: 'cornflakes', customer: 'gus' },
+  13: { item: 'teriyaki', customer: 'haneul' },
+  14: { item: 'spicy_chips', customer: 'gus' },
   15: { item: 'green_onion', customer: 'mei' },
   16: { item: 'injeolmi', customer: 'harabeoji' },
   17: { item: 'fish_cake', customer: 'sanna' },
-  18: { item: 'sweet_chili', customer: 'tui' },
+  18: { item: 'nacho_cheese', customer: 'tui' },
   19: { item: 'sweet_potato', customer: 'yeon' },
-  20: { item: 'hot_chips', customer: 'dash' },
+  20: { item: 'crispy_onion', customer: 'dash' },
   21: { item: 'garlic_mayo', customer: 'farah' },
-  22: { item: 'crispy_rice', customer: 'bomi' },
+  22: { item: 'cornflakes', customer: 'bomi' },
   23: { item: 'sesame', customer: 'elliot' },
 };
 

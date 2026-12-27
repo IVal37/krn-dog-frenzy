@@ -1,5 +1,7 @@
-import { box, INK, mix } from './draw';
+import { stamp } from './art';
+import { box, DISPLAY, ellipse, INK, mix, noise, text } from './draw';
 import type { Ctx, Rect } from './draw';
+import { solid } from './solid';
 
 const WIRE = '#e6eaf8';
 const SHADE = '#59608c';
@@ -70,27 +72,55 @@ export function drawBasket(ctx: Ctx, r: Rect, up: number): void {
   ctx.restore();
 }
 
-/** Two strips of caution tape crossed over a fryer that has not been bought yet. */
+/** Worn yellow tape, round 0, 0 and `reach` long either way: pulled tight, torn along its edges, creased and rubbed. */
+function paintTape(c: Ctx, reach: number): void {
+  const H = 34;
+  // Stretched thinner in the middle.
+  const wide = (x: number) => H * (0.93 + 0.14 * (x / reach) ** 2);
+  // Places where it has torn, as how far along and how deep.
+  const edge = (way: number, tears: [number, number][], seed: number) => {
+    const line: [number, number][] = [];
+    const put = (x: number, k: number) => line.push([x, way * wide(x) * k]);
+    for (let x = -reach, i = 0; x < reach + 14; x += 9 + noise(seed + i) * 9, i++) put(x, 1 - noise(seed + i + 40) * 0.08);
+    for (const [x, deep] of tears) { put(x - 5, 0.97); put(x - 1, 1 - deep * 0.55); put(x + 1.5, 1 - deep); put(x + 3, 1 - deep * 0.4); put(x + 8, 0.93); }
+    return line.sort((a, b) => a[0] - b[0]);
+  };
+  const pts = [...edge(-1, [[-146, 0.55], [-88, 0.4], [22, 0.34], [118, 0.5], [160, 0.36]], 3), ...edge(1, [[-124, 0.42], [-52, 0.36], [66, 0.46], [142, 0.6]], 23).reverse()];
+  const crease = ['M-104-38L-92 0L-99 38', 'M46-38L41-4L52 38', 'M138-38L130 6L136 38', 'M-24-38L-31 4L-25 38', 'M-160-38L-151 2L-158 38'];
+  // Where it goes over the edges it is pulled into long folds.
+  const folds = [-1, 1].flatMap((d) => [-20, -7, 8, 21].map((y, i) => `M${d * 205} ${y}Q${d * 180} ${y * 0.8} ${d * (150 + (i % 2) * 14)} ${y * 0.62}`));
+  // The hole is cut the other way round, so that it is left empty.
+  const shape = `M${pts.map((p) => p.join(' ')).join('L')}zM168-6L162 2L169 8L176 4L174-5z`;
+  solid(c, shape, '#f2bd2e', {
+    round: 5, tall: 0.55, bump: 0.8, grain: 0.07, tone: 0.24, gloss: 0.32, tight: 14, line: 2.2, ink: INK, dusk: '#7a3218', drop: 7, depth: 2.2,
+    inside: (g) => {
+      text(g, 'OUT OF ORDER', 0, 2, 38, INK, { font: DISPLAY, weight: 400 });
+      // The print has rubbed off in flecks and long scratches, most of all along the creases.
+      for (let i = 0; i < 260; i++) {
+        const x = (noise(i * 3 + 1) - 0.5) * reach * 1.9, y = (noise(i * 3 + 2) - 0.5) * H * 1.7, n = noise(i * 3 + 3);
+        g.save(); g.translate(x, y); g.rotate(n * 6); g.fillStyle = '#f2bd2e'; g.fillRect(0, 0, 1 + n * 4.2, 0.8 + noise(i + 7) * 1.7); g.restore();
+      }
+      g.lineCap = 'round';
+      for (let i = 0; i < 13; i++) {
+        const x = (noise(i + 60) - 0.5) * reach * 1.7, y = (noise(i + 80) - 0.5) * H * 1.4;
+        g.strokeStyle = '#f2bd2e'; g.lineWidth = 0.8 + noise(i + 90) * 1.3;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14 + noise(i + 5) * 26, y - 5 + noise(i + 15) * 10); g.stroke();
+      }
+      for (const d of crease) { g.strokeStyle = 'rgba(255,222,130,.8)'; g.lineWidth = 2.2; g.stroke(new Path2D(d)); }
+      for (const d of folds) { g.strokeStyle = 'rgba(150,84,20,.4)'; g.lineWidth = 3; g.stroke(new Path2D(d)); }
+      // Grease and dirt, thickest at the ends.
+      for (let i = 0; i < 26; i++) { const n = noise(i + 200); const x = (n < 0.5 ? -1 : 1) * reach * (0.35 + noise(i + 220) * 0.65); g.globalAlpha = 0.07; ellipse(g, x, (noise(i + 240) - 0.5) * H * 2, 8 + n * 22, 5 + n * 9, '#4a2410', n * 3); }
+      g.globalAlpha = 1;
+    },
+    carve: (g) => { g.lineCap = 'round'; g.strokeStyle = '#ffffff'; g.lineWidth = 1.8; for (const d of [...crease, ...folds]) g.stroke(new Path2D(d)); },
+  });
+}
+
+/** A strip of old tape stretched from corner to corner over a fryer that has not been bought yet, and round its edges. */
 export function drawTape(ctx: Ctx, r: Rect): void {
-  const W = 40;
-  const half = Math.hypot(r.w, r.h) / 2 + W;
+  const [half, tall] = [r.w / 2, r.h / 2];
   ctx.save();
-  // It wraps round the edges of the fryer.
   ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 18); ctx.clip();
-  ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
-  for (const way of [-1, 1]) {
-    ctx.save();
-    ctx.rotate(way * Math.atan2(r.h, r.w));
-    ctx.fillStyle = 'rgba(20,15,46,.38)'; ctx.fillRect(-half, -W / 2 + 7, half * 2, W);
-    ctx.fillStyle = '#ffd21f'; ctx.fillRect(-half, -W / 2, half * 2, W);
-    ctx.fillStyle = '#17141f';
-    for (let x = -half - W; x < half; x += 46) { ctx.beginPath(); ctx.moveTo(x, W / 2); ctx.lineTo(x + 23, W / 2); ctx.lineTo(x + 23 + W * 0.7, -W / 2); ctx.lineTo(x + W * 0.7, -W / 2); ctx.fill(); }
-    // The light on it, and its edges.
-    const shine = ctx.createLinearGradient(0, -W / 2, 0, W / 2);
-    shine.addColorStop(0, 'rgba(255,255,255,.42)'); shine.addColorStop(0.4, 'rgba(255,255,255,0)'); shine.addColorStop(1, 'rgba(60,20,10,.28)');
-    ctx.fillStyle = shine; ctx.fillRect(-half, -W / 2, half * 2, W);
-    ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.strokeRect(-half, -W / 2, half * 2, W);
-    ctx.restore();
-  }
+  stamp(ctx, 'out-of-order', r.x + half, r.y + tall, 1, (c) => { c.rotate(-Math.atan2(r.h, r.w)); paintTape(c, Math.hypot(half, tall) + 36); }, half, { tall, glow: false, most: 3 });
   ctx.restore();
 }

@@ -86,16 +86,16 @@ describe('scoring', () => {
       dog.cook = [s, s];
       return fryScore(dog, 'golden', closer);
     };
-    // Golden aims for 30 seconds.
-    expect([at(30), at(33), at(27)]).toEqual([100, 100, 100]);
-    expect(at(33.1)).toBeLessThan(100);
-    expect(at(36)).toBeCloseTo(87.1, 1);
-    expect([at(40), at(20)]).toEqual([70, 70]);
-    expect(at(44)).toBeCloseTo(35);
-    expect([at(48), at(12), at(0)]).toEqual([0, 0, 0]);
-    expect([at(31.5, true), at(37, true), at(44, true)]).toEqual([100, 70, 0]);
-    expect(at(33, true)).toBeLessThan(100);
-    dog.cook = [30, 0];
+    // Golden aims for 20 seconds.
+    expect([at(20), at(22.5), at(17.5)]).toEqual([100, 100, 100]);
+    expect(at(22.6)).toBeLessThan(100);
+    expect(at(24)).toBeCloseTo(87.1, 1);
+    expect([at(26), at(14)]).toEqual([70, 70]);
+    expect(at(28.5)).toBeCloseTo(35);
+    expect([at(31), at(9), at(0)]).toEqual([0, 0, 0]);
+    expect([at(21.25, true), at(24.5, true), at(29, true)]).toEqual([100, 70, 0]);
+    expect(at(22.5, true)).toBeLessThan(100);
+    dog.cook = [20, 0];
     expect(fryScore(dog, 'golden')).toBe(50);
   });
 
@@ -104,7 +104,7 @@ describe('scoring', () => {
     for (const closer of [false, true]) {
       let last = 100;
       for (let off = 0; off < 24; off += 0.05) {
-        dog.cook = [30 + off, 30 + off];
+        dog.cook = [20 + off, 20 + off];
         const now = fryScore(dog, 'golden', closer);
         expect(now).toBeLessThanOrEqual(last + 1e-9);
         expect(last - now).toBeLessThan(2);
@@ -116,7 +116,7 @@ describe('scoring', () => {
   it('gives each level its own part of the bar, with the whole green window inside it', () => {
     const { target, part, end, zones } = BALANCE.fry;
     expect([target.golden - target.light, target.extra - target.golden]).toEqual([part, part]);
-    expect(zones.perfect * 2).toBeLessThan(part);
+    expect(zones.perfect * 2).toBeLessThanOrEqual(part);
     expect(target.extra + part / 2).toBeLessThan(end);
     const dog = perfect({ ...ticket, fry: 'light' });
     expect(fryScore(dog, 'light')).toBe(100);
@@ -232,6 +232,11 @@ describe('unlocks and tickets', () => {
     expect(steps(CUSTOMERS, 1).slice(2).every((n) => !n)).toBe(true);
   });
 
+  it('has five coatings, with spicy chips fourth and cornflakes last', () => {
+    expect(unlockedIn(23, 'coating')).toEqual(['plain', 'panko', 'potato', 'ramen', 'spicy_chips', 'cornflakes']);
+    expect([13, 14, 21, 22].map((r) => unlockedIn(r, 'coating').length)).toEqual([4, 5, 5, 6]);
+  });
+
   it('only asks for unlocked items, without repeats', () => {
     for (let r = 1; r <= BALANCE.rank.max; r++) {
       const have = unlockedItems(r);
@@ -257,8 +262,8 @@ describe('days', () => {
     // Still at rank 1: only three people know about the stall.
     expect([count(3, 1), count(8, 1)]).toEqual([3, 3]);
     for (let day = 1; day < 30; day++) if (day % 5 && !twistOn(day)) for (let rank = 1; rank <= 23; rank++) expect(count(day, rank)).toBe(customersPerDay(day, rank));
-    expect([1, 2, 3, 4, 5].map((d) => arrivalGap(d, 2))).toEqual([45, 75, 60, 50, 45]);
-    expect(arrivalGap(20, 16)).toBe(35);
+    expect([1, 2, 3, 4, 5].map((d) => arrivalGap(d, 2))).toEqual([36, 60, 48, 40, 37]);
+    expect(arrivalGap(20, 16)).toBe(31);
   });
 
   it('adds closers from day 3 and rank 2, a second at rank 10, and brings new customers in', () => {
@@ -425,7 +430,7 @@ describe('tutorial', () => {
     see('fry'); shift.flip(o);
     see('fry'); shift.update(60);
     see('fry');
-    expect(o.dog.cook).toEqual([30, 30]);
+    expect(o.dog.cook).toEqual([20, 20]);
     shift.pull(o);
     expect(tut.lesson('fry', null).go).toBe('prep');
     see('prep'); see('prep', 'ketchup'); fill(o.dog, 'ketchup');

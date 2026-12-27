@@ -4,7 +4,8 @@ import { page, PAGES } from '../src/data/book';
 import { BOOSTS } from '../src/data/boosts';
 import { CLOSERS, CUSTOMERS } from '../src/data/customers';
 import { DECOR, decor, PLUSHIES } from '../src/data/decor';
-import { EXTRAS, extrasOn, stepsFor } from '../src/data/extras';
+import { DRINK_PARTS, FLAVORS, partsOn, TOPS } from '../src/data/drinks';
+import type { DrinkOrder } from '../src/data/drinks';
 import { festivalOn } from '../src/data/festivals';
 import { GUESTS } from '../src/data/guests';
 import { twistOn, TWISTS } from '../src/data/nights';
@@ -14,13 +15,13 @@ import { builtSo, marksFor } from '../src/logic/checks';
 import { newsFor, seenAs } from '../src/logic/news';
 import { newBook, stampAll } from '../src/logic/book';
 import { hasFillings, newDog, startLayer } from '../src/logic/dog';
-import { BURNERS, evenOf, ICE, isHot, letGo, newExtra, putDown, remake, run, shake, started, stepOf } from '../src/logic/extras';
+import { begun, cap, drinkDone, drinkMarks, isOver, isRipe, newDrink, redo, run, scoreDrink, tapFlavor, tapIce, tapTop } from '../src/logic/drinks';
 import { perksFor, withSpecial } from '../src/logic/perks';
 import { buy, chooseSpecial } from '../src/logic/progress';
 import { newSave, parseSave } from '../src/logic/save';
 import type { Save } from '../src/logic/save';
 import { scoreOrder, tipFor } from '../src/logic/scoring';
-import { closeDay, closerOn, crowdFor, isLead, orderOf, planDay, Shift, verdictOf } from '../src/logic/shift';
+import { closeDay, closerOn, crowdFor, isLead, orderOf, planDay, Shift, verdictOf, toMake } from '../src/logic/shift';
 import type { Order } from '../src/logic/shift';
 import { canMake, cravingOn, itemsOn, recipeTicket, withCraving } from '../src/logic/tickets';
 
@@ -39,7 +40,7 @@ function make(o: Order): void {
   for (const id of [t.batter, ...(t.coating === 'plain' ? [] : [t.coating]), ...t.finish]) startLayer(dog, id)!.fill(1);
   if (t.coating === 'plain') dog.coating = 'plain';
   dog.cook = [BALANCE.fry.target[t.fry], BALANCE.fry.target[t.fry]];
-  for (const e of o.extras) e.score = 100;
+  if (o.drink) o.drink.score = 100;
   o.stage = 'ready';
 }
 /** Plays the day, serving everyone as they arrive. */
@@ -56,8 +57,7 @@ function play(s: Save, spoil: (o: Order) => void = () => {}) {
 
 describe('twist nights', () => {
   it('fall on two of the four nights between festivals, clear of anything new', () => {
-    const { drinks, sides, both, drinkSteps, sideSteps } = BALANCE.extras.days;
-    const news = [drinks, sides, both, drinkSteps, sideSteps, BALANCE.party.day, BALANCE.xl.day, ...EXTRAS.map((e) => e.day)];
+    const news = [BALANCE.party.day, BALANCE.xl.day, ...DRINK_PARTS.map((p) => p.day), ...GUESTS.flatMap((g) => [g.day, g.back])];
     for (let day = 1; day <= 60; day++) if (twistOn(day)) expect([day, festivalOn(day), news.includes(day)]).toEqual([day, null, false]);
     expect([7, 9, 11, 13, 17, 19].map((d) => twistOn(d)!.id)).toEqual(TWISTS.map((t) => t.id));
     for (let block = 1; block < 12; block++) expect([1, 2, 3, 4].filter((i) => twistOn(block * 5 + i))).toHaveLength(2);
@@ -159,111 +159,125 @@ describe('specials', () => {
   });
 });
 
-describe('drinks and sides', () => {
-  it('arrive a few at a time, each asked for on its first day', () => {
-    expect([7, 8, 12, 14, 20, 22, 26].map((d) => extrasOn(d).length)).toEqual([0, 2, 4, 5, 6, 7, 8]);
-    for (const e of EXTRAS) for (let i = 0; i < 20; i++) expect(planDay(save({ day: e.day })).some((v) => v.extras?.includes(e.id) || (e.day <= 12 && v.extras))).toBe(true);
-    for (let day = 1; day < 8; day++) expect(planDay(save({ day })).some((v) => v.extras)).toBe(false);
-    for (let day = 8; day < 16; day++) expect(planDay(save({ day })).every((v) => (v.extras?.length ?? 0) < 2)).toBe(true);
-    expect([stepsFor('drink', 23), stepsFor('drink', 24), stepsFor('side', 27), stepsFor('side', 28)]).toEqual([['pour'], ['ice', 'pour', 'shake'], ['cook'], ['cook', 'shake']]);
+describe('drinks', () => {
+  const want = (over: Partial<DrinkOrder> = {}): DrinkOrder => ({ flavor: 'taro', top: 'boba', ice: true, ...over });
+  /** Made just as it was asked for, up to the line. */
+  const made = (order: DrinkOrder, fill = BALANCE.drinks.pour.line) => {
+    const d = newDrink(order);
+    tapFlavor(d, order.flavor);
+    run(d, fill * BALANCE.drinks.pour.seconds);
+    if (d.flowing) tapFlavor(d, order.flavor);
+    if (order.top) tapTop(d, order.top);
+    if (order.ice) tapIce(d);
+    return d;
+  };
+
+  it('arrive a few parts at a time, with something new in the first one of its day', () => {
+    expect([7, 8, 12, 14, 16, 20, 24, 26].map((d) => [partsOn(d, FLAVORS).length, partsOn(d, TOPS).length])).toEqual([[0, 0], [3, 0], [3, 2], [4, 2], [4, 3], [5, 3], [5, 4], [6, 4]]);
+    for (const { id, day } of DRINK_PARTS) if (day > 12) for (let i = 0; i < 20; i++) expect(planDay(save({ day })).some((v) => v.drink && [v.drink.flavor, v.drink.top].includes(id)), id).toBe(true);
+    for (let day = 1; day < 8; day++) expect(planDay(save({ day })).some((v) => v.drink)).toBe(false);
   });
 
-  it('fill by themselves under the right tap, and score by how close they are to the line', () => {
-    const { seconds, line } = BALANCE.extras.pour;
-    const cup = (fill: number) => { const e = newExtra('yuzu_ade', 8); e.spot = 'yuzu_ade'; run(e, fill * seconds); putDown(e); return e; };
-    expect(cup(line).score).toBe(100);
-    expect(cup(line - 0.15).score).toBeLessThan(75);
-    expect(cup(2)).toMatchObject({ fill: 1 });
-    expect(cup(2).score).toBeLessThan(60);
-    // Too little to call a drink, so it can go back under and be filled up.
-    const e = cup(0.1);
-    expect([e.score, stepOf(e), started(e)]).toEqual([null, 'pour', true]);
-    run(e, 9); expect(e.fill).toBeCloseTo(0.1);
-    e.spot = 'yuzu_ade'; run(e, (line - 0.1) * seconds); putDown(e);
-    expect(e.score).toBe(100);
+  it('come with and without ice, and only ever have what has arrived', () => {
+    for (let day = 8; day <= 40; day++) {
+      const all = Array.from({ length: 30 }, () => planDay(save({ day }))).flat().flatMap((v) => v.drink ?? []);
+      expect(new Set(all.map((d) => d.ice)).size).toBe(2);
+      for (const d of all) for (const id of [d.flavor, d.top]) if (id) expect(partsOn(day).some((p) => p.id === id)).toBe(true);
+      if (day > 12) expect(all.every((d) => d.top)).toBe(true);
+    }
   });
 
-  it('warm sides on a burner, with plenty of time to take them off', () => {
-    const { target, window, late, least } = BALANCE.extras.cook;
-    const side = (secs: number) => { const e = newExtra('tteokbokki', 12); e.spot = BURNERS[0]; run(e, secs); putDown(e); return e.score; };
-    expect([side(target), side(target + window / 2), side(target + window)]).toEqual([100, 100, 100]);
-    expect(side(target - 2)).toBeGreaterThan(70);
-    expect(side(target + window + 4)).toBeGreaterThan(70);
-    expect([side(target + window + late), side(least - 1)]).toEqual([0, null]);
-    // Shorter than a dog, with a wider green.
-    expect(target).toBeLessThan(BALANCE.fry.target.light);
-    expect(window).toBeGreaterThan(BALANCE.fry.zones.perfect * 2);
-    const e = newExtra('tteokbokki', 12); e.spot = BURNERS[1];
-    expect([run(e, target - 1), isHot(e), run(e, 2), isHot(e), run(e, 2)]).toEqual([false, false, true, true, false]);
+  it('have no topping until somebody has asked for one', () => {
+    for (let i = 0; i < 40; i++) {
+      const visits = planDay(save({ day: 12, stars: without('bok') }));
+      expect(visits.at(-1)!).toMatchObject({ who: { id: 'bok' }, drink: { top: expect.any(String) } });
+      expect(visits.slice(0, -1).every((v) => !v.drink?.top)).toBe(true);
+    }
   });
 
-  it('carry on while you are elsewhere, and say once when a side is ready', () => {
-    const shift = new Shift(save({ day: 12 }));
-    let o: Order | undefined;
-    while (!(o = shift.orders.find((x) => x.extras.length))) shift.update(0.5);
-    o.extras = [newExtra('corn_cheese', 12)];
-    const rings: number[] = [];
-    shift.onHot = (x) => rings.push(x.id);
-    o.extras[0].spot = BURNERS[0];
-    shift.update(1); expect(o.extras[0].cook).toBe(0);
-    shift.take(o);
-    for (let i = 0; i < 30; i++) shift.update(0.5);
-    expect([rings, shift.hot, shift.making.some((m) => m.e === o!.extras[0])]).toEqual([[o.id], true, true]);
-    putDown(o.extras[0]);
-    expect([shift.hot, shift.making.some((m) => m.e === o!.extras[0])]).toEqual([false, false]);
+  it('pour from one tap to the next, and stop by themselves when they run over', () => {
+    const { seconds, line } = BALANCE.drinks.pour;
+    const d = newDrink(want());
+    expect([begun(d), tapFlavor(d, 'taro'), d.flowing, begun(d)]).toEqual([false, 'pour', true, true]);
+    run(d, seconds / 2);
+    expect(tapFlavor(d, 'taro')).toBe('stop');
+    run(d, 9);
+    expect([d.fill, isRipe(d)]).toEqual([0.5, false]);
+    // One cup, one flavour.
+    expect([tapFlavor(d, 'matcha'), d.flavor, d.flowing]).toEqual(['other', 'taro', false]);
+    tapFlavor(d, 'taro'); run(d, (line - 0.5) * seconds);
+    expect([isRipe(d), isOver(d)]).toEqual([true, false]);
+    // Any flavour stops one that is running.
+    expect([tapFlavor(d, 'matcha'), d.flowing]).toEqual(['stop', false]);
+    tapFlavor(d, 'taro'); run(d, 9);
+    expect([d.fill, d.flowing, isOver(d), tapFlavor(d, 'taro')]).toEqual([1, false, true, 'full']);
+    redo(d);
+    expect([begun(d), d.fill]).toEqual([false, 0]);
   });
 
-  it('take three steps for a late drink and two for a late side', () => {
-    const e = newExtra('banana_milk', 24);
-    e.spot = 'banana_milk'; run(e, 1); expect(e.fill).toBe(0);
-    e.spot = ICE; run(e, 0.6);
-    expect([e.ice, stepOf(e), putDown(e)]).toEqual([1, 'ice', false]);
-    e.spot = ICE; run(e, 5); run(e, 5);
-    expect([e.ice, stepOf(e), e.fill]).toEqual([3, 'pour', 0]);
-    e.spot = 'banana_milk'; run(e, BALANCE.extras.pour.seconds * BALANCE.extras.pour.line);
-    expect([putDown(e), stepOf(e), letGo(e)]).toEqual([true, 'shake', false]);
-    for (let i = 0; i < 4; i++) shake(e, i % 2, 1 - (i % 2), 1);
-    expect([letGo(e), stepOf(e)]).toEqual([true, null]);
-    expect(e.score).toBeGreaterThan(90);
-    remake(e);
-    expect([e.score, stepOf(e), e.ice, started(e)]).toEqual([null, 'ice', 0, false]);
+  it('take a topping or ice in and out again', () => {
+    const d = newDrink(want());
+    tapTop(d, 'boba'); tapTop(d, 'star_jelly');
+    expect(d.top).toBe('star_jelly');
+    tapTop(d, 'star_jelly'); tapIce(d); tapIce(d);
+    expect([d.top, d.ice, begun(d)]).toEqual([null, false, false]);
   });
 
-  it('get an even topping from a fast hand as well as a slow one, and lose what falls beside it', () => {
-    const over = (moves: number, reach = 1) => {
-      const e = newExtra('tteokbokki', 28);
-      e.at = e.steps.indexOf('shake');
-      // Four times across, in this many jumps each.
-      const at = (i: number) => { const k = (i / moves) % 2; return 0.5 + (k < 1 ? k - 0.5 : 1.5 - k) * reach; };
-      for (let i = 0; i < moves * 4; i++) shake(e, at(i), at(i + 1), Math.abs(at(i + 1) - at(i)));
-      return evenOf(e)!;
-    };
-    expect([over(2), over(5), over(60), over(5, 1.3)].every((n) => n >= 95)).toBe(true);
-    expect(over(5, 0.3)).toBeLessThan(50);
+  it('tick off their lines on the ticket', () => {
+    const d = newDrink(want());
+    expect([drinkMarks(d), drinkDone(d)]).toEqual([[0, 0, 0], false]);
+    tapTop(d, 'rainbow_jelly'); tapFlavor(d, 'matcha');
+    expect(drinkMarks(d)).toEqual(['wrong', 'wrong', 0]);
+    expect([drinkMarks(made(want())), drinkDone(made(want()))]).toEqual([[1, 1, 1], true]);
+    expect(drinkMarks(made(want(), 1))[0]).toBe('wrong');
+    // No ice is done once it is poured, unless some goes in.
+    const plain = newDrink(want({ top: null, ice: false }));
+    expect(drinkMarks(plain)).toEqual([0, 0]);
+    tapFlavor(plain, 'taro'); run(plain, BALANCE.drinks.pour.line * BALANCE.drinks.pour.seconds);
+    expect([drinkMarks(plain), drinkDone(plain)]).toEqual([[1, 1], false]);
+    tapFlavor(plain, 'taro'); expect(drinkDone(plain)).toBe(true);
+    tapIce(plain); expect([drinkMarks(plain), drinkDone(plain)]).toEqual([[1, 'wrong'], false]);
+    tapIce(plain); tapTop(plain, 'boba'); expect(drinkDone(plain)).toBe(false);
   });
 
-  it('have a timer in the shop, from the evening before there are sides', () => {
-    expect([buy(save({ day: 11 }), 'timer'), buy(save({ day: 12 }), 'timer')]).toEqual([false, true]);
+  it('score by how close they are to the line, less whatever is wrong', () => {
+    const { wrong, pour } = BALANCE.drinks;
+    expect([scoreDrink(made(want())), scoreDrink(made(want({ top: null, ice: false })))]).toEqual([100, 100]);
+    expect(scoreDrink(made(want(), pour.line + 0.18))).toBeLessThan(80);
+    expect(scoreDrink(made(want(), 0.4))).toBeLessThan(20);
+    const but = (over: Partial<DrinkOrder>) => { const d = made(want()); d.want = want(over); return scoreDrink(d); };
+    expect([but({ flavor: 'matcha' }), but({ top: 'star_jelly' }), but({ top: null }), but({ ice: false })]).toEqual([100 - wrong.flavor, 100 - wrong.top, 100 - wrong.top, 100 - wrong.ice]);
+    expect(but({ flavor: 'matcha', top: 'star_jelly', ice: false })).toBe(0);
+    const d = made(want()); tapFlavor(d, 'taro'); cap(d);
+    expect([d.score, d.flowing]).toEqual([100, false]);
   });
 
-  it('count for a tenth of the score each, and never change an order without them', () => {
+  it('count for a tenth of the score, and never change an order without one', () => {
     const [o] = play(save({ day: 6 })).shift.orders;
-    const score = (extras?: number[]) => scoreOrder(o.ticket, o.dog, 0, 0, { extras }).total;
-    expect([score(), score([]), score([100]), score([0]), score([0, 0])]).toEqual([100, 100, 100, 90, 80]);
-    expect([tipFor(100), tipFor(100, { extras: [100] }), tipFor(100, { extras: [100, 50], closer: true }), tipFor(40, { extras: [100] })]).toEqual([5, 6.5, 12.25, 0]);
+    const score = (drink?: number | null) => scoreOrder(o.ticket, o.dog, 0, 0, { drink }).total;
+    expect([score(), score(null), score(100), score(0)]).toEqual([100, 100, 100, 90]);
+    expect([tipFor(100), tipFor(100, { drink: 100 }), tipFor(100, { drink: 50, closer: true }), tipFor(40, { drink: 100 })]).toEqual([5, 6.5, 10.75, 0]);
   });
 
   it('must be ready before the order is served', () => {
-    const s = save({ day: 8 });
-    const shift = new Shift(s);
+    const shift = new Shift(save({ day: 8 }));
     let o: Order | undefined;
-    while (!(o = shift.orders.find((x) => x.extras.length))) { shift.update(0.5); }
-    shift.take(o); make(o); o.extras[0].score = null;
-    expect([shift.missing(o), shift.serve(o)]).toEqual([o.extras[0], null]);
-    o.extras[0].score = 80;
-    expect(shift.missing(o)).toBeNull();
+    while (!(o = shift.orders.find((x) => x.drink))) shift.update(0.5);
+    expect(toMake(o)).toBeNull();
+    shift.take(o); make(o); o.drink!.score = null;
+    expect([toMake(o), shift.missing(o), shift.serve(o)]).toEqual([o.drink, o.drink, null]);
+    o.drink!.score = 80;
+    expect([toMake(o), shift.missing(o)]).toEqual([null, null]);
     expect(shift.serve(o)!.total).toBe(98);
     expect(o.grace).toBe(20);
+    const report = closeDay(shift);
+    expect([report.day, shift.save.book.used[o.drink!.want.flavor]]).toEqual([8, 1]);
+  });
+
+  it('pay back the timer that the stove had', () => {
+    const old = parseSave('{"v":1,"day":19,"rank":7,"points":20,"money":40,"upgrades":["sign","timer"]}')!;
+    expect([old.money, old.upgrades]).toEqual([65, ['sign']]);
+    expect(parseSave(JSON.stringify(old))!.money).toBe(65);
   });
 });
 
@@ -286,7 +300,7 @@ describe('two-dog orders', () => {
     const [a, b] = o.party!;
     expect([a, isLead(a), isLead(b), orderOf(b)]).toEqual([o, true, false, [a, b]]);
     shift.take(a);
-    expect([a.stage, b.stage, a.grace - a.extras.length * 20]).toEqual(['prep', 'prep', 75]);
+    expect([a.stage, b.stage, a.grace - (a.drink ? 20 : 0)]).toEqual(['prep', 'prep', 75]);
     make(a);
     expect([shift.missing(a), shift.serve(a), a.stage]).toEqual([b, null, 'ready']);
     make(b); shift.bin(b);
@@ -340,7 +354,7 @@ describe('XL dogs', () => {
     while (shift.toCome) shift.update(5);
     const o = shift.orders.at(-1)!;
     expect([o.who.id, o.closer, o.dog.xl]).toEqual(['titan', true, true]);
-    expect([!!o.ticket.middle, o.grace - o.extras.length * 20]).toEqual([true, 25]);
+    expect([!!o.ticket.middle, o.grace - (o.drink ? 20 : 0)]).toEqual([true, 25]);
     shift.take(o);
     const { dog } = o;
     o.ticket = { ...o.ticket, top: 'sausage', middle: 'cheddar', bottom: 'mozzarella' };
@@ -360,8 +374,7 @@ describe('XL dogs', () => {
 });
 
 describe('guests', () => {
-  const wants = (v: ReturnType<typeof planDay>[number]) => !!(v.extras || v.second || v.xl);
-  const kinds = (ids: string[] = []) => ids.map((id) => EXTRAS.find((e) => e.id === id)!.kind);
+  const wants = (v: ReturnType<typeof planDay>[number]) => !!(v.drink || v.second || v.xl);
 
   it('each close their first night, and are the only one to order what they bring', () => {
     for (const g of GUESTS) for (let i = 0; i < 40; i++) {
@@ -372,10 +385,9 @@ describe('guests', () => {
       const last = visits.at(-1)!;
       expect([last.who.id, last.closer, visits.length]).toEqual([g.id, true, crowdFor(s).people]);
       const rest = visits.slice(0, -1);
-      if (g.brings === 'drink' || g.brings === 'side') {
-        expect(kinds(last.extras)).toEqual([g.brings]);
-        expect(rest.some((v) => kinds(v.extras).includes(g.brings as 'drink'))).toBe(false);
-      } else expect(rest.some((v) => (g.brings === 'pair' ? v.second : v.xl))).toBe(false);
+      if (g.brings === 'drink') expect([!!last.drink, last.drink!.top, rest.some((v) => v.drink)]).toEqual([true, null, false]);
+      else if (g.brings === 'top') expect([!!last.drink!.top, rest.some((v) => v.drink?.top)]).toEqual([true, false]);
+      else expect(rest.some((v) => (g.brings === 'pair' ? v.second : v.xl))).toBe(false);
     }
   });
 
@@ -387,13 +399,14 @@ describe('guests', () => {
     expect(seen[4]).not.toBe('titan');
   });
 
-  it('bring what they want every time, and the two from Extras return for the harder steps', () => {
+  it('bring what they want every time, and one of them returns with something new to put on it', () => {
     const back = GUESTS.filter((g) => g.back);
-    expect(back.map((g) => g.back)).toEqual([BALANCE.extras.days.drinkSteps, BALANCE.extras.days.sideSteps]);
+    expect(back.map((g) => [g.id, g.back])).toEqual([['luna', 24]]);
     for (const g of back) for (let i = 0; i < 30; i++) {
       const visits = planDay(save({ day: g.back }));
       expect(visits.at(-1)!.who.id).toBe(g.id);
-      expect(visits.slice(0, -1).some((v) => kinds(v.extras).includes(g.brings as 'drink'))).toBe(false);
+      expect(visits.at(-1)!.drink!.top).toBe('whipped_cream');
+      expect(visits.slice(0, -1).some((v) => v.drink)).toBe(false);
     }
     const [o] = play(save({ day: 22, stars: without('titan') })).shift.orders.filter((x) => x.closer);
     expect(o.ticket).toMatchObject({ top: 'sausage', middle: 'cheddar', bottom: 'sausage' });
@@ -454,7 +467,7 @@ describe('the stamp book', () => {
 
   it('has a page for everything, and prizes the claw machine never gives', () => {
     for (const p of PAGES) { expect(new Set(p.entries).size).toBe(p.entries.length); expect(decor(p.prize)).toMatchObject({ page: p.id }); }
-    expect(PAGES.map((p) => p.entries.length)).toEqual([32, 37, 10, 31, 32]);
+    expect(PAGES.map((p) => p.entries.length)).toEqual([32, 39, 10, 31, 32]);
     expect(page('food').entries).not.toContain('plain');
     expect(PLUSHIES.some((id) => decor(id)!.page)).toBe(false);
     expect(DECOR.filter((d) => d.page)).toHaveLength(5);
@@ -479,7 +492,7 @@ describe('the board at the Build station', () => {
     const shift = new Shift(save({ day: 6 }));
     while (shift.orders.length < 4) shift.update(1);
     const orders = shift.orders.slice(0, 4);
-    for (const o of orders) { o.stage = 'finish'; o.extras.length = 0; }
+    for (const o of orders) { o.stage = 'finish'; o.drink = null; }
     return { shift, bench: new Bench(shift), orders };
   };
   const touch = (o: Order) => { startLayer(o.dog, 'ketchup')![0] = 1; };
@@ -531,10 +544,32 @@ describe('the board at the Build station', () => {
 
   it('lets the next one on while a finished dog waits for its drink', () => {
     const { shift, bench, orders: [a, b] } = night();
-    b.extras.push(newExtra('yuzu_ade', 8));
+    b.drink = newDrink({ flavor: 'milk_tea', top: null, ice: true });
     bench.arrive(b);
     shift.plate(b);
     expect(bench.put(a)).toBeNull();
+  });
+
+  it('moves on to the earliest order with something left to do', () => {
+    const { shift, bench, orders: [a, b, c, d] } = night();
+    [a.stage, b.stage, c.stage, d.stage] = ['finish', 'frying', 'prep', 'queue'];
+    b.stage = 'rack';
+    expect(bench.next).toBe(a);
+    shift.plate(a);
+    expect(bench.next).toBe(b);
+    // One that waits for its drink still needs making.
+    a.drink = newDrink({ flavor: 'milk_tea', top: null, ice: true });
+    expect(bench.next).toBe(a);
+    a.drink.score = 90;
+    expect(bench.next).toBe(b);
+    b.stage = 'served';
+    expect(bench.next).toBe(c);
+    // The dog being finished on the board comes before one that would have to take its place.
+    d.stage = 'finish';
+    bench.put(d); touch(d);
+    expect(bench.next).toBe(d);
+    c.stage = d.stage = 'served';
+    expect(bench.next).toBeNull();
   });
 
   it('goes on to the second of two dogs after the first', () => {
@@ -551,7 +586,7 @@ describe('the board at the Build station', () => {
     expect(a.ticket.finish).toEqual([]);
     a.dog = Object.assign(newDog(), { top: a.ticket.top, bottom: a.ticket.bottom });
     for (const id of [a.ticket.batter, a.ticket.coating]) startLayer(a.dog, id)!.fill(1);
-    a.dog.cook = [30, 30];
+    a.dog.cook = [20, 20];
     bench.arrive(a);
     expect(shift.plate(a)).toBe(true);
     expect(scoreOrder(a.ticket, a.dog, 0, 0)).toMatchObject({ total: 100, mistakes: [] });
@@ -565,7 +600,7 @@ describe('the board at the Build station', () => {
     expect([shift.isDue(a), shift.isDue(b), shift.due]).toEqual([true, false, true]);
     shift.flip(a);
     expect([shift.isDue(a), shift.due]).toEqual([false, false]);
-    a.dog.cook = [30, 60];
+    a.dog.cook = [20, 40];
     shift.flip(a);
     // Overdone still wants taking out, until it is.
     expect(shift.isDue(a)).toBe(true);
@@ -643,12 +678,12 @@ describe('ticking off the ticket', () => {
     startLayer(o.dog, 'panko')!.fill(1);
     expect([marks().coating, builtSo(o)]).toEqual([1, true]);
     o.stage = 'frying';
-    o.dog.cook = [0, 27];
+    o.dog.cook = [0, 17.5];
     expect(marks().fry).toBeCloseTo(0.5, 1);
     o.stage = 'finish';
-    o.dog.cook = [30, 30];
+    o.dog.cook = [20, 20];
     expect([marks().fry, builtSo(o)]).toEqual([1, false]);
-    o.dog.cook = [5, 30];
+    o.dog.cook = [3, 20];
     startLayer(o.dog, 'ketchup')!.fill(1); startLayer(o.dog, 'parmesan')!.fill(1);
     expect([marks().finish, builtSo(o)]).toEqual([[1, 1], true]);
   });
@@ -671,8 +706,8 @@ describe('lessons, each where it is of use', () => {
     while (!shift.orders.length) shift.update(1);
     const [o] = shift.orders;
     o.ticket = { top: 'sausage', bottom: 'mozzarella', batter: 'classic', coating: 'panko', fry: 'light', finish: ['sugar', 'ketchup', 'parmesan'] };
-    o.dog = newDog(); o.special = false; o.party = null; o.extras = [newExtra('yuzu_ade', 8)];
-    return { shift, o, at: (seen: string[] = []) => (['order', 'prep', 'fry', 'extras'] as const).map((s) => newsFor(o, s, seen, true)) };
+    o.dog = newDog(); o.special = false; o.party = null; o.drink = newDrink({ flavor: 'milk_tea', top: null, ice: true });
+    return { shift, o, at: (seen: string[] = []) => (['order', 'prep', 'fry', 'drinks'] as const).map((s) => newsFor(o, s, seen, true)) };
   };
 
   it('says nothing at the counter when an ordinary order is taken', () => {
@@ -687,6 +722,11 @@ describe('lessons, each where it is of use', () => {
     expect(at()).toEqual([[], [], ['level'], ['drinks']]);
     o.stage = 'frying';
     expect(at()[2]).toEqual(['level']);
+    o.dog.cook = [0, 9];
+    expect(at()[2]).toEqual(['level']);
+    // A save from when it was shown at the counter still gets it here, once.
+    expect(at(['level:ticket'])[2]).toEqual(['level']);
+    expect(at([seenAs('level')])[2]).toEqual([]);
     o.dog.cook = [0, 12];
     expect(at()[2]).toEqual([]);
     o.stage = 'finish';
@@ -696,11 +736,16 @@ describe('lessons, each where it is of use', () => {
     expect(at()[1]).toEqual([]);
   });
 
-  it('points out Extras when a dog waits for its drink, unless the player knows the way', () => {
+  it('points out Drinks when a dog waits for its drink, unless the player knows the way', () => {
     const { o, at } = order();
     o.stage = 'ready';
     expect(at()[0]).toEqual(['wait']);
     expect(at([seenAs('drinks')])[0]).toEqual([]);
+    // Toppings have a lesson of their own, for when one is asked for.
+    o.drink!.want.top = 'boba';
+    expect([at()[3], at([seenAs('drinks')])[3]]).toEqual([['drinks', 'tops'], ['tops']]);
+    // Whoever saw the station before it was only for drinks is shown it again.
+    expect(at(['drinks:station'])[3]).toEqual(['drinks', 'tops']);
   });
 
   it('shows each one once, and leaves a dog that has been started alone', () => {

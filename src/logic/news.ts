@@ -1,5 +1,4 @@
 import type { StationId } from '../app';
-import { extraItem } from '../data/extras';
 import { item } from '../data/ingredients';
 import type { NewsId } from '../data/lessons';
 import { begun } from './bench';
@@ -7,12 +6,13 @@ import { orderOf, toMake } from './shift';
 import type { Order } from './shift';
 
 /** Someone quick may have dropped the dog in already. It still helps for this many seconds. */
-const EARLY = 8;
-const EXTRAS: NewsId[] = ['drinks', 'sides', 'drinkSteps', 'sideSteps'];
-/** How a lesson is written down in the save once it has been seen. */
-export const seenAs = (id: NewsId): string => `${id}:${EXTRAS.includes(id) ? 'station' : 'ticket'}`;
-/** Whether the player has found the Extras station and been shown round. */
-export const knowsExtras = (seen: readonly string[]): boolean => EXTRAS.some((id) => seen.includes(seenAs(id)));
+const EARLY = 11;
+/** These are shown at the Drinks station. An older save knows them by another name, from when there were sides too. */
+const DRINKS: NewsId[] = ['drinks', 'tops'];
+/** How a lesson is written down in the save once it has been seen. The one about frying has a name of its own, since older saves saw it at the counter, where it was no use. */
+export const seenAs = (id: NewsId): string => `${id}:${id === 'level' ? 'fry' : DRINKS.includes(id) ? 'cup' : 'ticket'}`;
+/** Whether the player has found the Drinks station and been shown round. */
+export const knowsDrinks = (seen: readonly string[]): boolean => seen.includes(seenAs('drinks'));
 
 /**
  * The lessons that `o` calls for at this station right now and that haven't been seen yet. Each one waits for the
@@ -27,7 +27,7 @@ export function newsFor(o: Order, station: StationId, seen: readonly string[], o
     if (stage === 'prep' && all.some((x) => x.special)) due.push('special');
     if (all.some((x) => x.stage === 'ready')) {
       if (all.some((x) => x.stage !== 'ready')) due.push('party');
-      else if (toMake(o).length && !knowsExtras(seen)) due.push('wait');
+      else if (toMake(o) && !knowsDrinks(seen)) due.push('wait');
     }
   } else if (station === 'prep' && onBoard && !begun(o)) {
     if (stage === 'prep') {
@@ -40,12 +40,9 @@ export function newsFor(o: Order, station: StationId, seen: readonly string[], o
     }
   } else if (station === 'fry' && (stage === 'rack' || (stage === 'frying' && o.dog.cook.every((s) => s < EARLY)))) {
     if (t.fry !== 'golden') due.push('level');
-  } else if (station === 'extras' && stage !== 'served') {
-    for (const { id, steps } of toMake(o)) {
-      const drink = extraItem(id).kind === 'drink';
-      // Someone who starts with the longer way of making them has no use for the short one's lesson.
-      due.push(steps.length > 1 ? (drink ? 'drinkSteps' : 'sideSteps') : drink ? 'drinks' : 'sides');
-    }
+  } else if (station === 'drinks' && stage !== 'served') {
+    const drink = toMake(o);
+    if (drink) due.push('drinks', ...(drink.want.top ? ['tops' as const] : []));
   }
   return [...new Set(due)].filter((id) => !seen.includes(seenAs(id)));
 }

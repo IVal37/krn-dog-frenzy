@@ -4,7 +4,7 @@ import { Chatter, verdict } from '../logic/chatter';
 import type { Saying } from '../logic/chatter';
 import { eatTime, isLead, leadOf, orderOf, verdictOf } from '../logic/shift';
 import type { Order, Shift } from '../logic/shift';
-import type { Extra } from '../logic/extras';
+import { drinkLines } from '../data/drinks';
 import { fillingsOn } from '../logic/tickets';
 import { at } from '../render/art';
 import { AMBER, box, clamp, CREAM, DISPLAY, ease, ellipse, INK, mix, PINK, TEAL, text } from '../render/draw';
@@ -12,6 +12,8 @@ import type { Ctx, Point, Rect } from '../render/draw';
 import { drawBubble, placeBubble, rowsOf } from '../render/bubble';
 import { drawCustomer, heightOf, voiceOf } from '../render/customer';
 import type { Mood } from '../render/customer';
+import { drawMade } from '../render/drinks';
+import type { Made } from '../render/drinks';
 import { drawIcon } from '../render/food';
 import { drawCarrier } from '../render/drops';
 import type { Landing } from '../render/drops';
@@ -36,8 +38,8 @@ const SAY = { size: 17, row: 21, tail: 13 };
 /** What customers tell the player is on a different colour from what they tell each other. */
 const TO_YOU = '#c4f5ec';
 
-/** What stands on the counter: a dog on its plate, or a finished drink or side. */
-interface Placed { o: Order; extra: Extra | null; at: Point }
+/** What stands on the counter: a dog on its plate, or a finished drink. */
+interface Placed { o: Order; drink: Made | null; at: Point }
 
 export class OrderStation implements Station {
   private spots = new Map<number, number>();
@@ -105,20 +107,21 @@ export class OrderStation implements Station {
     const list: Placed[] = [];
     let end = 22;
     for (const lead of this.waiting) {
-      // Two dogs for one customer stand together, with any drink or side beside them.
+      // Two dogs for one customer stand together, with any drink beside them.
       const dogs = orderOf(lead).filter((o) => o.stage === 'ready');
-      for (const o of dogs) { list.push({ o, extra: null, at: { x: end + 98, y: 588 } }); end += 205; }
-      const extras = lead.stage === 'queue' ? [] : lead.extras.filter((e) => e.score !== null);
-      if (extras.length && !dogs.length) end += 24;
-      for (const extra of extras) { list.push({ o: lead, extra, at: { x: end + 28, y: 578 } }); end += 62; }
-      if (extras.length) end += 12;
+      for (const o of dogs) { list.push({ o, drink: null, at: { x: end + 98, y: 588 } }); end += 205; }
+      const { drink } = lead;
+      if (!drink || drink.score === null) continue;
+      if (!dogs.length) end += 24;
+      list.push({ o: lead, drink, at: { x: end + 28, y: 578 } });
+      end += 74;
     }
     const most = this.app.receipts.length ? 640 : 900;
     const k = Math.min(1, most / Math.max(1, end - 22));
     for (const { at } of list) at.x = 22 + (at.x - 22) * k;
     return list;
   }
-  private plateOf(o: Order): Point { return this.placed.find((x) => x.o === o && !x.extra)?.at ?? { x: 120, y: 588 }; }
+  private plateOf(o: Order): Point { return this.placed.find((x) => x.o === o && !x.drink)?.at ?? { x: 120, y: 588 }; }
 
   standing(o: Order): number | undefined { return this.spots.get(leadOf(o).id); }
 
@@ -148,8 +151,8 @@ export class OrderStation implements Station {
 
   down(p: Point): void {
     // A drink stands in front of its plate, so look there first.
-    const hit = this.placed.sort((a, b) => Number(!!b.extra) - Number(!!a.extra))
-      .find(({ extra, at }) => Math.abs(p.x - at.x) < (extra ? 30 : 98) && Math.abs(p.y - at.y) < (extra ? 42 : 48));
+    const hit = this.placed.sort((a, b) => Number(!!b.drink) - Number(!!a.drink))
+      .find(({ drink, at }) => Math.abs(p.x - at.x) < (drink ? 30 : 98) && Math.abs(p.y - at.y) < (drink ? 42 : 48));
     if (hit) { this.app.select(hit.o); this.app.waitsFor(hit.o); return; }
     const slip = this.slipAt(p);
     if (slip) { this.app.read(slip.o, slip.at, this.tilt(slip.o)); return; }
@@ -284,10 +287,10 @@ export class OrderStation implements Station {
     drawTin(ctx, this.sticks, this.app.fx.calm ? 1 : this.jolt);
     for (const [id, t] of this.tosses) if (t < TOSS) drawToss(ctx, this.grips.get(id)!, t, this.app.fx.calm);
 
-    // A drink or side stands in front of whoever is having it.
+    // A drink stands in front of whoever is having it.
     for (const o of this.shown()) {
       if (o.stage !== 'served' || this.leaving(o)) continue;
-      o.extras.forEach((e, i) => this.drawExtra(ctx, e.id, { x: (this.spots.get(o.id) ?? -200) + 34 + i * 48, y: COUNTER_Y + 24 }, 0.9));
+      if (o.drink) this.drawDrink(ctx, o.drink, { x: (this.spots.get(o.id) ?? -200) + 34, y: COUNTER_Y + 24 }, 0.95);
     }
     for (const o of this.waiting) if (o !== this.talking) this.label(ctx, o);
     const { talking } = this;
@@ -299,16 +302,14 @@ export class OrderStation implements Station {
       ellipse(ctx, x, y, 16, 16, o === this.app.active ? AMBER : CREAM);
       text(ctx, String(o.id), x, y + 1, 18, INK, { weight: 700 });
     };
-    for (const { o, extra, at } of placed) {
-      if (extra || this.app.flying === o) continue;
+    for (const { o, drink, at } of placed) {
+      if (drink || this.app.flying === o) continue;
       drawCarrier(ctx, 'plate', { at, scale: 1 }, o.dog);
     }
-    placed.forEach(({ extra, at }) => {
-      if (extra) this.drawExtra(ctx, extra.id, at, 1.3);
-    });
+    for (const { drink, at } of placed) if (drink) this.drawDrink(ctx, drink, at, 1.3);
     // Numbers go on last, so nothing hides them. A drink with no plate beside it has its own.
-    placed.forEach(({ o, extra, at }, i) => {
-      if (!extra) { if (this.app.flying !== o) badge(o, at.x - 84, at.y - 26); } else if (!i || leadOf(placed[i - 1].o) !== o) badge(o, at.x - 30, at.y - 22);
+    placed.forEach(({ o, drink, at }, i) => {
+      if (!drink) { if (this.app.flying !== o) badge(o, at.x - 84, at.y - 26); } else if (!i || leadOf(placed[i - 1].o) !== o) badge(o, at.x - 30, at.y - 22);
     });
     this.app.receipts.forEach((o, i) => {
       const s = this.slipNow(o, i);
@@ -323,9 +324,9 @@ export class OrderStation implements Station {
     }
   }
 
-  private drawExtra(ctx: Ctx, id: string, { x, y }: Point, scale: number): void {
+  private drawDrink(ctx: Ctx, drink: Made, { x, y }: Point, scale: number): void {
     ellipse(ctx, x + 2, y + 25 * scale, 21 * scale, 6 * scale, 'rgba(50,15,20,.4)');
-    drawIcon(ctx, id, x, y, scale);
+    drawMade(ctx, drink, x, y, scale);
   }
 
   /** What the customer has said so far, one picture per ticket line. */
@@ -335,7 +336,7 @@ export class OrderStation implements Station {
     if (x === undefined || !writing) return;
     // The second of two dogs is said by the same customer.
     const t = writing.o.ticket;
-    const all = [...fillingsOn(t), t.batter, t.coating, 'fry', ...t.finish, ...(writing.o.extras.length ? ['extras'] : [])];
+    const all = [...fillingsOn(t), t.batter, t.coating, 'fry', ...t.finish, ...(writing.o.drink ? drinkLines(writing.o.drink.want).map((l) => l.id) : [])];
     const perRow = Math.min(5, all.length);
     // The bubble grows as they talk.
     const w = Math.min(perRow, writing.lines) * 50 + 20;
@@ -350,7 +351,6 @@ export class OrderStation implements Station {
       const s = i === writing.lines - 1 && !fx.calm ? 1.22 : 1;
       ellipse(ctx, cx, cy, 22 * s, 22 * s, '#d9d2f0');
       if (id === 'fry') drawLevels(ctx, cx, cy, 33 * s, 22 * s, t.fry);
-      else if (id === 'extras') writing.o.extras.forEach((e, k, { length }) => drawIcon(ctx, e.id, cx + (k - (length - 1) / 2) * 17, cy, (length > 1 ? 0.58 : 0.8) * s));
       else drawIcon(ctx, id, cx, cy, 0.78 * s);
     });
   }

@@ -1,5 +1,5 @@
 /** What a guest introduces. Nobody else asks for it until they have been. */
-export type Brings = 'drink' | 'side' | 'pair' | 'xl';
+export type Brings = 'drink' | 'top' | 'pair' | 'xl';
 
 export interface Guest {
   /** Also a closer, in `customers.ts`. */
@@ -20,7 +20,7 @@ export interface Guest {
 /** Closers with something new to order, in the order they arrive. Afterwards they take turns with the other closers. */
 export const GUESTS: Guest[] = [
   { id: 'luna', brings: 'drink', day: 8, back: 24, title: 'Pop star', line: 'Two hours on stage and I’m parched! Can I get a cold drink with my dog?', text: 'Your first drink order. Other customers will want drinks from tomorrow.', always: 'Always wants a drink.' },
-  { id: 'bok', brings: 'side', day: 12, back: 28, title: 'Rival chef', line: 'So this is the famous stall. Let’s see how you handle a hot side dish.', text: 'Your first side order. Other customers will want sides from tomorrow.', always: 'Always wants a side.' },
+  { id: 'bok', brings: 'top', day: 12, title: 'Rival chef', line: 'So this is the famous stall. Let’s see a drink with something chewy in it.', text: 'Your first drink with a topping. Other customers will want toppings from tomorrow.', always: 'Always wants a drink with a topping.' },
   { id: 'pyo', brings: 'pair', day: 18, title: 'Pirate of the night market', line: 'Arr! One dog for me and one for my parrot. Bring them both together!', text: 'Your first order with two dogs. Other customers may want two after tonight.', always: 'Always wants two dogs. One is for the parrot.' },
   { id: 'titan', brings: 'xl', day: 22, title: 'Undefeated champion', line: 'A normal dog is just a snack. Make me one with THREE fillings!', text: 'Your first XL dog. Other customers may want one after tonight.', always: 'Always wants an XL dog.' },
 ];

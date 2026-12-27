@@ -4,7 +4,6 @@ import type { SectionId } from '../data/sections';
 import { at, form, oval, stamp } from './art';
 import { box, ellipse, H, INK, mix, noise, TEAL, W } from './draw';
 import type { Ctx, Rect } from './draw';
-import { paintRaw } from './extras';
 import { drawIcon, drawPile, drawShaker, paintBatter, paintFill, SHELF } from './food';
 import { solid, strand } from './solid';
 import { paintTin } from './tin';
@@ -98,15 +97,6 @@ export function drawOnTable(ctx: Ctx, id: string, r: Rect, lit: boolean, taken: 
     tin(ctx, 0, 0);
     stamp(ctx, `filled:${id}`, 0, 0, 1, (c) => (category === 'batter' ? paintBatter : paintFill)(c, id), 52, { tall: 46, glow: false, most: 4 });
   });
-}
-
-/** A side before it is warmed, in its tin. */
-export function drawSideTin(ctx: Ctx, id: string, r: Rect, lit: boolean): void {
-  const x = r.x + r.w / 2;
-  const y = r.y + 42;
-  if (lit) { ctx.save(); ctx.shadowColor = TEAL; ctx.shadowBlur = 26; for (let i = 0; i < 2; i++) ellipse(ctx, x, y + 6, 46, 30, 'rgba(46,230,214,.5)'); ctx.restore(); }
-  tin(ctx, x, y);
-  stamp(ctx, `filled:${id}`, x, y, 1, (c) => paintRaw(c, id), 52, { tall: 46, glow: false, most: 4 });
 }
 
 /** What comes along when a batter or coating is dragged to the dog: a ladle of it, or a handful. */

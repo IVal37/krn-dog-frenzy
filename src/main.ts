@@ -14,18 +14,19 @@ import { Run } from './logic/run';
 import { loadSave, newSave, writeSave } from './logic/save';
 import type { Save } from './logic/save';
 import type { Marks } from './logic/checks';
-import { extraItem, extrasOn } from './data/extras';
+import { drinkLines, servesDrinks } from './data/drinks';
 import { guest, GUESTS } from './data/guests';
 import { FESTIVALS } from './data/festivals';
 import { TWISTS } from './data/nights';
 import { NEWS, STEP_IDS, STEPS, YOUR_TURN } from './data/lessons';
 import type { NewsId, NewsSpot, StepId } from './data/lessons';
-import { knowsExtras, newsFor, seenAs } from './logic/news';
+import { knowsDrinks, newsFor, seenAs } from './logic/news';
 import { BALANCE } from './data/balance';
 import { item } from './data/ingredients';
 import type { ModeId } from './data/modes';
 import { stampAll } from './logic/book';
-import { cooking as isCooking } from './logic/extras';
+import { begun as inCup, cap, drinkDone } from './logic/drinks';
+import type { Drink } from './logic/drinks';
 import { unlockedCustomers } from './logic/progress';
 import { linesOn } from './logic/tickets';
 import { closeDay, isLead, leadOf, Shift, toMake, verdictOf } from './logic/shift';
@@ -46,7 +47,7 @@ import type { PictureId } from './render/icons';
 import { festivalOver } from './render/festival';
 import { backdrop, clearBackdrops, dress } from './render/scene';
 import { warm } from './render/warm';
-import { extrasArt, ExtrasStation } from './stations/extras';
+import { drinksArt, DrinksStation } from './stations/drinks';
 import { FryStation } from './stations/fry';
 import { OrderStation } from './stations/order';
 import { BuildStation } from './stations/build';
@@ -73,7 +74,7 @@ import { startGame } from './minigames';
 import type { Minigame } from './minigames';
 
 
-const STATION_NAMES: Record<StationId, string> = { order: 'Order', prep: 'Build', fry: 'Fry', extras: 'Extras' };
+const STATION_NAMES: Record<StationId, string> = { order: 'Order', prep: 'Build', fry: 'Fry', drinks: 'Drinks' };
 const MUTE_KEY = 'krn-dog-frenzy-muted';
 const MUSIC_KEY = 'krn-dog-frenzy-music';
 const HAND_KEY = 'krn-dog-frenzy-hand';
@@ -96,6 +97,7 @@ class Game implements App {
   private stations: Record<StationId, Station>;
   private fry: FryStation;
   private build: BuildStation;
+  private drinks: DrinksStation;
   private hud: Hud;
   private playing = false;
   /** The minigame being played. The stall is closed while there is one. */
@@ -129,6 +131,8 @@ class Game implements App {
   private helping = false;
   /** The dog that was sent on before it was done, which takes a second press, and when. */
   private unsure: { o: Order; at: number } | null = null;
+  /** The order whose drink has just got its lid, and seconds until the player goes on to the next thing. */
+  private capped: { o: Order; in: number } | null = null;
   /** Seconds until tonight's twist or festival is introduced, the first time it comes round. */
   private nightIn: number | null = null;
   /** Opens or closes the shop's own help, while the shop is showing. */
@@ -154,7 +158,8 @@ class Game implements App {
     this.save = this.loadOrNew();
     this.fry = new FryStation(this);
     this.build = new BuildStation(this);
-    this.stations = { order: new OrderStation(this), prep: this.build, fry: this.fry, extras: new ExtrasStation(this) };
+    this.drinks = new DrinksStation(this);
+    this.stations = { order: new OrderStation(this), prep: this.build, fry: this.fry, drinks: this.drinks };
     this.hud = new Hud({
       go: (s) => this.visit(s),
       select: (o) => this.pickTicket(o),
@@ -337,7 +342,7 @@ class Game implements App {
     this.dress();
     // Someone who has been open for a while knows their way round already.
     const { seen, rank } = this.save;
-    const basics = ['mix', 'dusting', 'topping', 'level'].map((id) => `${id}:ticket`);
+    const basics = (['mix', 'dusting', 'topping', 'level'] as const).map(seenAs);
     if (rank >= 8 && !basics.some((id) => seen.includes(id))) seen.push(...basics);
     this.begin(new Shift(this.save));
     const night = this.night;
@@ -365,7 +370,6 @@ class Game implements App {
       if (o.guided) { this.tutor = new Tutorial(o, this.shift.greenFrom(o)); this.shift.hold = true; }
     };
     this.shift.onGreen = (o) => { if (this.has('bell')) { this.sound.beep(); this.fry.ding(o); } };
-    this.shift.onHot = () => { if (this.has('timer')) this.sound.beep(); };
     this.shift.onEaten = (o) => this.eaten(o);
     this.active = null;
     this.receipts.length = 0;
@@ -373,7 +377,7 @@ class Game implements App {
     this.tutor = this.lesson = null;
     this.readSteps.clear();
     this.yourTurn = false;
-    this.pen = this.greet = this.unsure = this.nightIn = null;
+    this.pen = this.greet = this.unsure = this.capped = this.nightIn = null;
     this.endIn = 0;
     this.playing = true;
     this.paused = false;
@@ -431,7 +435,7 @@ class Game implements App {
     this.back = this.paused ? () => this.pauseMenu() : () => this.resume();
     this.paused = true;
     this.quiet();
-    this.show(helpScreen(this.station, extrasOn(this.shift.save.day).length > 0, this.back), true);
+    this.show(helpScreen(this.station, servesDrinks(this.shift.save.day), this.back), true);
     this.helping = true;
   }
 
@@ -462,14 +466,18 @@ class Game implements App {
   }
 
   /** The lessons that what is on screen calls for. Two at a time is plenty. */
-  private get due(): NewsId[] {
-    const { active: o } = this;
+  private get due(): NewsId[] { return this.dueFor(this.active); }
+  private dueFor(o: Order | null): NewsId[] {
     if (!o || this.tutor || this.yourTurn || this.pen || this.run?.over) return [];
     return newsFor(o, this.station, this.save.seen, this.bench.held === o).slice(0, 2);
   }
 
   /** Shows them with the stall paused, once everything has come to rest. */
   private teachNew(dt: number): void {
+    // Any dog at the fryers may call for one, or any order waiting on the counter, whichever ticket is up.
+    const { tickets } = this.shift;
+    const about = this.station === 'fry' ? tickets : this.station === 'order' ? tickets.filter((o) => o.stage === 'ready') : [];
+    if (this.pointer === null && !this.due.length) this.active = about.find((o) => this.dueFor(o).length) ?? this.active;
     const { due, news } = this;
     if (!due.length) { news.of = ''; return; }
     const of = `${this.station}:${this.active!.id}:${due.join()}`;
@@ -502,14 +510,13 @@ class Game implements App {
   }
 
   /** Paints whatever tomorrow or today will show while nothing else is going on. */
-  private paintAhead(rank = this.save.rank, day = this.save.day): void { warm(rank, this.scale, (ctx) => [() => drawTray(ctx, rackTray), ...binArt(ctx), ...extrasArt(ctx, day)]); }
+  private paintAhead(rank = this.save.rank, day = this.save.day): void { warm(rank, this.scale, (ctx) => [() => drawTray(ctx, rackTray), ...binArt(ctx), ...drinksArt(ctx, day)]); }
 
   private newsRects(at: NewsSpot): { left: number; top: number; right: number; bottom: number }[] {
-    if (at === 'ticket' || at === 'extras' || at === 'filling' || at === 'fry') return [(this.hud.part(at === 'fry' ? 'fryLine' : at) ?? this.hud.el).getBoundingClientRect()];
+    if (at === 'ticket' || at === 'drinks' || at === 'filling' || at === 'fry') return [(this.hud.part(at === 'fry' ? 'fryLine' : at) ?? this.hud.el).getBoundingClientRect()];
     const s = this.stage.getBoundingClientRect();
-    // The tins and the stove, the cup and the machine, or things on the table at Build.
-    const parts: Rect[] = at === 'side' ? [{ x: 800, y: 226, w: 204, h: 170 }, { x: 588, y: 404, w: 412, h: 226 }]
-      : at === 'drink' ? [{ x: 202, y: 104, w: 586, h: 288 }] : [this.build.matOf(at) ?? { x: 200, y: 230, w: 780, h: 90 }];
+    // The machine or the toppings for drinks, or things on the table at Build.
+    const parts: Rect[] = at === 'tops' || at === 'drink' ? this.drinks.areas(at) : [this.build.matOf(at) ?? { x: 200, y: 230, w: 780, h: 90 }];
     return parts.map(({ x, y, w, h: height }) => ({ left: s.left + x * this.fit, top: s.top + y * this.fit, right: s.left + (x + w) * this.fit, bottom: s.top + (y + height) * this.fit }));
   }
 
@@ -564,7 +571,7 @@ class Game implements App {
     const { pen } = this;
     if (!pen) return;
     pen.t += dt;
-    const count = linesOn(pen.o.ticket) + (pen.o.extras.length ? 1 : 0);
+    const count = linesOn(pen.o.ticket) + (pen.o.drink ? drinkLines(pen.o.drink.want).length : 0);
     const lines = Math.min(count, 1 + Math.floor((pen.t / BALANCE.writeSeconds) * count));
     if (lines > pen.lines) this.sound.scribble();
     pen.lines = lines;
@@ -579,7 +586,7 @@ class Game implements App {
 
   get flying(): Order | null { return this.flight?.o ?? null; }
 
-  fly(o: Order, on: Carrier, from: Landing): void { if (!this.fx.calm) this.flight = new Flight(o, on, from); }
+  fly(o: Order, on: Carrier, from: Landing, to?: Landing): void { if (!this.fx.calm) this.flight = new Flight(o, on, from, to); }
 
   drop(o: Order, area: DropArea): void {
     if (area === 'trash') {
@@ -596,11 +603,27 @@ class Game implements App {
     } else if (this.guard({ do: 'plate' }) && this.shift.plate(o)) this.sendOut(o);
   }
 
-  /** A finished dog goes straight to its customer. It waits on the counter if there is more to come with it. */
+  /**
+   * A finished dog goes straight to its customer. It waits on the counter if there is more to come with it. If that is a
+   * drink, the player goes to make it. Otherwise they get on with the earliest order that has something left to
+   * do, and only go along to the counter if there is none.
+   */
   private sendOut(o: Order): void {
     this.sound.pop();
-    this.go('order');
     const missing = this.shift.missing(o);
+    const next = missing && !('stage' in missing) ? leadOf(o) : this.bench.next;
+    if (next && !this.tutor) {
+      this.go(homeOf(next), next);
+      if (missing) this.waitsFor(o);
+      else {
+        if (!this.run) this.toast(`#${o.id} is on its way to ${o.who.name}`);
+        this.serve(o);
+      }
+      // Off to the counter by way of its tab.
+      this.fly(o, 'none', { at: SPOT.at, scale: 0.36 }, { at: { x: 66, y: 690 }, scale: 0.14 });
+      return;
+    }
+    this.go('order');
     if (!missing) { this.serve(o); this.fly(o, 'none', { at: SPOT.at, scale: 0.36 }); return; }
     this.waitsFor(o);
     // On to their other dog, if that is what is left.
@@ -610,27 +633,42 @@ class Game implements App {
 
   waitsFor(o: Order): void {
     const missing = this.shift.missing(o);
-    if (missing) this.toast('stage' in missing ? `Waiting for #${missing.id} to go with it` : `Still needs ${extraItem(missing.id).name.toLowerCase()}`);
+    if (missing) this.toast('stage' in missing ? `Waiting for #${missing.id} to go with it` : `${leadOf(o).who.name} still needs a drink`);
   }
 
-  /** The big button. A dog that isn't done yet takes a second press, so that it can't be sent on by accident. */
+  /** The drink being made at Drinks for the order on the big ticket. */
+  private get cup(): Drink | null { return this.station === 'drinks' && this.active ? toMake(this.active) : null; }
+
+  /** The big button. A dog or drink that isn't done yet takes a second press, so that it can't be sent on by accident. */
   private send(): void {
-    const { active: o } = this;
-    if (!this.live || !o || this.bench.held !== o || this.flight || this.busy()) return;
-    const sure = this.unsure?.o === o && this.clock - this.unsure.at < 3;
-    if (!this.tutor && !builtSo(o) && !sure && (o.stage === 'finish' || canFry(o.dog))) {
-      this.unsure = { o, at: this.clock };
-      this.toast('Not finished. Press again to send it anyway');
-      this.sound.no();
+    const { active: o, cup } = this;
+    if (this.live && o && cup) {
+      if (this.busy()) return;
+      if (!inCup(cup)) { this.toast('Pour a drink first'); this.sound.no(); return; }
+      if (!drinkDone(cup) && !this.surely(o)) return;
+      this.letGo();
+      cap(cup);
+      this.drinks.close();
+      this.capped = { o, in: 0.95 };
       return;
     }
+    if (!this.live || !o || this.bench.held !== o || this.flight || this.busy()) return;
+    if (!this.tutor && !builtSo(o) && (o.stage === 'finish' || canFry(o.dog)) && !this.surely(o)) return;
     this.unsure = null;
     this.letGo();
     this.drop(o, 'on');
   }
 
+  /** Whether this is the second press in a row. The first one says that something isn't finished. */
+  private surely(o: Order): boolean {
+    const sure = this.unsure?.o === o && this.clock - this.unsure.at < 3;
+    this.unsure = sure ? null : { o, at: this.clock };
+    if (!sure) { this.toast('Not finished. Press again to send it anyway'); this.sound.no(); }
+    return sure;
+  }
+
   private touchDown(o: Order): void {
-    const to = this.stations[this.station].landing?.(o);
+    const to = this.flight?.to ? null : this.stations[this.station].landing?.(o);
     if (!to) return;
     this.sound.clink();
     this.fx.burst(to.at.x, to.at.y, 9);
@@ -648,17 +686,23 @@ class Game implements App {
     if (station !== this.station && !this.run?.over && !this.busy()) this.go(station);
   }
 
-  go(station: StationId): void {
+  /** Changes station. `pick` is the order to bring up there, if it matters which. */
+  go(station: StationId, pick: Order | null = null): void {
     this.letGo();
     this.flight = null;
     this.finishWriting();
     if (station !== this.station && !this.tutor) this.closeReview();
     this.station = station;
+    this.capped = null;
+    // Nothing runs while nobody is there to watch it.
+    if (station !== 'drinks') for (const o of this.shift.tickets) if (o.drink) o.drink.flowing = false;
     // Bring up a ticket that can be worked on here, unless one already is.
     if (station !== 'prep') this.bench.leave();
+    if (pick) this.active = pick;
+    if (pick && station === 'prep') this.bench.put(pick);
     const { active } = this;
-    if (station === 'extras') {
-      if (!active || active.stage === 'served' || !toMake(active).length) this.active = this.shift.tickets.find((o) => toMake(o).length) ?? active;
+    if (pick) { /* It is up already. */ } else if (station === 'drinks') {
+      if (!active || !toMake(active)) this.active = this.shift.tickets.find((o) => toMake(o)) ?? active;
     } else if (station === 'prep') {
       this.active = this.bench.arrive(active);
       // Say so when it isn't the ticket they came with.
@@ -687,10 +731,10 @@ class Game implements App {
     // What the player is busy with stays up. Otherwise it is on to the next.
     if (this.active && this.active.stage !== 'served') return;
     const { tickets } = this.shift;
-    this.active = this.bench.held ?? this.bench.unfinished ?? (this.station === 'extras' ? tickets.find((x) => toMake(x).length) : null) ?? tickets[0] ?? null;
+    this.active = this.bench.held ?? this.bench.unfinished ?? (this.station === 'drinks' ? tickets.find((x) => toMake(x)) : null) ?? tickets[0] ?? null;
   }
 
-  /** Sends out an order whose last drink or side has just been made, once that has been put down. */
+  /** Sends out an order whose drink has just been made, once its lid is on. */
   private deliver(dt: number): void {
     const o = this.shift.at('ready').find((x) => isLead(x) && !this.shift.missing(x));
     if (!o) { this.sendIn = 0; return; }
@@ -698,6 +742,15 @@ class Game implements App {
     this.sendIn = 0;
     if (this.station !== 'order') this.toast(`#${o.id} is on its way to ${o.who.name}`);
     this.serve(o);
+  }
+
+  /** With the lid on, there is nothing left to do for it here, so on to the earliest order that has something. */
+  private moveOn(dt: number): void {
+    if (!this.capped || (this.capped.in -= dt) > 0 || this.pointer !== null) return;
+    this.capped = null;
+    if (this.station !== 'drinks') return;
+    const { next } = this.bench;
+    this.go(next ? homeOf(next) : 'order', next);
   }
 
   /** The dog is finished: hear the verdict if you are there, or find it on the counter later. */
@@ -854,7 +907,7 @@ class Game implements App {
     const cue = !this.live ? null : this.mini ? this.mini.cue() : this.cue();
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     if (this.playing) {
-      const to = this.flight && this.stations[this.station].landing?.(this.flight.o);
+      const to = this.flight && (this.flight.to ?? this.stations[this.station].landing?.(this.flight.o));
       if (to) this.flight!.draw(ctx, to);
       this.stations[this.station].drawHeld?.(ctx);
     }
@@ -869,11 +922,11 @@ class Game implements App {
   private guide(): StationId | null {
     if (this.tutor) return null;
     const { shift } = this;
-    // So does the one for Extras until it has been found, once the dog is on its way.
-    if (this.station !== 'extras' && !knowsExtras(this.save.seen) && shift.tickets.some((o) => toMake(o).length && !['prep', 'served'].includes(o.stage))) return 'extras';
+    // So does the one for Drinks until it has been found, once the dog is on its way.
+    if (this.station !== 'drinks' && !knowsDrinks(this.save.seen) && shift.tickets.some((o) => toMake(o) && !['prep', 'served'].includes(o.stage))) return 'drinks';
     if (shift.save.day > 2) return null;
     const order: [StationId, boolean][] = [
-      ['fry', shift.at('frying').some((o) => o.dog.cook[o.dog.side] > BALANCE.fry.target[o.ticket.fry] - 8)],
+      ['fry', shift.at('frying').some((o) => o.dog.cook[o.dog.side] > BALANCE.fry.target[o.ticket.fry] - 5)],
       ['order', shift.at('queue').length > 0],
       ['prep', shift.at('finish').length > 0],
       ['fry', shift.at('rack').length > 0],
@@ -956,8 +1009,8 @@ class Game implements App {
       if (this.mini) return;
       if (key === '?' || key === 'h') { if (this.helping) this.back(); else this.openHelp(); }
       if (key === 'b') { if (this.reading) this.back(); else this.openBook(); }
-      const to = (['order', 'prep', 'fry', 'extras'] as const)[Number(key) - 1];
-      if (to && !this.paused && (to !== 'extras' || extrasOn(this.shift.save.day).length)) this.visit(to);
+      const to = (['order', 'prep', 'fry', 'drinks'] as const)[Number(key) - 1];
+      if (to && !this.paused && (to !== 'drinks' || servesDrinks(this.shift.save.day))) this.visit(to);
     });
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { this.sound.sleep(document.hidden); if (document.hidden) this.pause(); });
@@ -984,8 +1037,7 @@ class Game implements App {
       if (!this.still) this.shift.update(dt * speed);
       this.stations[this.station].update(dt * speed);
       const cooking = this.shift.at('frying').length;
-      const warming = this.station === 'extras' && this.shift.making.some(({ e }) => isCooking(e));
-      this.sound.setLoop('sizzle', warming ? 0.08 : cooking ? (this.station === 'fry' ? 0.14 : 0.035) + cooking * 0.01 : 0);
+      this.sound.setLoop('sizzle', cooking ? (this.station === 'fry' ? 0.14 : 0.035) + cooking * 0.01 : 0);
       this.fx.update(dt);
       if (this.trash.update(dt)) this.sound.bang();
       if (this.flight?.update(dt)) this.touchDown(this.flight.o);
@@ -994,12 +1046,14 @@ class Game implements App {
       this.teach();
       const glow = this.lesson ? this.lesson.go : this.guide();
       const { active } = this;
-      const send = this.station === 'prep' && active && !this.flight && this.bench.held === active ? { to: active.stage === 'prep' ? 'fry' as const : 'order' as const, ready: builtSo(active) } : null;
-      this.hud.update(this.shift, { active, station: this.station, marks: this.marks, send, nudge: glow, writing: this.pen, alarms: [...(this.run?.late.length && this.station !== 'order' ? ['order' as const] : []), ...(this.has('bell') && this.shift.due ? ['fry' as const] : []), ...(this.has('timer') && this.shift.hot ? ['extras' as const] : [])] });
+      const { cup, capped } = this;
+      const send = cup ? { to: 'order' as const, ready: drinkDone(cup) } : capped && capped.o === active ? { to: 'order' as const, ready: true } : this.station === 'prep' && active && !this.flight && this.bench.held === active ? { to: active.stage === 'prep' ? 'fry' as const : 'order' as const, ready: builtSo(active) } : null;
+      this.hud.update(this.shift, { active, station: this.station, marks: this.marks, send, nudge: glow, writing: this.pen, alarms: [...(this.run?.late.length && this.station !== 'order' ? ['order' as const] : []), ...(this.has('bell') && this.shift.due ? ['fry' as const] : [])] });
       if (this.nightIn !== null && (this.nightIn -= dt) <= 0) this.showNight();
       else if (this.greet) this.welcome(dt);
       this.teachNew(dt);
       this.deliver(dt);
+      this.moveOn(dt);
       if (this.run) this.runOn(this.run, dt);
       else if (this.shift.done) {
         this.endIn += dt;

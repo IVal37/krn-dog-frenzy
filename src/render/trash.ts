@@ -3,6 +3,8 @@ import { at, oval, rod, rr, sprite, stamp } from './art';
 import { drawDog, roomFor } from './dog';
 import { AMBER, box, clamp, DISPLAY, ease, noise, PINK, text } from './draw';
 import type { Ctx } from './draw';
+import { drawMade } from './drinks';
+import type { Made } from './drinks';
 import { drawIcon } from './food';
 import { solid } from './solid';
 
@@ -128,7 +130,7 @@ export class TrashBin {
   /** True while something is held over it. */
   hover = false;
   private glow = 0;
-  private falling: { what: Dog | string; t: number } | null = null;
+  private falling: { what: Dog | string | { drink: Made }; t: number } | null = null;
   private jolt = 1;
   /** How far up the lid is, from 0 to 1, how fast it is going, and how long it still waits before it shuts. */
   private speed = 0;
@@ -139,8 +141,8 @@ export class TrashBin {
   /** How much smaller something is shown while it is held over the hole, so that it looks as if it fits. */
   get fit(): number { return 1 - this.glow * 0.5; }
 
-  /** A dog, or the name of a filling, drink or side. */
-  toss(what: Dog | string): void { this.falling = { what, t: 0 }; }
+  /** A dog, a drink, or the name of a filling. */
+  toss(what: Dog | string | { drink: Made }): void { this.falling = { what, t: 0 }; }
 
   /** Says whether something hit the bottom just now. */
   update(dt: number): boolean {
@@ -190,7 +192,7 @@ export class TrashBin {
       ctx.beginPath(); ctx.roundRect(edge.x + LIP, edge.y + LIP, w - LIP * 2, h - LIP * 2, 10); ctx.clip();
       ctx.globalAlpha *= 1 - k * k * 0.9;
       ctx.translate(-4 * (1 - k), k * k * 14); ctx.rotate(0.15 + k * 0.7);
-      if (typeof what === 'string') drawIcon(ctx, what, 0, 0, 1.3 - k * 0.7); else drawDog(ctx, what, 0, 0, (0.21 - k * 0.11) * roomFor(what));
+      if (typeof what === 'string') drawIcon(ctx, what, 0, 0, 1.3 - k * 0.7); else if ('drink' in what) drawMade(ctx, what.drink, 0, 0, 1.7 - k * 0.9); else drawDog(ctx, what, 0, 0, (0.21 - k * 0.11) * roomFor(what));
       ctx.restore();
     }
     drawLid(ctx, spot, calm ? Number(this.open > 0.5) : this.open);

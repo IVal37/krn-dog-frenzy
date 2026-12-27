@@ -7,7 +7,7 @@ import { DECOR, decor, SPOTS } from '../data/decor';
 import type { PageId } from '../data/book';
 import type { Spot, StallLook } from '../data/decor';
 import { FESTIVALS, festivalOn } from '../data/festivals';
-import { extrasOn } from '../data/extras';
+import { partsOn } from '../data/drinks';
 import { guest } from '../data/guests';
 import { GIFTS } from '../data/gifts';
 import { item } from '../data/ingredients';
@@ -106,10 +106,10 @@ const howToWin = (from?: PageId): string => (from ? `fill the ${page(from).name}
 
 /** Something new on the menu for a day, if anything is. */
 function arrivals(day: number): { name: string; text: string; icon: string } | null {
-  const fresh = extrasOn(day).filter((e) => e.day === day);
+  const fresh = partsOn(day).filter((e) => e.day === day);
   if (!fresh.length) return null;
   const names = fresh.map((e) => e.name).join(' and ');
-  return { name: names, text: `New on the menu: ${names.toLowerCase()}.`, icon: fresh[0].id };
+  return { name: names, text: `New for drinks: ${names.toLowerCase()}.`, icon: fresh[0].id };
 }
 
 const price = (...inside: (Node | string)[]) => h('span', { class: 'price' }, ...inside);
@@ -129,7 +129,7 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
   // A closer who is new, or back with something harder, is the biggest news of an ordinary night.
   const last = closerOn(save);
   const star = last?.news ? { ...guest(last.who.id)!, who: last.who, fresh: last.news === 'new' } : null;
-  const starText = star && (star.fresh ? 'A new closer is on the way, with an order you have never made before.' : `${star.who.name} is back, and wants a topping this time.`) + (news && ['pair', 'xl'].includes(star.brings) ? ` ${news.text}` : '');
+  const starText = star && (star.fresh ? 'A new closer is on the way, with an order you have never made before.' : `${star.who.name} is back.`) + (news && (!star.fresh || ['pair', 'xl'].includes(star.brings)) ? ` ${news.text}` : '');
 
   const paintTop = () => {
     cash.textContent = money(save.money);

@@ -23,7 +23,7 @@ function finishDay(s: Save, set: (o: Shift['orders'][number]) => void = () => {}
   for (let i = 0; i < 20000 && !shift.done; i++) {
     shift.update(0.1);
     const { open } = shift;
-    for (const o of open) { o.stage = 'ready'; o.takenAt = o.arrivedAt; for (const e of o.extras) e.score = 100; }
+    for (const o of open) { o.stage = 'ready'; o.takenAt = o.arrivedAt; if (o.drink) o.drink.score = 100; }
     for (const o of open) { shift.serve(o); set(o); }
   }
   return { shift, report: closeDay(shift) };
@@ -63,7 +63,7 @@ describe('perks', () => {
     expect(p.tip).toBeCloseTo(3.38);
     expect(p.green).toBeCloseTo(1.92);
     const dog = newDog();
-    dog.cook = [30 + 3 * 1.86, 30];
+    dog.cook = [20 + 2.5 * 1.86, 20];
     expect(fryScore(dog, 'golden', false, p.green)).toBeCloseTo(100);
     expect(fryScore(dog, 'golden')).toBeLessThan(100);
   });

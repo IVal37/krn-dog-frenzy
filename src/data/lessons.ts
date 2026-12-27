@@ -21,9 +21,9 @@ export type StepId =
 export type Picture =
   | 'take' | 'read' | 'juggle' | 'serve'
   | 'fill' | 'swirl' | 'rub' | 'map'
-  | 'drop' | 'bar' | 'flip' | 'pull'
+  | 'drop' | 'bar' | 'again' | 'flip' | 'pull'
   | 'line' | 'shake' | 'dust'
-  | 'want' | 'pour' | 'ice' | 'warm' | 'topSide' | 'together'
+  | 'want' | 'pour' | 'ice' | 'scoop' | 'together'
   | 'mix' | 'level' | 'special' | 'exact' | 'double' | 'triple' | 'two' | 'long' | 'stars';
 
 export interface Step { title: string; text?: string; picture?: Picture }
@@ -41,7 +41,7 @@ export const STEPS: Record<StepId, Step> = {
   drop: { title: 'Tap to drop it in' },
   cook1: { title: 'Wait for the green', picture: 'bar' },
   flip: { title: 'Green! Tap to flip' },
-  cook2: { title: 'Now this side', picture: 'bar' },
+  cook2: { title: 'Now this side', picture: 'again' },
   pull: { title: 'Done! Take it out' },
   sauce: { title: 'Tap the ketchup' },
   drizzle: { title: 'Hold and draw a line' },
@@ -61,9 +61,9 @@ export const SHOP_TOUR: Record<'till' | 'tools' | 'open', { title: string; text:
 };
 
 /** Short lessons for things that arrive later on. Each is shown once, on the screen where it matters. */
-export type NewsId = 'mix' | 'dusting' | 'topping' | 'level' | 'special' | 'drinks' | 'sides' | 'drinkSteps' | 'sideSteps' | 'party' | 'xl' | 'wait';
-/** What to light up: part of the ticket, the tab for Extras, or things on the table. */
-export type NewsSpot = 'ticket' | 'filling' | 'fry' | 'dusting' | 'topping' | 'extras' | 'drink' | 'side';
+export type NewsId = 'mix' | 'dusting' | 'topping' | 'level' | 'special' | 'drinks' | 'tops' | 'party' | 'xl' | 'wait';
+/** What to light up: part of the ticket, the tab for Drinks, or things on the table. */
+export type NewsSpot = 'ticket' | 'filling' | 'fry' | 'dusting' | 'topping' | 'drinks' | 'drink' | 'tops';
 export interface NewsStop { at: NewsSpot; title: string; text?: string; pictures: Picture[]; next: string }
 export const NEWS: Record<NewsId, NewsStop> = {
   mix: { at: 'filling', title: 'Two fillings', text: 'Left first, then right.', pictures: ['mix'], next: 'Got it' },
@@ -72,15 +72,13 @@ export const NEWS: Record<NewsId, NewsStop> = {
   dusting: { at: 'dusting', title: 'Dusting', text: 'Tap it, then rub.', pictures: ['dust'], next: 'Got it' },
   topping: { at: 'topping', title: 'Toppings', text: 'Tap it, then hold and shake.', pictures: ['shake'], next: 'Got it' },
   special: { at: 'ticket', title: 'Your special', text: 'A ribbon means a bonus.', pictures: ['special'], next: 'Got it' },
-  drinks: { at: 'drink', title: 'Pour a drink', text: 'Stop at the green line.', pictures: ['pour'], next: 'Got it' },
-  sides: { at: 'side', title: 'Warm it up', text: 'Take it off in the green.', pictures: ['warm'], next: 'Got it' },
-  drinkSteps: { at: 'drink', title: 'Fancier drinks', text: 'Ice, pour, shake.', pictures: ['ice', 'pour'], next: 'Got it' },
-  sideSteps: { at: 'side', title: 'Fancier sides', text: 'Warm, then shake.', pictures: ['topSide'], next: 'Got it' },
-  wait: { at: 'extras', title: 'They want more', text: 'Make it at Extras.', pictures: ['together'], next: 'Got it' },
+  drinks: { at: 'drink', title: 'Make a drink', text: 'Tap to pour. Tap again at the green line.', pictures: ['pour', 'ice'], next: 'Got it' },
+  tops: { at: 'tops', title: 'Drink toppings', text: 'Tap for a scoop.', pictures: ['scoop'], next: 'Got it' },
+  wait: { at: 'drinks', title: 'They want a drink', text: 'Make it at Drinks.', pictures: ['together'], next: 'Got it' },
   party: { at: 'ticket', title: 'Two dogs', text: 'They go out together.', pictures: ['two'], next: 'Got it' },
 };
 
-export type HelpTab = 'order' | 'prep' | 'fry' | 'extras' | 'scoring';
+export type HelpTab = 'order' | 'prep' | 'fry' | 'drinks' | 'scoring';
 
 export const HELP: Record<Exclude<HelpTab, 'scoring'>, { name: string; cards: { picture: Picture; title: string; text?: string }[] }> = {
   order: {
@@ -114,12 +112,13 @@ export const HELP: Record<Exclude<HelpTab, 'scoring'>, { name: string; cards: { 
       { picture: 'pull', title: 'Tap again to take it out' },
     ],
   },
-  extras: {
-    name: 'Extras',
+  drinks: {
+    name: 'Drinks',
     cards: [
-      { picture: 'want', title: 'Some want more' },
-      { picture: 'pour', title: 'Fill to the green line' },
-      { picture: 'warm', title: 'Take it off in the green' },
+      { picture: 'want', title: 'Some want a drink' },
+      { picture: 'pour', title: 'Tap again at the green line' },
+      { picture: 'scoop', title: 'Tap for a scoop', text: 'Tap it again to take it out.' },
+      { picture: 'ice', title: 'Ice, or no ice' },
       { picture: 'together', title: 'It all goes out at once' },
     ],
   },
