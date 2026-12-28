@@ -1,12 +1,9 @@
 import { decor } from '../data/decor';
 import type { Spot } from '../data/decor';
-import { newDog, startLayer } from '../logic/dog';
-import type { Dog } from '../logic/dog';
 import type { Ticket } from '../logic/tickets';
-import { BALANCE } from '../data/balance';
-import { item } from '../data/ingredients';
 import { drawBuddy } from '../render/decor';
 import { drawDog } from '../render/dog';
+import { madeDog } from '../render/made';
 import { drawStall } from '../render/scene';
 import { h } from './h';
 
@@ -37,20 +34,5 @@ export function decorPicture(spot: Spot, id: string | null, w: number, height: n
 }
 export const spotOf = (id: string): Spot => decor(id)!.spot;
 
-/** A ticket made perfectly. */
-function madeDog(t: Ticket): Dog {
-  const dog = newDog(!!t.middle);
-  dog.middle = t.middle ?? null;
-  dog.top = t.top;
-  dog.bottom = t.bottom;
-  for (const id of [t.batter, ...(t.coating === 'plain' ? [] : [t.coating]), ...t.finish]) startLayer(dog, id)?.fill(1);
-  dog.cook = [BALANCE.fry.target[t.fry], BALANCE.fry.target[t.fry]];
-  t.finish.filter((id) => item(id).category === 'sauce').forEach((id, n) => {
-    const pts: number[] = [];
-    for (let i = 0; i <= 160; i++) pts.push(-170 + i * 2.1, Math.sin(i * 0.3 + n * 2.2) * 27);
-    dog.drizzles.push({ item: id, pts });
-  });
-  return dog;
-}
 export const dogPicture = (t: Ticket, w: number, height: number): HTMLCanvasElement =>
   sketch(w, height, (ctx) => drawDog(ctx, madeDog(t), w * 0.44, height / 2, w / 530));

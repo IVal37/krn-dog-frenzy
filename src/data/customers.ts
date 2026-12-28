@@ -114,13 +114,17 @@ export const CLOSERS: Customer[] = [
 /** Captain Pyo's parrot, who has a dog of its own but is never seen without the captain. */
 const PARROT: Customer = c('parrot', 'Kimchi the parrot', {}, ['rice_cake', 'cheddar', 'classic', 'cornflakes', 'light', 'sugar', ['nacho_cheese'], ['sesame']]);
 
+/** Used to run the stall. He only comes for his usual, in one of the stories in `stories.ts`. */
+export const STRANGER: Customer = c('stranger', 'Stranger', { skin: '#d9a47c', face: 'long', nose: 'hook', eyes: 'baggy', brows: 'bushy', beard: 'long', hair: '#e9e6ef', style: 'messy', hat: 'bucket', hatColor: '#4f6b57', specs: 'round', fit: 'denim', top: '#5b4a3a', trim: '#d9b06a', extras: ['scarf'], build: 'slim', size: 1.04, age: 2, grime: 1, temper: 'content', means: 'costume' },
+  ['mozzarella', 'sausage', 'classic', 'potato', 'golden', 'sugar', ['mustard'], ['parmesan']]);
+
 /** Visits only on food critic nights. */
 export const CRITIC: Customer = c('critic', 'Critic Oh', { skin: '#f1cfae', face: 'long', nose: 'pointy', eyes: 'lidded', beard: 'handlebar', hair: '#15151d', style: 'slick', hat: 'fedora', hatColor: '#2a2138', fit: 'turtleneck', top: '#4d1f3d', trim: '#ffd36b', extras: ['sparkle', 'chain'], build: 'slim', size: 1.08, age: 1, temper: 'snooty', means: 'rich' },
   ['mozzarella', 'sausage', 'classic', 'panko', 'golden', 'sugar', ['teriyaki', 'mustard'], ['parmesan', 'seaweed']]);
 
 export const STARTERS = ['minji', 'dae', 'lucia'];
 
-const all = new Map([...CUSTOMERS, ...CLOSERS, CRITIC, PARROT].map((x) => [x.id, x]));
+const all = new Map([...CUSTOMERS, ...CLOSERS, CRITIC, PARROT, STRANGER].map((x) => [x.id, x]));
 export function customer(id: string): Customer {
   const found = all.get(id);
   if (!found) throw new Error(`Unknown customer: ${id}`);

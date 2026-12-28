@@ -6,7 +6,7 @@ import { h } from './h';
 
 interface Part { pictures: PictureId[]; name: string; lasts: string; text: string; opens?: number; recipe?: boolean }
 
-const { opens, boosts, perks } = BALANCE;
+const { opens, boosts, perks, cats } = BALANCE;
 
 /** What each part of the shop is for. `opens` is the first day it is there for, and `recipe` that it waits for one. */
 const PARTS: Part[] = [
@@ -14,7 +14,7 @@ const PARTS: Part[] = [
   { pictures: ['decorate'], name: 'Decorate', lasts: 'Yours to keep', opens: opens.decorate, text: 'New looks. Each one you own adds a small bonus.' },
   { pictures: ['tonight'], name: 'Tonight', lasts: 'One night', opens: opens.tonight, text: `Boosts for the next day, up to ${boosts.most}.` },
   { pictures: ['gift'], name: 'Charms', lasts: 'Free gifts', opens: opens.decorate, text: `From five-star customers. Each adds ${Math.round(perks.gift * 100)}% to tips.` },
-  { pictures: ['claw'], name: 'Minigame', lasts: 'Free, once a night', opens: opens.minigame, text: 'A new game each night, with a prize.' },
+  { pictures: ['paw'], name: 'The alley', lasts: 'Every evening', opens: cats.day + 1, text: 'Feed the cats and they bring you presents.' },
   { pictures: ['specials'], name: 'Specials', lasts: 'Change it nightly', recipe: true, text: 'Put a customer’s recipe on the board for a bonus.' },
   { pictures: ['book'], name: 'Stamp book', lasts: 'Press B', text: 'Fill a page with stamps to win a decoration.' },
   { pictures: ['person', 'crown', 'pen'], name: 'Who is coming', lasts: 'Next day', text: 'A crown is a closer and a pen is a critic. Both want exact frying.' },

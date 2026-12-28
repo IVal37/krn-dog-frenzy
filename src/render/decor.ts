@@ -1,6 +1,6 @@
 import type { StallLook } from '../data/decor';
 import { stamp } from './art';
-import { AMBER, box, CREAM, ellipse, INK, mix, noise, PINK } from './draw';
+import { AMBER, box, CREAM, DISPLAY, ellipse, INK, mix, noise, PINK, text } from './draw';
 import type { Ctx } from './draw';
 import { edge } from './people/brush';
 
@@ -138,6 +138,18 @@ export function drawCounter(ctx: Ctx, id: string | undefined, right: number, bot
       ellipse(ctx, x, y, r, r, i % 5 ? 'rgba(255,255,255,.75)' : 'rgba(255,214,120,.95)');
     }
     for (let i = 0; i < 18; i++) star(ctx, 40 + i * 71, y0 + 34 + ((i * 53) % 120), 9 + (i % 3) * 2.5, i % 2 ? '#ffd98a' : '#cfd6ff');
+  } else if (id === 'counter_news') {
+    // Front pages pasted all over it, gone brown.
+    fade('#d8c49c', '#5c4560');
+    for (let i = 0; i < 30; i++) {
+      const x = (i % 10) * 132 - 40 + (Math.floor(i / 10) % 2) * 60, y = y0 + 8 + Math.floor(i / 10) * 74;
+      ctx.save(); ctx.translate(x + 60, y + 34); ctx.rotate((noise(i * 5) - 0.5) * 0.3); ctx.globalAlpha = 1 - Math.floor(i / 10) * 0.2;
+      box(ctx, { x: -60, y: -44, w: 120, h: 90 }, 1, i % 3 ? '#eadbb8' : '#dfcca2', 'rgba(70,40,50,.45)', 1.5);
+      ctx.fillStyle = 'rgba(50,34,58,.72)'; ctx.fillRect(-52, -36, i % 2 ? 104 : 78, 10); ctx.fillStyle = 'rgba(50,34,58,.3)'; ctx.fillRect(i % 2 ? -52 : 4, -20, 46, 38);
+      for (let r = 0; r < 6; r++) ctx.fillRect(i % 2 ? 2 : -52, -19 + r * 9, 40 + noise(i + r) * 10, 3);
+      ctx.restore();
+    }
+    fade('rgba(60,20,40,0)', 'rgba(40,16,50,.6)');
   } else if (id === 'counter_marble') {
     fade('#33304a', '#12101f');
     ctx.lineCap = 'round';
@@ -169,6 +181,22 @@ export function signBulbs(ctx: Ctx, x: number, y: number, w: number, h: number):
   const n = Math.round(w / 26);
   for (let i = 0; i <= n; i++) { dot(x + (w * i) / n, y); dot(x + (w * i) / n, y + h); }
   for (const by of [y + h / 3, y + (h * 2) / 3]) { dot(x, by); dot(x + w, by); }
+}
+
+/** The board that hung here before any of the neon: carved wood, on ropes, with a bulb at each end. */
+export function oldSign(ctx: Ctx, x: number, y: number, w: number, h: number): void {
+  ctx.strokeStyle = '#5a3a22'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  for (const rx of [x + 64, x + w - 64]) { ctx.beginPath(); ctx.moveTo(rx, y - 30); ctx.lineTo(rx, y + 8); ctx.stroke(); }
+  for (const bx of [x + 14, x + w - 14]) glow(ctx, bx, y + 36, 74, 'rgba(255,190,100,.55)');
+  ctx.beginPath(); ctx.moveTo(x + 14, y + 2); ctx.lineTo(x + w - 20, y - 3); ctx.lineTo(x + w - 8, y + 20); ctx.lineTo(x + w - 15, y + h); ctx.lineTo(x + 20, y + h + 3); ctx.lineTo(x + 7, y + h - 26); ctx.closePath();
+  const wood = ctx.createLinearGradient(0, y, 0, y + h); wood.addColorStop(0, '#a8683a'); wood.addColorStop(1, '#6d3c26');
+  ctx.fillStyle = wood; ctx.fill(); ctx.lineJoin = 'round'; ctx.strokeStyle = '#3a1d1c'; ctx.lineWidth = 6; ctx.stroke();
+  ctx.save(); ctx.clip(); ctx.strokeStyle = 'rgba(58,24,20,.4)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(x, y + 9 + i * 12); ctx.bezierCurveTo(x + 130, y + 15 + i * 12, x + 280, y + 2 + i * 12, x + w, y + 11 + i * 12); ctx.stroke(); }
+  ctx.restore();
+  text(ctx, '원조 핫도그', x + w / 2, y + h / 2 + 5, 49, '#3a1d1c', { font: DISPLAY, weight: 400 });
+  text(ctx, '원조 핫도그', x + w / 2, y + h / 2 + 1, 49, '#ffe2a6', { font: DISPLAY, weight: 400 });
+  for (const bx of [x + 40, x + w - 40]) { glow(ctx, bx, y + h / 2, 34, 'rgba(255,220,140,.9)'); ellipse(ctx, bx, y + h / 2, 9, 9, '#fff3c4'); }
 }
 
 /** A lit crown on top of the sign. */
@@ -210,21 +238,24 @@ function paintBuddy(ctx: Ctx, id: string): void {
   };
   switch (id) {
     case 'buddy_cat': {
-      ctx.strokeStyle = INK; ctx.lineCap = 'round';
-      for (const [c, w] of [[INK, 14], ['#f0a04b', 9]] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(26, -10); ctx.bezierCurveTo(58, -8, 50, -44, 40, -48); ctx.stroke(); }
-      body('#f0a04b', '#fff0d8'); feet('#fff0d8');
+      // The china one that beckons customers in, so that nobody takes it for one of the strays.
+      const white = '#fffaf0', red = '#d93a55';
+      body(white, '#fff'); feet(white);
+      for (const [c, w] of [[INK, 17], [white, 12]] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(26, -36); ctx.quadraticCurveTo(44, -48, 39, -84); ctx.stroke(); }
+      ellipse(ctx, 38, -88, 11.5, 10, INK); ellipse(ctx, 38, -88, 9, 7.6, white); ellipse(ctx, 37, -87, 4, 3, PINK);
       for (const d of [-1, 1]) {
         ctx.beginPath(); ctx.moveTo(d * 27, -74); ctx.lineTo(d * 25, -102); ctx.lineTo(d * 6, -88); ctx.closePath();
-        ctx.fillStyle = '#f0a04b'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.fillStyle = white; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(d * 23, -80); ctx.lineTo(d * 22.5, -94); ctx.lineTo(d * 12, -87); ctx.closePath(); ctx.fillStyle = red; ctx.fill();
       }
-      head('#f0a04b');
-      ctx.strokeStyle = '#c4702a'; ctx.lineWidth = 3;
-      for (const d of [-7, 0, 7]) { ctx.beginPath(); ctx.moveTo(d, -89); ctx.lineTo(d * 0.8, -80); ctx.stroke(); }
-      ellipse(ctx, 0, -57, 12, 9, '#fff0d8'); ellipse(ctx, 0, -61, 3, 2.2, PINK);
+      head(white);
+      ellipse(ctx, 0, -61, 3, 2.2, red);
       ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-      for (const d of [-1, 1]) { ctx.beginPath(); ctx.arc(d * 13, -68, 5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+      for (const d of [-1, 1]) { ctx.beginPath(); ctx.arc(d * 13, -66, 5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ellipse(ctx, d * 21, -58, 4, 2.8, '#ffb3c4'); }
       mouth(-57);
-      box(ctx, { x: -20, y: -46, w: 40, h: 6 }, 3, '#d93a55'); ellipse(ctx, 0, -40, 4.5, 4.5, AMBER);
+      box(ctx, { x: -21, y: -46, w: 42, h: 7 }, 3, red); ellipse(ctx, 0, -40, 5, 5, AMBER);
+      // A gold coin to hold.
+      ellipse(ctx, -3, -20, 14, 18, INK); ellipse(ctx, -3, -20, 11.5, 15.5, '#ffc93d'); box(ctx, { x: -5, y: -29, w: 4, h: 18 }, 2, '#a86a10');
       break;
     }
     case 'buddy_magpie': {

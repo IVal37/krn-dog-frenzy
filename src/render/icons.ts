@@ -2,6 +2,7 @@ import { at, clearSprites, form, halo, oval, rod, rr, shine, stamp } from './art
 import { ALERT, AMBER, CREAM, DISPLAY, INK, mix, noise, PINK, TEAL, text } from './draw';
 import type { Ctx } from './draw';
 import { drawMade } from './drinks';
+import { drawFish } from './alley';
 import { paintFood, paintShaker } from './food';
 import { edge } from './people/brush';
 
@@ -266,33 +267,30 @@ const PICTURES = {
     rod(ctx, 'M0-4V-8', INK, 1.8);
     form(ctx, 'M0-24C6-16 7-13 6-10A6 5 0 0 1-6-10C-7-14-3-17 0-24z', '#ff9838', { unit: 0.15 }); form(ctx, 'M0-15C3-12 3-10 2.5-8.5A2.7 2.5 0 0 1-2.5-8.5C-3-11-1-12 0-15z', '#fff1b8', { line: 0, shade: 0 });
   },
-  // Minigames
-  catch(ctx) {
-    cornDog(ctx, -11, -11, 0.52, 0.75, FRIED, '#d92b2b'); at(ctx, 11, -9, 0.52, 0.25, () => paintFood(ctx, 'mustard'));
-    rod(ctx, 'M-19-22v4M-1-22v6M20-24v4', 'rgba(255,243,220,.7)', 2);
-    form(ctx, 'M-23 9Q-17 18-8 18H8Q17 18 23 9z', '#dfe4f6'); form(ctx, oval(0, 8, 23, 5.5), '#f7f8ff'); form(ctx, oval(0, 8.5, 16, 3), '#cdd3ec', { line: 0 });
+  // The alley
+  paw(ctx) {
+    form(ctx, 'M0-1C9-1 16 7 15 14C14 21 6 19 0 19C-6 19-14 21-15 14C-16 7-9-1 0-1z', '#ff8fbc');
+    for (const [x, y, r] of [[-17, -4, -0.4], [-7, -13, -0.12], [7, -13, 0.12], [17, -4, 0.4]]) form(ctx, oval(x, y, 5.6, 7.4, r), '#ff8fbc');
   },
-  darts(ctx) {
-    for (const [x, y, c] of [[-10, -8, PINK], [10, -5, AMBER]] as const) {
-      rod(ctx, `M${x} ${y + 14}q3 4 0 8`, CREAM, 1.2); form(ctx, `M${x - 3} ${y + 16}L${x} ${y + 12}L${x + 3} ${y + 16}z`, c, { line: 1.2 });
-      form(ctx, oval(x, y, 11.5, 13.5), c); shine(ctx, `M${x - 6} ${y - 3}q1-5 4-6`, 2.6, 0.85);
-    }
-    rod(ctx, 'M-4 11L5 3', STEEL, 2, INK); rod(ctx, 'M-14 20L-5 12', '#2fc9bd', 4, INK); form(ctx, 'M-14 20L-21 18L-17 24L-13 24z', '#2fc9bd', { line: 1.4 });
+  fish(ctx) { drawFish(ctx); },
+  heart(ctx) { form(ctx, 'M0 20C-26 2-27-18-13-21C-6-22-2-18 0-13C2-18 6-22 13-21C27-18 26 2 0 20z', '#ff5c8f'); shine(ctx, 'M-17-8Q-17-15-11-16', 3, 0.75); },
+  // A squeezy tube with something creamy coming out of the end.
+  treat(ctx) {
+    at(ctx, 0, 0, 1, 0.7, () => { form(ctx, 'M-6-19Q0-29 6-19z', '#ffd9b0'); form(ctx, 'M-7-20H7L10 18H-10z', '#2fc9bd'); form(ctx, rr(-12, 17, 24, 6, 2), '#1f9a91'); form(ctx, oval(0, 2, 7.5, 8), CREAM, { line: 1.2 }); at(ctx, 0, 2, 0.3, 0, () => drawFish(ctx)); });
   },
-  dalgona(ctx) {
-    form(ctx, rr(-2, 12, 4, 12, 2), '#ecc98c');
-    form(ctx, oval(0, -3, 20), '#d9962f'); form(ctx, oval(0, -3, 16.5), '#e6a944', { line: 1 });
-    at(ctx, 0, -2.5, 0.52, 0, () => { ctx.lineJoin = 'round'; ctx.strokeStyle = '#8a5314'; ctx.lineWidth = 5; ctx.stroke(new Path2D(STAR)); });
-    shine(ctx, 'M-14-10Q-10-17-4-18', 2.6, 0.6);
+  // Stories
+  news(ctx) {
+    at(ctx, 0, 0, 1, -0.07, () => {
+      form(ctx, rr(-21, -21, 42, 42, 2), '#f1e6cf'); rod(ctx, 'M-16-14.5H16', INK, 5);
+      form(ctx, rr(-16, -7, 17, 14, 1), '#8f86a6', { line: 1.3 }); form(ctx, oval(-7.5, -1, 3.4), '#f1e6cf', { line: 0, shade: 0 }); form(ctx, 'M-14 7C-14 1-1 1-1 7z', '#f1e6cf', { line: 0, shade: 0 });
+      rod(ctx, 'M6-5H16M6 0.5H16M6 6H16M-16 12H16M-16 17H8', '#a59a86', 2.2);
+    });
   },
-  claw(ctx) {
-    rod(ctx, 'M0-24V-14', STEEL, 2.6, INK);
-    form(ctx, oval(-6, 3, 4), '#ffd84a'); form(ctx, oval(6, 3, 4), '#ffd84a');
-    form(ctx, oval(0, 12, 12, 10.5), '#ffd84a');
-    for (const d of [-4, 4]) form(ctx, oval(d, 10, 1.5, 1.9), INK, { line: 0 });
-    form(ctx, oval(0, 15, 3.8, 2.2), '#ff9838', { line: 1.1 });
-    for (const d of [-1, 1]) rod(ctx, `M${d * 5}-10L${d * 16} 0L${d * 12} 9`, STEEL, 3.4, INK);
-    form(ctx, 'M-9-9V-13Q-9-16-5-16H5Q9-16 9-13V-9Q0-5-9-9z', PINK);
+  // A tape with Dae's song on it.
+  song(ctx) {
+    form(ctx, rr(-23, -15, 46, 31, 4), '#2fc9bd'); form(ctx, rr(-18, -11, 36, 17, 2.5), CREAM, { line: 1.3 }); rod(ctx, 'M-13-7H13', PINK, 2.6);
+    for (const x of [-9, 9]) { form(ctx, oval(x, 0.5, 4.6), INK, { line: 0 }); form(ctx, oval(x, 0.5, 1.8), CREAM, { line: 0 }); }
+    form(ctx, 'M-12 16L-9 9H9L12 16z', '#1f8f88', { line: 1.4 });
   },
   // Shop tabs
   decorate(ctx) {

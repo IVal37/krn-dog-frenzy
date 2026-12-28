@@ -15,6 +15,8 @@ type Night = Pick<Shift, 'save' | 'festival' | 'twist' | 'heard'>;
 const visited = (o: Order, { save }: Night): boolean => o.who.id in save.stars;
 
 function plays(role: Role, o: Order, night: Night): boolean {
+  // The stranger only says what his story needs him to.
+  if (o.secret) return false;
   if (role === o.who.id) return visited(o, night) || o.critic;
   // A closer who is new to the stall, or a critic, keeps to themselves.
   if (o.exact && !visited(o, night)) return false;
@@ -133,6 +135,13 @@ export class Chatter {
     this.plans.set(o, null);
     this.start({ id: tell.id, lines: tell.lines, cast: [o], casting: null, after: when === 'after' });
     return tell.lines.reduce((sum, l) => sum + Chatter.lasts(l), 0);
+  }
+
+  /** Somebody says something that matters to a story, whatever else is going on. Returns how many seconds they need. */
+  speak(o: Order, lines: string[]): number {
+    this.plans.set(o, null);
+    this.start({ id: `story-${o.who.id}`, lines, cast: [o], casting: null, after: o.stage === 'served' });
+    return lines.reduce((sum, l) => sum + Chatter.lasts(l), 0);
   }
 
   /** A customer has just finished giving their order. */

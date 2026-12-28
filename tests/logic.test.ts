@@ -132,12 +132,13 @@ describe('scoring', () => {
   });
 
   it('handles the edges of the speed limits', () => {
-    expect(speedScore(15, 120)).toBe(100);
-    expect(speedScore(16, 120)).toBeLessThan(100);
-    expect(speedScore(60, 285)).toBe(0);
-    expect(speedScore(60, 120)).toBe(50);
-    expect(speedScore(37.5, 202.5)).toBe(50);
-    expect(speedScore(18.75, 150, 1.25)).toBe(100);
+    const { take, fulfil } = BALANCE.speed;
+    expect(speedScore(take.full, fulfil.full)).toBe(100);
+    expect(speedScore(take.full + 1, fulfil.full)).toBeLessThan(100);
+    expect(speedScore(take.zero, fulfil.zero)).toBe(0);
+    expect(speedScore(take.zero, fulfil.full)).toBe(50);
+    expect(speedScore((take.full + take.zero) / 2, (fulfil.full + fulfil.zero) / 2)).toBe(50);
+    expect(speedScore(take.full * 1.25, fulfil.full * 1.25, 1.25)).toBe(100);
   });
 
   it('tips by score', () => {
@@ -258,12 +259,23 @@ describe('days', () => {
   it('starts with 2, 4, 5 and 6 customers, then follows rank', () => {
     const count = (day: number, rank: number) => planDay({ ...newSave(), day, rank, stars: met }).length;
     expect([count(1, 1), count(2, 2), count(3, 2), count(4, 3)]).toEqual([2, 4, 5, 6]);
-    expect([[6, 3], [6, 4], [8, 7], [22, 16], [42, 23]].map(([d, r]) => count(d, r))).toEqual([6, 7, 8, 11, 11]);
+    expect([[6, 3], [6, 4], [8, 7], [22, 16], [42, 23]].map(([d, r]) => count(d, r))).toEqual([6, 6, 7, 9, 10]);
     // Still at rank 1: only three people know about the stall.
     expect([count(3, 1), count(8, 1)]).toEqual([3, 3]);
     for (let day = 1; day < 30; day++) if (day % 5 && !twistOn(day)) for (let rank = 1; rank <= 23; rank++) expect(count(day, rank)).toBe(customersPerDay(day, rank));
-    expect([1, 2, 3, 4, 5, 6].map((d) => arrivalGap(d, 2))).toEqual([36, 40, 38, 36, 26, 19]);
-    expect(arrivalGap(20, 16)).toBe(16);
+    expect([1, 2, 3, 4, 5, 6, 7].map((d) => arrivalGap(d, 2))).toEqual([36, 48, 48, 46, 44, 42, 40]);
+    expect(arrivalGap(20, 18)).toBe(34);
+  });
+
+  it('gets going quickly, and then leaves more room between customers', () => {
+    for (const [day, rank] of [[2, 2], [4, 4], [7, 9], [14, 18], [30, 23]]) {
+      const gaps = planDay({ ...newSave(), day, rank, stars: met }).map((v) => v.gap);
+      if (day % 5) {
+        expect(gaps[1]).toBeLessThan(gaps[2]);
+        expect(gaps[2]).toBeLessThan(gaps[3]);
+        expect(new Set(gaps.slice(3)).size).toBe(1);
+      }
+    }
   });
 
   it('adds closers from day 3 and rank 2, a second at rank 10, and brings new customers in', () => {
@@ -411,7 +423,7 @@ describe('tutorial', () => {
   it('walks through every step in order', () => {
     const { shift, o, tut } = begin();
     const seen: string[] = [];
-    const see = (station: 'order' | 'prep' | 'fry', tool: string | null = null, boarded = true) => {
+    const see = (station: 'order' | 'prep' | 'fry' | 'finish', tool: string | null = null, boarded = true) => {
       const { step, go } = tut.lesson(station, tool, boarded);
       expect(go).toBeNull();
       seen.push(step);
@@ -432,9 +444,9 @@ describe('tutorial', () => {
     see('fry');
     expect(o.dog.cook).toEqual([20, 20]);
     shift.pull(o);
-    expect(tut.lesson('fry', null).go).toBe('prep');
-    see('prep', null, false); see('prep'); see('prep', 'ketchup'); fill(o.dog, 'ketchup');
-    see('prep', 'ketchup'); shift.plate(o);
+    expect(tut.lesson('fry', null).go).toBe('finish');
+    see('finish', null, false); see('finish'); see('finish', 'ketchup'); fill(o.dog, 'ketchup');
+    see('finish', 'ketchup'); shift.plate(o);
     shift.update(500);
     expect(shift.serve(o)!.total).toBe(100);
     see('order'); tut.next('score');

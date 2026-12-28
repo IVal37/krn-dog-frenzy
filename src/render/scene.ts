@@ -1,8 +1,9 @@
 import type { StallLook } from '../data/decor';
 import { drawCharms } from './charms';
-import { COUNTER_TOP, drawAwning, drawBuddy, drawCounter, drawLights, signBulbs, signColor, signCrown } from './decor';
+import { COUNTER_TOP, drawAwning, drawBuddy, drawCounter, drawLights, oldSign, signBulbs, signColor, signCrown } from './decor';
 import { box, H, neon, noise, PINK, TEAL, W } from './draw';
 import type { Ctx } from './draw';
+import { drawAlley } from './alley';
 import { drawTable } from './table';
 
 export const COUNTER_Y = COUNTER_TOP;
@@ -18,7 +19,7 @@ export function dress(look: StallLook, charms: string[]): void {
 const cache = new Map<string, HTMLCanvasElement>();
 let cachedScale = 0;
 
-export function backdrop(ctx: Ctx, name: 'street' | 'kitchen' | 'table', scale: number): void {
+export function backdrop(ctx: Ctx, name: 'street' | 'kitchen' | 'table' | 'alley', scale: number): void {
   if (scale !== cachedScale) { cache.clear(); cachedScale = scale; }
   let canvas = cache.get(name);
   if (!canvas) {
@@ -27,7 +28,7 @@ export function backdrop(ctx: Ctx, name: 'street' | 'kitchen' | 'table', scale: 
     canvas.height = Math.ceil(H * scale);
     const c = canvas.getContext('2d')!;
     c.scale(scale, scale);
-    if (name === 'street') drawStall(c, worn.look, worn.charms); else if (name === 'table') drawTable(c, tiles); else kitchen(c);
+    if (name === 'street') drawStall(c, worn.look, worn.charms); else if (name === 'table') drawTable(c, tiles); else if (name === 'alley') drawAlley(c); else kitchen(c);
     cache.set(name, canvas);
   }
   ctx.drawImage(canvas, 0, 0, W, H);
@@ -77,7 +78,7 @@ export function drawStall(ctx: Ctx, look: StallLook, charms: string[]): void {
   const y = 126 + drop * 0.35;
   const line = 104 + drop * 0.7;
   drawLights(ctx, look.lights, line);
-  sign(ctx, 'KRN DOG FRENZY', 296, y, 418, 72, 40, color);
+  if (look.sign === 'sign_old') oldSign(ctx, 296, y, 418, 72); else sign(ctx, 'KRN DOG FRENZY', 296, y, 418, 72, 40, color);
   if (look.sign === 'sign_gold') signBulbs(ctx, 296, y, 418, 72);
   if (look.sign === 'sign_crown') signCrown(ctx, 505, y + 4);
   drawCharms(ctx, charms, line);

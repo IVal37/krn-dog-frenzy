@@ -9,6 +9,11 @@ import { RECIPES } from '../data/recipes';
 import { RETIRED } from '../data/upgrades';
 import { newBook, stampKey } from './book';
 import type { Book } from './book';
+import { newCats, parseCats } from './cats';
+import type { Cats } from './cats';
+import { settle } from './tale';
+import type { Tales } from './tale';
+import { STORIES } from '../data/stories';
 
 export interface Save {
   v: 1;
@@ -24,16 +29,14 @@ export interface Save {
   /** Decorations owned, and which one each spot is showing. */
   decor: string[];
   wearing: StallLook;
-  /** Bought for the next day only. `prize` is one more, won in a minigame. */
+  /** Bought for the next day only. `prize` is one more, brought by the cats. */
   boosts: BoostId[];
   prize: BoostId | null;
   /** Customers who have given their charm, and the charms on show. */
   gifts: string[];
   charms: string[];
-  /** Levels of Topping catch passed. */
-  catches: number;
-  /** The day whose evening-before minigame has been used up. */
-  played: number;
+  /** The strays in the alley, and what has been done for them. */
+  cats: Cats;
   /** Whether the short tour of the shop has been seen. */
   toured: boolean;
   /** Pop-up lessons that have been seen, by name. */
@@ -45,13 +48,15 @@ export interface Save {
   closers: string[];
   /** Conversations between customers that have been heard, and the day they last were. */
   heard: Record<string, number>;
+  /** How far each story has got. A missing one hasn't begun. */
+  tales: Tales;
   book: Book;
 }
 
 export const newSave = (): Save => ({
   v: 1, day: 1, rank: 1, points: 0, money: 0, served: 0, stars: {}, upgrades: [],
-  decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], catches: 0, played: 0, toured: false,
-  seen: [], recipes: [], special: null, closers: [], heard: {}, book: newBook(),
+  decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], cats: newCats(), toured: false,
+  seen: [], recipes: [], special: null, closers: [], heard: {}, tales: {}, book: newBook(),
 });
 
 const KEY = 'krn-dog-frenzy';
@@ -75,6 +80,16 @@ function parseBook(v: unknown): Book {
   };
 }
 
+function parseTales(v: unknown): Tales {
+  const all = (v && typeof v === 'object' ? v : {}) as Tales;
+  const out: Tales = {};
+  for (const { id } of STORIES) {
+    const t = all[id];
+    if (t && typeof t.at === 'string' && num(t.day, 1)) out[id] = { at: t.at, day: t.day };
+  }
+  return out;
+}
+
 export function parseSave(text: string | null): Save | null {
   if (!text) return null;
   try {
@@ -93,24 +108,28 @@ export function parseSave(text: string | null): Save | null {
       const on = d.wearing && typeof d.wearing === 'object' ? d.wearing[id] : undefined;
       if (on && owned.includes(on) && decor(on)!.spot === id) wearing[id] = on;
     }
-    return {
-      ...newSave(), ...d,
+    // Left over from the evening minigames, which are gone.
+    const { catches: _, played: __, ...rest } = d as Partial<Save> & { catches?: unknown; played?: unknown };
+    const save: Save = {
+      ...newSave(), ...rest,
       decor: owned, wearing, gifts,
       boosts: known<BoostId>(d.boosts, isBoost).slice(0, BALANCE.boosts.most),
       prize: d.prize && isBoost(d.prize) ? d.prize : null,
       charms: known<string>(d.charms, (id) => gifts.includes(id)).slice(0, BALANCE.charmsShown),
-      catches: num(d.catches, 0) ? Math.floor(d.catches) : 0,
-      played: num(d.played, 0) ? d.played : 0,
+      cats: parseCats(d.cats),
       toured: d.toured === true,
       seen: known<string>(d.seen, () => true),
       recipes, special: d.special && recipes.includes(d.special) ? d.special : null,
       closers: known<string>(d.closers, () => true),
       heard: counts(d.heard),
+      tales: parseTales(d.tales),
       book: parseBook(d.book),
       stars: d.stars && typeof d.stars === 'object' ? d.stars : {},
       upgrades: upgrades.filter((id) => !(id in RETIRED)),
       money: d.money + upgrades.reduce((sum, id) => sum + (RETIRED[id] ?? 0), 0),
     };
+    settle(save);
+    return save;
   } catch {
     return null;
   }

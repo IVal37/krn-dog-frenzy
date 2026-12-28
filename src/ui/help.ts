@@ -5,7 +5,7 @@ import { picture, symbol } from '../render/icons';
 import { h } from './h';
 import { moving } from './motion';
 
-const TABS: [HelpTab, string][] = [['order', 'Order'], ['prep', 'Build'], ['fry', 'Fry'], ['drinks', 'Drinks'], ['scoring', 'Scoring']];
+const TABS: [HelpTab, string][] = [['order', 'Order'], ['prep', 'Build'], ['fry', 'Fry'], ['finish', 'Finish'], ['drinks', 'Drinks'], ['scoring', 'Scoring']];
 
 function scoring(): HTMLElement {
   const { weights: w, penalty: p, speed: s, stars } = BALANCE;

@@ -4,7 +4,7 @@ import '@fontsource/ibm-plex-sans-kr/latin-700.css';
 import './style.css';
 import type { App, DropArea, Station, StationId } from './app';
 import { Sound } from './audio';
-import { Bench, FINISH_THIS, onBuild } from './logic/bench';
+import { Bench, FINISH_THIS, isBoard } from './logic/bench';
 import { marksFor } from './logic/checks';
 import { canFry, hasFillings, isEmpty, rowsFor } from './logic/dog';
 import { mean } from './logic/grid';
@@ -29,8 +29,9 @@ import { begun as inCup, cap } from './logic/drinks';
 import type { Drink } from './logic/drinks';
 import { unlockedCustomers } from './logic/progress';
 import { linesOn } from './logic/tickets';
-import { closeDay, isLead, leadOf, orderOf, Shift, toMake, verdictOf } from './logic/shift';
-import type { Order } from './logic/shift';
+import { closeDay, isLead, leadOf, orderOf, planDay, Shift, toMake, verdictOf } from './logic/shift';
+import type { DayReport, Order } from './logic/shift';
+import { hasSong, settle, Tale, talesBefore, talesOn } from './logic/tale';
 import { Tutorial } from './logic/tutorial';
 import type { Act, Lesson } from './logic/tutorial';
 import { H, W } from './render/draw';
@@ -51,7 +52,7 @@ import { warm } from './render/warm';
 import { drinksArt, DrinksStation, SERVED } from './stations/drinks';
 import { FryStation } from './stations/fry';
 import { OrderStation } from './stations/order';
-import { BuildStation, ON_BOARD } from './stations/build';
+import { ON_BOARD, TableStation } from './stations/build';
 import { binArt, rackTray, SPOT } from './stations/common';
 import { newDog, startLayer } from './logic/dog';
 import { Coach } from './ui/coach';
@@ -60,32 +61,32 @@ import { helpScreen } from './ui/help';
 import { drawMoving } from './ui/motion';
 import { homeOf, Hud } from './ui/hud';
 import type { Slip } from './ui/hud';
-import { helloScreen, HAND_MODES, pauseScreen, summaryScreen, titleScreen } from './ui/screens';
+import { helloScreen, HAND_MODES, paperScreen, pauseScreen, summaryScreen, titleScreen } from './ui/screens';
 import type { HandMode } from './ui/screens';
-import { gameBar, introScreen, prizeScreen } from './ui/minigames';
+import { cornerScreen, foundScreen, joinsCard, presentCard } from './ui/alley';
 import { bookScreen } from './ui/book';
 import { h } from './ui/h';
 import { endLine, modeScreen, overScreen } from './ui/modes';
 import { shopScreen } from './ui/shop';
 import { lightTour } from './ui/shoptour';
-import { payOut, tonightsGame } from './logic/minigames';
-import { catchLevel } from './logic/minigames/catch';
-import { CATCH_NEWS } from './data/minigames';
-import { startGame } from './minigames';
-import type { Minigame } from './minigames';
+import { Corner } from './alley/corner';
+import { Found } from './alley/found';
+import type { Scene } from './alley/scene';
+import { adopt, catsBefore, improve, strayDue, treat } from './logic/cats';
+import type { Song } from './music';
 
 
-const STATION_NAMES: Record<StationId, string> = { order: 'Order', prep: 'Build', fry: 'Fry', drinks: 'Drinks' };
+const STATION_NAMES: Record<StationId, string> = { order: 'Order', prep: 'Build', fry: 'Fry', finish: 'Finish', drinks: 'Drinks' };
 const MUTE_KEY = 'krn-dog-frenzy-muted';
 const MUSIC_KEY = 'krn-dog-frenzy-music';
 const HAND_KEY = 'krn-dog-frenzy-hand';
-/** Development only: ?rank=10 starts there without touching the real save, ?speed=4 runs faster. */
+/** Development only: ?rank=10 starts there without touching the real save, ?speed=4 runs faster, ?people=4 is a short night of about that many, and ?tales=bribe:burnt picks how stories ended. */
 const dev = import.meta.env.DEV ? new URLSearchParams(location.search) : new URLSearchParams();
 
 class Game implements App {
   shift!: Shift;
   active: Order | null = null;
-  /** Which dog is on the board at the Build station. */
+  /** Which dogs are on the boards at Build and Finish. */
   bench!: Bench;
   clock = 0;
   readonly sound = new Sound();
@@ -99,12 +100,12 @@ class Game implements App {
   private station: StationId = 'order';
   private stations: Record<StationId, Station>;
   private fry: FryStation;
-  private build: BuildStation;
+  private finish: TableStation;
   private drinks: DrinksStation;
   private hud: Hud;
   private playing = false;
-  /** The minigame being played. The stall is closed while there is one. */
-  private mini: Minigame | null = null;
+  /** The alley, on the evening between two days. The stall is closed while there is one. */
+  private scene: Scene | null = null;
   private paused = false;
   private endIn = 0;
   /** The last second of a run that ticked, and who has been warned about. */
@@ -139,6 +140,8 @@ class Game implements App {
   /** Opens or closes the shop's own help, while the shop is showing. */
   private shopHelp: ((open?: boolean) => void) | null = null;
   private shopBook: ((open?: boolean) => void) | null = null;
+  /** Brings the panel beside the alley up to date, while it is showing. */
+  private refresh: (() => void) | null = null;
   /** The stamp book is open over the stall. */
   private reading = false;
   private canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -158,9 +161,9 @@ class Game implements App {
   constructor() {
     this.save = this.loadOrNew();
     this.fry = new FryStation(this);
-    this.build = new BuildStation(this);
+    this.finish = new TableStation(this, 'finish');
     this.drinks = new DrinksStation(this);
-    this.stations = { order: new OrderStation(this), prep: this.build, fry: this.fry, drinks: this.drinks };
+    this.stations = { order: new OrderStation(this), prep: new TableStation(this, 'prep'), fry: this.fry, finish: this.finish, drinks: this.drinks };
     this.hud = new Hud({
       go: (s) => this.visit(s),
       select: (o) => this.pickTicket(o),
@@ -172,7 +175,8 @@ class Game implements App {
     this.coach = new Coach({ next: () => { if (this.yourTurn) this.setHand('always'); this.nextLesson(); }, other: () => { this.setHand('off'); this.nextLesson(); }, skip: () => this.skipTutorial() });
     try {
       this.sound.muted = localStorage.getItem(MUTE_KEY) === '1';
-      this.sound.musicOn = localStorage.getItem(MUSIC_KEY) !== '0';
+      const song = localStorage.getItem(MUSIC_KEY);
+      this.sound.song = song === '0' ? null : song === 'dae' ? 'dae' : 'market';
       this.bests = loadBests(localStorage);
       this.hand = HAND_MODES.find(([id]) => id === localStorage.getItem(HAND_KEY))?.[0] ?? 'always';
     } catch { /* storage blocked */ }
@@ -182,7 +186,7 @@ class Game implements App {
     this.title();
     void document.fonts.ready.then(clearBackdrops);
     void Promise.all([
-      document.fonts.load('400 40px "Black Han Sans"', 'KRN 핫도그야시장'),
+      document.fonts.load('400 40px "Black Han Sans"', 'KRN 원조 핫도그야시장냥'),
       document.fonts.load('700 18px "IBM Plex Sans KR"'),
     ]).then(() => { clearBackdrops(); clearPictures(); }, () => {}).then(() => this.paintAhead());
     requestAnimationFrame((t) => { this.last = t; this.frame(t); });
@@ -193,8 +197,10 @@ class Game implements App {
     if (rank) {
       const day = Number(dev.get('day')) || rank;
       // Everyone who would have been by now, apart from anyone due tonight.
-      const met = [...unlockedCustomers(rank - 1), ...GUESTS.filter((g) => g.day < day).map((g) => g.id)];
-      return { ...newSave(), rank, stars: Object.fromEntries(met.map((id) => [id, 3])), money: Number(dev.get('money')) || 0, day };
+      const met = [...unlockedCustomers(rank - 1), ...GUESTS.filter((g) => g.day < day).map((g) => g.id), ...(rank >= BALANCE.day.secondCloserRank ? ['goh', 'ruby'] : [])];
+      const save = { ...newSave(), rank, stars: Object.fromEntries(met.map((id) => [id, 3])), money: Number(dev.get('money')) || 0, day, tales: talesBefore(day, dev.get('tales')), cats: catsBefore(day) };
+      settle(save);
+      return save;
     }
     return this.stored() ?? newSave();
   }
@@ -211,7 +217,7 @@ class Game implements App {
   private show(screen: HTMLElement | null, hud = false): void {
     this.screen = screen;
     this.helping = false;
-    this.shopHelp = this.shopBook = null;
+    this.shopHelp = this.shopBook = this.refresh = null;
     this.reading = false;
     this.ui.replaceChildren(...(hud ? [this.hud.el, this.coach.el] : []), ...(screen ? [screen] : []));
     screen?.querySelector<HTMLElement>('button.main')?.focus({ preventScroll: true });
@@ -219,14 +225,16 @@ class Game implements App {
 
   private title(): void {
     this.playing = false;
+    this.scene = null;
     this.quiet();
     // Without storage, the stall lasts as long as the page is open.
     const saved = dev.get('rank') ? this.save : this.stored() ?? (this.save.day > 1 ? this.save : null);
     if (saved) dress(saved.wearing, saved.charms);
+    this.tune(saved);
     this.show(titleScreen(saved, this.bests, {
-      fresh: () => { this.save = newSave(); this.persist(); this.startDay(); },
+      fresh: () => { this.save = newSave(); this.tune(this.save); this.persist(); this.startDay(); },
       // Saves from before the stamp book may have earned some already.
-      resume: () => { if (saved) this.save = saved; stampAll(this.save); this.shop(); },
+      resume: () => { if (saved) this.save = saved; stampAll(this.save); if (strayDue(this.save)) this.evening(); else this.shop(); },
       mode: (id) => this.pickMode(id),
     }));
   }
@@ -282,48 +290,69 @@ class Game implements App {
 
   private dress(): void { dress(this.save.wearing, this.save.charms); }
 
-  /** Tonight's minigame, if there is one, on the way from the results to the shop. */
+  /** Something else to listen to. It is remembered for next time. */
+  private playSong(song: Song | null): void {
+    this.sound.setMusic(song);
+    try { localStorage.setItem(MUSIC_KEY, song === null ? '0' : song === 'dae' ? 'dae' : '1'); } catch { /* storage blocked */ }
+  }
+  /** Dae's song belongs to the stall that it was made for. */
+  private tune(save: Save | null): void { if (this.sound.song === 'dae' && !(save && hasSong(save))) this.sound.setMusic('market'); }
+
+  // The alley
+
+  /** What happens after the results, on the way to the shop: a stray to find, or the ones that already live there. */
   private evening(): void {
-    const game = tonightsGame(this.save);
-    if (!game) { this.shop(); return; }
     this.dress();
-    const level = catchLevel(this.save);
-    const news = game.id === 'catch' ? { level, text: CATCH_NEWS[level - 1] } : null;
-    this.show(introScreen(game, news, { play: () => this.playMinigame(), skip: () => this.shop() }));
+    this.fx.clear();
+    if (strayDue(this.save)) this.findStray();
+    else if (this.save.cats.home.length) this.visitCats();
+    else this.shop();
   }
 
-  private playMinigame(): void {
-    const game = tonightsGame(this.save);
-    if (!game) return;
-    this.mini = startGame(game.id, { sound: this.sound, fx: this.fx }, this.save);
-    // Used up as it starts, so reloading the page can't try again.
-    this.save.played = this.save.day;
-    this.persist();
-    this.fx.clear();
-    this.endIn = 0;
-    this.paused = false;
-    this.show(this.miniBar());
+  private findStray(): void {
+    const ui = foundScreen({
+      next: () => scene.next(), share: () => { this.sound.pop(); scene.share(); },
+      later: () => { this.save.cats.later = this.save.day; this.persist(); this.shop(); },
+      name: (name) => { adopt(this.save, 'ginger', name); this.persist(); this.sound.fanfare(); this.visitCats(); },
+    });
+    const scene = new Found(this, (beat) => ui.at(beat));
+    this.scene = scene;
+    this.show(ui.el);
   }
-  private miniBar(): HTMLElement {
-    return gameBar(this.sound.muted, { pause: () => this.pause(), mute: () => { this.mute(); this.show(this.miniBar()); } });
-  }
-  private endMinigame(): void {
-    const won = this.mini!.winnings;
-    this.mini!.finish?.();
-    this.letGo();
-    this.mini = null;
-    const ranks = payOut(this.save, won);
+
+  private visitCats(): void {
+    const { save } = this;
+    let card: HTMLElement | null = null;
+    const open = (el: HTMLElement) => { card = el; ui.el.append(el); el.querySelector<HTMLElement>('button.main')?.focus({ preventScroll: true }); };
+    const close = () => { card?.remove(); card = null; corner.busy = false; ui.refresh(); };
+    const changed = () => { this.persist(); ui.refresh(); };
+    const corner = new Corner(this, save, {
+      changed, denied: () => this.sound.no(),
+      present: (got, from) => { changed(); this.dress(); open(presentCard(got, from, () => { this.sound.pop(); close(); })); },
+      joins: (id) => open(joinsCard(id, (name) => { adopt(save, id, name); this.persist(); this.sound.fanfare(); close(); corner.welcome(id); })),
+    });
+    const ui = cornerScreen(save, () => this.sound.muted, {
+      feed: () => corner.feed(),
+      treat: (id) => { if (corner.busy) return; if (treat(save, id)) { this.sound.pop(); corner.cheer(id, 5); changed(); } else this.sound.no(); },
+      improve: (id) => { if (corner.busy) return; if (improve(save, id)) { this.sound.cash(); corner.show(id); changed(); } else this.sound.no(); },
+      next: () => { if (!corner.busy) this.shop(); },
+      mute: () => this.mute(),
+    });
+    this.scene = corner;
+    this.show(ui.el);
+    this.refresh = ui.refresh;
+    if (save.seen.includes('alley')) return;
+    save.seen.push('alley');
     this.persist();
-    this.dress();
-    if (ranks.length || won.plush) this.sound.fanfare(); else this.sound.cash();
-    this.show(prizeScreen(won, ranks, this.save, () => this.shop()));
+    corner.busy = true;
+    lightTour(ui.el, ui.tour, () => { corner.busy = false; });
   }
 
   private shop(): void {
     this.dress();
     // Something new may have been unlocked.
     this.paintAhead();
-    const game = tonightsGame(this.save);
+    this.scene = null;
     const shop = shopScreen(this.save, {
       bought: () => { this.sound.cash(); this.persist(); this.dress(); },
       denied: () => this.sound.no(),
@@ -331,7 +360,7 @@ class Game implements App {
       open: () => this.startDay(),
       quit: () => { this.sound.tap(); this.title(); },
       toured: () => { this.save.toured = true; this.persist(); },
-      play: game && { picture: game.id, name: game.name, start: () => this.evening() },
+      alley: this.save.cats.home.length ? () => this.evening() : null,
     });
     this.show(shop.el);
     this.shopHelp = shop.guide;
@@ -340,14 +369,26 @@ class Game implements App {
   }
 
   private startDay(): void {
+    this.scene = null;
     this.dress();
     // Someone who has been open for a while knows their way round already.
     const { seen, rank } = this.save;
     const basics = (['mix', 'dusting', 'topping', 'level'] as const).map(seenAs);
     if (rank >= 8 && !basics.some((id) => seen.includes(id))) seen.push(...basics);
-    this.begin(new Shift(this.save));
+    this.begin(this.tonightsShift());
     const night = this.night;
     if (night && !seen.includes(`night:${night.id}`)) this.nightIn = 0.6;
+  }
+
+  private tonightsShift(): Shift {
+    const few = Number(dev.get('people'));
+    if (!few) return new Shift(this.save);
+    const { needs } = talesOn(this.save);
+    const all = planDay(this.save).filter((v) => !v.closer);
+    // Whoever tonight's story needs comes whatever happens.
+    const must = all.filter((v) => v.secret || needs.includes(v.who.id));
+    const rest = all.filter((v) => !must.includes(v)).slice(0, Math.max(1, few - must.length));
+    return new Shift(this.save, Math.random, all.filter((v) => must.includes(v) || rest.includes(v)), new Tale(this.save));
   }
 
   /** What makes tonight different, if anything does. */
@@ -396,7 +437,14 @@ class Game implements App {
     const report = closeDay(this.shift);
     const saved = this.persist();
     if (report.ranks.length) this.sound.fanfare(); else this.sound.cash();
-    this.show(summaryScreen(report, this.save, saved, this.fx.calm, () => this.evening()), false);
+    this.show(summaryScreen(report, this.save, saved, this.fx.calm, () => this.paper(report)), false);
+  }
+
+  /** Any stories that ended tonight, on the way from the results to the rest of the evening. */
+  private paper({ day, paper }: DayReport, n = 0): void {
+    if (n >= paper.length) { this.evening(); return; }
+    this.sound.ticket();
+    this.show(paperScreen(day, paper[n], { on: () => this.sound.song === 'dae', toggle: () => this.playSong(this.sound.song === 'dae' ? 'market' : 'dae') }, () => this.paper({ day, paper } as DayReport, n + 1)));
   }
 
   private pause(): void {
@@ -408,7 +456,7 @@ class Game implements App {
   }
   private resume(): void {
     this.paused = false;
-    if (this.mini) this.show(this.miniBar()); else this.show(null, true);
+    this.show(null, true);
   }
   private setHand(mode: HandMode): void {
     this.hand = mode;
@@ -418,15 +466,8 @@ class Game implements App {
   private pauseMenu(): void {
     this.back = () => this.resume();
     const hand = (mode: HandMode) => this.setHand(mode);
-    const music = (on: boolean) => {
-      this.sound.setMusic(on);
-      try { localStorage.setItem(MUSIC_KEY, on ? '1' : '0'); } catch { /* storage blocked */ }
-    };
-    const now = { hand: this.hand, music: this.sound.musicOn };
-    if (this.mini) {
-      this.show(pauseScreen(now, { hand, music, resume: this.back, quit: () => { this.mini = null; this.paused = false; this.shop(); } }));
-      return;
-    }
+    const music = (song: Song | null) => this.playSong(song);
+    const now = { hand: this.hand, music: this.sound.song, songs: hasSong(this.save) ? ['market' as const, 'dae' as const] : ['market' as const] };
     this.show(pauseScreen(now, { hand, music, resume: this.back, help: () => this.openHelp(), book: this.run ? undefined : () => this.openBook(), quit: () => this.title() }), true);
   }
 
@@ -471,7 +512,7 @@ class Game implements App {
   private get due(): NewsId[] { return this.dueFor(this.active); }
   private dueFor(o: Order | null): NewsId[] {
     if (!o || this.tutor || this.yourTurn || this.pen || this.run?.over) return [];
-    return newsFor(o, this.station, this.save.seen, this.bench.held === o).slice(0, 2);
+    return newsFor(o, this.station, this.save.seen, this.bench.has(o)).slice(0, 2);
   }
 
   /** Shows them with the stall paused, once everything has come to rest. */
@@ -517,8 +558,8 @@ class Game implements App {
   private newsRects(at: NewsSpot): { left: number; top: number; right: number; bottom: number }[] {
     if (at === 'ticket' || at === 'drinks' || at === 'filling' || at === 'fry') return [(this.hud.part(at === 'fry' ? 'fryLine' : at) ?? this.hud.el).getBoundingClientRect()];
     const s = this.stage.getBoundingClientRect();
-    // The machine or the toppings for drinks, or things on the table at Build.
-    const parts: Rect[] = at === 'tops' || at === 'drink' ? this.drinks.areas(at) : [this.build.matOf(at) ?? { x: 200, y: 230, w: 780, h: 90 }];
+    // The machine or the toppings for drinks, or things on the table at Finish.
+    const parts: Rect[] = at === 'tops' || at === 'drink' ? this.drinks.areas(at) : [this.finish.matOf(at) ?? { x: 200, y: 230, w: 780, h: 90 }];
     return parts.map(({ x, y, w, h: height }) => ({ left: s.left + x * this.fit, top: s.top + y * this.fit, right: s.left + (x + w) * this.fit, bottom: s.top + (y + height) * this.fit }));
   }
 
@@ -544,13 +585,15 @@ class Game implements App {
   private pickTicket(o: Order): void {
     if (this.run?.over || this.busy()) return;
     const { bench } = this;
-    const no = this.station !== 'prep' ? null : onBuild(o) ? bench.put(o) : bench.locked ? FINISH_THIS : null;
+    const no = this.station === 'finish' && o.stage !== 'finish' && bench.locked ? FINISH_THIS : o.stage === this.station ? bench.put(o) : null;
     if (no) { this.toast(no); this.sound.no(); return; }
     this.letGo();
     this.select(o);
     this.sound.ticket();
   }
 
+  /** Tonight's lesson comes first, if there is one. */
+  get calling(): boolean { return !!this.shift.tale?.opening && this.nightIn === null; }
   get writing(): { o: Order; lines: number } | null { return this.pen; }
   get covered(): Rect | null { return this.rectOf(this.hud.part('card')); }
   get teaching(): StepId | null { return this.lesson && !this.lesson.go ? this.lesson.step : null; }
@@ -598,7 +641,8 @@ class Game implements App {
       const { dog } = o;
       if (isEmpty(dog) || !this.shift.bin(o)) return;
       this.trash.toss(dog);
-      this.go('prep');
+      // It is made again from the start.
+      this.go('prep', o);
     } else if (o.stage === 'prep') {
       if (!this.guard({ do: 'send' })) return;
       if (!canFry(o.dog)) {
@@ -643,7 +687,7 @@ class Game implements App {
     const { x, y, w, h } = this.rectOf(this.hud.part('order'))!;
     const counter = { x: x + w / 2, y: y + h / 2 };
     const { drink } = leadOf(o);
-    const dishes = orderOf(o).map((x) => (x === o && this.station === 'prep' ? { o: x, from: ON_BOARD, plated: false } : { o: x, from: { at: counter, scale: 0.3 }, plated: true }));
+    const dishes = orderOf(o).map((x) => (x === o && this.station === 'finish' ? { o: x, from: ON_BOARD, plated: false } : { o: x, from: { at: counter, scale: 0.3 }, plated: true }));
     const cup = this.station === 'drinks' ? SERVED : { at: counter, scale: 0.6 };
     this.handoff = new Handoff(o, dishes, drink && { made: drink, from: cup.at, scale: cup.scale }, this.hud.lift(orderOf(o)), this.run ? 1.6 : 1);
   }
@@ -702,7 +746,7 @@ class Game implements App {
       this.capped = { o, in: 0.95 };
       return;
     }
-    if (!this.live || !o || this.bench.held !== o || this.flight || this.busy()) return;
+    if (!this.live || !o || o.stage !== this.station || !this.bench.has(o) || this.flight || this.busy()) return;
     this.letGo();
     this.drop(o, 'on');
   }
@@ -717,6 +761,7 @@ class Game implements App {
   /** True, with a message, while a customer is still saying their order. Nothing else can be done until they finish. */
   private busy(): boolean {
     if (this.handoff?.gathering) return true;
+    if (this.shift.tale?.opening) { this.toast('Tap to hear them out'); return true; }
     if (!this.pen) return false;
     this.toast(`${this.pen.o.who.name} is still ordering`);
     return true;
@@ -729,9 +774,9 @@ class Game implements App {
 
   /** Goes to where the next order is worked on, or to the counter without one. A fried dog waits on its shelf for the player to pick it. */
   private onTo(next: Order | null): void {
-    if (next?.stage !== 'finish' || this.bench.held === next) { this.go(next ? homeOf(next) : 'order', next); return; }
+    if (next?.stage !== 'finish' || this.bench.has(next)) { this.go(next ? homeOf(next) : 'order', next); return; }
     this.active = null;
-    this.go('prep');
+    this.go('finish');
   }
 
   /** Changes station. `pick` is the order to bring up there, if it matters which. */
@@ -748,15 +793,15 @@ class Game implements App {
     // Bring up a ticket that can be worked on here, unless one already is.
     if (station !== 'prep') this.bench.leave();
     if (pick) this.active = pick;
-    if (pick && station === 'prep') this.bench.put(pick);
+    if (pick?.stage === station) this.bench.put(pick);
     const { active } = this;
     if (pick) { /* It is up already. */ } else if (station === 'drinks') {
       if (!active || !toMake(active)) this.active = this.shift.tickets.find((o) => toMake(o)) ?? active;
-    } else if (station === 'prep') {
-      this.active = this.bench.arrive(active);
+    } else if (isBoard(station)) {
+      this.active = this.bench.arrive(station, active);
       // Say so when it isn't the ticket they came with.
       const up = this.active;
-      if (up && active && up !== active && onBuild(active)) this.toast(`#${up.id} is still on the board`);
+      if (up && active && up !== active && active.stage === station) this.toast(`#${up.id} is still on the board`);
     } else if (station !== 'order' && (!this.active || homeOf(this.active) !== station || this.active.stage === 'served')) {
       const here = this.shift.tickets.find((o) => homeOf(o) === station);
       if (here) this.active = here;
@@ -780,8 +825,9 @@ class Game implements App {
     // What the player is busy with stays up. Otherwise it is on to the next.
     if (this.active && this.active.stage !== 'served') return;
     const { tickets } = this.shift;
-    const { held, rack } = this.bench;
-    if (this.station === 'prep' && !held && rack.length) { this.active = null; return; }
+    const { bench, station } = this;
+    const held = isBoard(station) ? bench.held(station) : null;
+    if (station === 'finish' && !held && bench.rack.length) { this.active = null; return; }
     this.active = held ?? (this.station === 'drinks' ? tickets.find((x) => toMake(x)) : null) ?? tickets[0] ?? null;
   }
 
@@ -861,7 +907,7 @@ class Game implements App {
   private get tool(): string | null { return this.stations[this.station].tool ?? null; }
 
   guard(act: Act): boolean {
-    const why = this.tutor?.refuse(act, this.station, this.tool, this.bench.held === this.tutor.order);
+    const why = this.tutor?.refuse(act, this.station, this.tool, this.bench.has(this.tutor.order));
     if (!why) return true;
     this.toast(why);
     this.sound.no();
@@ -890,7 +936,7 @@ class Game implements App {
   private get unread(): boolean { const { lesson: l } = this; return !!l && !l.go && ['cook1', 'cook2'].includes(l.step) && !this.readSteps.has(l.step); }
   /** An instruction is up, or about to be, so nothing in the stall moves on. */
   private get still(): boolean {
-    if (this.yourTurn || this.unread) return true;
+    if (this.yourTurn || this.unread || this.shift.tale?.opening) return true;
     return this.pointer === null && this.due.length > 0;
   }
 
@@ -904,7 +950,7 @@ class Game implements App {
     }
     // Let the customer finish talking, or eating, before going on.
     if (this.pen || this.handoff?.gathering || (tutor.order.stage === 'served' && !tutor.order.eaten)) { this.lesson = null; this.coach.update(null, this.station); return; }
-    const now = this.lesson = tutor.lesson(this.station, this.tool, this.bench.held === tutor.order);
+    const now = this.lesson = tutor.lesson(this.station, this.tool, this.bench.has(tutor.order));
     if (tutor.done || (now.step === 'score' && !this.hud.part('card'))) {
       this.endTutorial();
       this.yourTurn = true;
@@ -957,7 +1003,7 @@ class Game implements App {
     const { cueCtx: ctx } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.cueCanvas.width, this.cueCanvas.height);
-    const cue = !this.live ? null : this.mini ? this.mini.cue() : this.cue();
+    const cue = this.scene ? this.scene.cue() : this.live ? this.cue() : null;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     if (this.playing) {
       const to = this.flight && (this.flight.to ?? this.stations[this.station].landing?.(this.flight.o));
@@ -982,7 +1028,7 @@ class Game implements App {
     const order: [StationId, boolean][] = [
       ['fry', shift.at('frying').some((o) => o.dog.cook[o.dog.side] > BALANCE.fry.target[o.ticket.fry] - 5)],
       ['order', shift.at('queue').length > 0],
-      ['prep', shift.at('finish').length > 0],
+      ['finish', shift.at('finish').length > 0],
       ['fry', shift.at('rack').length > 0],
       ['prep', shift.at('prep').length > 0],
     ];
@@ -993,7 +1039,8 @@ class Game implements App {
   /** What has been done of the order on the big ticket. */
   private get marks(): Marks | null {
     const { active: o, shift } = this;
-    if (!o) return null;
+    // Checks would give away what somebody's usual is.
+    if (!o || o.secret) return null;
     const marks = marksFor(o, shift.greenFrom(o));
     // In a blackout only the dog itself says how it is doing.
     if (shift.festival === 'blackout' && o.stage === 'frying') marks.fry = 0;
@@ -1002,17 +1049,14 @@ class Game implements App {
 
   // Input
 
-  /** Whether a game is running, either the stall or a minigame. */
-  private get live(): boolean { return (this.playing || !!this.mini) && !this.paused; }
-  /** What the pointer plays on. */
-  private get board(): { down(p: Point): void; move(p: Point, t: number): void; up(p: Point): void } { return this.mini ?? this.stations[this.station]; }
+  /** Whether the stall is open and nothing is over it. */
+  private get live(): boolean { return this.playing && !this.paused; }
 
   /** Ends a drag without dropping anything, for when the game takes over mid-drag. */
   private letGo(): void {
     if (this.pointer === null) return;
     this.pointer = null;
     const nowhere = { x: -999, y: -999 };
-    if (this.mini) { this.mini.cancel(); return; }
     this.stations[this.station].move(nowhere);
     this.stations[this.station].up(nowhere);
   }
@@ -1023,25 +1067,27 @@ class Game implements App {
       return { x: (e.clientX - r.left) / this.fit, y: (e.clientY - r.top) / this.fit };
     };
     this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.scene && e.button === 0) { this.scene.down(at(e)); return; }
       if (!this.live || this.pointer !== null || e.button !== 0 || this.run?.over) return;
       // Nothing in the stall can be touched until the order is written down.
-      if (!this.mini && this.busy()) return;
-      if (this.playing && (this.yourTurn || this.unread)) { this.toast(this.yourTurn ? 'Keep the pointing hand or turn it off first' : 'Paused. Press Got it when you are ready'); return; }
+      if (!this.calling && this.busy()) return;
+      if (this.yourTurn || this.unread) { this.toast(this.yourTurn ? 'Keep the pointing hand or turn it off first' : 'Paused. Press Got it when you are ready'); return; }
       this.pointer = e.pointerId;
       this.canvas.setPointerCapture(e.pointerId);
       const p = at(e);
       this.flight = null;
-      this.board.move(p, e.timeStamp / 1000);
-      this.board.down(p);
+      const station = this.stations[this.station];
+      station.move(p);
+      station.down(p);
     });
     this.canvas.addEventListener('pointermove', (e) => {
       if (!this.live || (this.pointer !== null && this.pointer !== e.pointerId)) return;
-      for (const step of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) this.board.move(at(step), step.timeStamp / 1000);
+      for (const step of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) this.stations[this.station].move(at(step));
     });
     const end = (e: PointerEvent) => {
       if (this.pointer !== e.pointerId) return;
       this.pointer = null;
-      if (this.live) this.board.up(at(e));
+      if (this.live) this.stations[this.station].up(at(e));
     };
     // Otherwise the browser reads a drag as a scroll and ignores a button tapped straight after it.
     this.canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
@@ -1050,20 +1096,21 @@ class Game implements App {
     addEventListener('pointerdown', () => this.sound.unlock());
     addEventListener('keydown', (e) => {
       this.sound.unlock();
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      // Letters typed into a name are not shortcuts.
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target instanceof HTMLInputElement) return;
       const key = e.key.toLowerCase();
-      if (key === 'm') { this.mute(); if (this.mini && !this.paused) this.show(this.miniBar()); }
+      if (key === 'm') { this.mute(); this.refresh?.(); }
       if (key === '?' || key === 'h') this.shopHelp?.();
       if (key === 'b') this.shopBook?.();
       if (key === 'escape') { this.shopHelp?.(false); this.shopBook?.(false); }
-      if (!this.playing && !this.mini) return;
+      if (!this.playing) return;
       if (key === 'p' || key === 'escape') {
         if (this.paused) this.back(); else this.pause();
       }
-      if (this.mini) return;
       if (key === '?' || key === 'h') { if (this.helping) this.back(); else this.openHelp(); }
       if (key === 'b') { if (this.reading) this.back(); else this.openBook(); }
-      const to = (['order', 'prep', 'fry', 'drinks'] as const)[Number(key) - 1];
+      if (this.calling && !this.paused && this.playing && (key === ' ' || key === 'enter')) this.stations.order.down({ x: 0, y: 0 });
+      const to = (['order', 'prep', 'fry', 'finish', 'drinks'] as const)[Number(key) - 1];
       if (to && !this.paused && (to !== 'drinks' || servesDrinks(this.shift.save.day))) this.visit(to);
     });
     addEventListener('resize', () => this.resize());
@@ -1102,8 +1149,8 @@ class Game implements App {
       const glow = this.lesson ? this.lesson.go : this.guide();
       const { active } = this;
       const { cup, capped } = this;
-      const send = cup || (capped && capped.o === active) ? 'order' : this.station === 'prep' && active && !this.flight && this.bench.held === active ? active.stage === 'prep' ? 'fry' : 'order' : null;
-      this.hud.update(this.shift, { active, station: this.station, marks: this.marks, send, nudge: this.handoff?.gathering ? null : glow, leaving: !!this.handoff?.gathering, writing: this.pen, alarms: [...(this.run?.late.length && this.station !== 'order' ? ['order' as const] : []), ...(this.has('bell') && this.shift.due ? ['fry' as const] : [])] });
+      const send = cup || (capped && capped.o === active) ? 'order' : active && active.stage === this.station && !this.flight && this.bench.has(active) ? active.stage === 'prep' ? 'fry' : 'order' : null;
+      this.hud.update(this.shift, { active, station: this.station, marks: this.marks, send, nudge: this.handoff?.gathering ? null : glow, leaving: !!this.handoff?.gathering, calling: !!this.shift.tale?.opening, writing: this.pen, alarms: [...(this.run?.late.length && this.station !== 'order' ? ['order' as const] : []), ...(this.has('bell') && this.shift.due ? ['fry' as const] : [])] });
       if (this.nightIn !== null && (this.nightIn -= dt) <= 0) this.showNight();
       else if (this.greet) this.welcome(dt);
       this.teachNew(dt);
@@ -1116,14 +1163,7 @@ class Game implements App {
         if (this.endIn > (this.receipts.length ? 7 : 3.2)) this.endDay();
       }
     }
-    if (this.mini && !this.paused) {
-      this.mini.update(dt);
-      this.fx.update(dt);
-      if (this.mini.done) {
-        this.endIn += dt;
-        if (this.endIn > 1.3) this.endMinigame();
-      }
-    }
+    if (this.scene) { this.scene.update(dt); this.fx.update(dt); }
     this.draw();
     this.drawCues(dt);
     drawMoving(now / 1000, this.fx.calm);
@@ -1137,12 +1177,11 @@ class Game implements App {
       this.stations[this.station].draw(ctx, this.scale);
       festivalOver(ctx, this.shift.festival, this.fx.calm ? 0 : this.clock, this.station === 'order');
       this.fx.draw(ctx);
+    } else if (this.scene) {
+      this.scene.draw(ctx, this.scale);
+      this.fx.draw(ctx);
     } else {
       backdrop(ctx, 'street', this.scale);
-      if (this.mini) {
-        this.mini.draw(ctx, this.fx.calm ? 0 : this.clock);
-        this.fx.draw(ctx);
-      }
       if (this.screen?.classList.contains('title')) {
         ctx.save();
         ctx.translate(930, 400);

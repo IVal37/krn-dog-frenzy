@@ -8,3 +8,8 @@
 `mumble.wav` is the made-up voice customers talk in, softened and played higher or lower for each of them. It is CC0 too.
 
 - "mamie_gibberish_1.m4a" by mamie.wilhelm, https://freesound.org/people/mamie.wilhelm/sounds/541663/
+
+`mew.wav` and `purr.wav` are the cats in the alley, trimmed, with the harsh top taken off. Both are CC0.
+
+- "sound cat soft meow" by Imp_sounds, https://freesound.org/people/Imp_sounds/sounds/840345/
+- "Loud & Bassy Cat Purr Loop" by odarmonix, https://freesound.org/people/odarmonix/sounds/855008/

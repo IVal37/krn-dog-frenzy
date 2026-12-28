@@ -1,8 +1,11 @@
 import { Music } from './music';
+import type { Song } from './music';
+import mewUrl from './sounds/mew.wav';
 import mumbleUrl from './sounds/mumble.wav';
+import purrUrl from './sounds/purr.wav';
 import sauceUrl from './sounds/sauce.wav';
 
-/** Sounds are synthesised, apart from the sauce and the voices, which are recordings. See sounds/CREDITS.md. */
+/** Sounds are synthesised, apart from the sauce, the voices and the cats, which are recordings. See sounds/CREDITS.md. */
 /** Where each phrase starts in the recording of voices, and how long it is, in seconds. */
 const PHRASES = [[0.1, 0.78], [0.88, 1.3], [2.25, 0.95], [3.2, 1.05]];
 
@@ -11,12 +14,15 @@ export class Sound {
   private out: GainNode | null = null;
   private loops = new Map<string, GainNode>();
   private shookAt = 0;
+  private purredAt = -9;
   private strong = false;
   private voices: AudioBuffer | null = null;
+  private cats: Partial<Record<'mew' | 'purr', AudioBuffer>> = {};
   private phrase = 0;
   private music: Music | null = null;
   muted = false;
-  musicOn = true;
+  /** What is playing in the background, or null for nothing. */
+  song: Song | null = 'market';
 
   /** Browsers only allow sound after a tap or key press. */
   unlock(): void {
@@ -33,7 +39,8 @@ export class Sound {
       this.hum('pour', 900, 1.4);
       void this.load(sauceUrl).then((x) => { if (x) this.loop('sauce', x); });
       void this.load(mumbleUrl).then((x) => { this.voices = x; });
-      this.music = new Music(this.ctx, this.out, this.musicOn);
+      for (const [name, url] of [['mew', mewUrl], ['purr', purrUrl]] as const) void this.load(url).then((x) => { if (x) this.cats[name] = x; });
+      this.music = new Music(this.ctx, this.out, this.song);
       this.music.tick();
       setInterval(() => { if (this.ctx?.state === 'running') this.music?.tick(); }, 200);
     }
@@ -45,9 +52,9 @@ export class Sound {
     if (this.ctx && this.out) this.out.gain.setTargetAtTime(muted ? 0 : 0.5, this.ctx.currentTime, 0.02);
   }
 
-  setMusic(on: boolean): void {
-    this.musicOn = on;
-    this.music?.setOn(on);
+  setMusic(song: Song | null): void {
+    this.song = song;
+    this.music?.setSong(song);
     this.music?.tick();
   }
 
@@ -175,20 +182,40 @@ export class Sound {
     src.start(t, from, length);
   }
 
+  private play(name: 'mew' | 'purr', rate: number, volume: number): void {
+    const buffer = this.cats[name];
+    if (!this.ctx || !this.out || !buffer) return;
+    const src = this.ctx.createBufferSource();
+    const gain = this.ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    gain.gain.value = volume;
+    src.connect(gain).connect(this.out);
+    src.start();
+  }
+  /** `voice` is 1 for a big cat, and higher for a smaller one. */
+  mew(voice: number): void { this.play('mew', voice * (0.97 + Math.random() * 0.06), 0.42); }
+  purr(): void {
+    // One at a time, however many of them are pleased.
+    const now = this.ctx?.currentTime ?? 0;
+    if (now - this.purredAt < 1.6) return;
+    this.purredAt = now;
+    this.play('purr', 1.15, 0.5);
+  }
+
   pop(): void { this.tone(320, 0, 0.09, 'sine', 0.35, 640); }
-  /** A pluck that climbs a cheerful scale with each one in a row. */
-  stack(n: number): void { const f = 392 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(n, 11) - 1] / 12); this.tone(f, 0, 0.16, 'triangle', 0.3); this.tone(f * 2, 0.03, 0.12, 'sine', 0.12); }
   munch(): void { this.hiss(0.09, 1400, 0.2); this.tone(180, 0, 0.06, 'triangle', 0.12, 120); }
   clink(): void { this.tone(1900, 0, 0.12, 'sine', 0.16); this.tone(2650, 0.015, 0.16, 'sine', 0.09); this.tone(220, 0, 0.05, 'triangle', 0.14, 150); }
   bang(): void { this.hiss(0.14, 900, 0.45); this.tone(170, 0, 0.16, 'square', 0.12, 90); this.tone(640, 0.01, 0.2, 'triangle', 0.14, 560); }
   plink(): void { this.tone(1480, 0, 0.09, 'triangle', 0.16, 1100); this.tone(2200, 0.05, 0.07, 'sine', 0.08); }
   scribble(): void { this.hiss(0.07, 1800 + Math.random() * 1500, 0.16); }
+  /** What is in the parcel. */
+  boxHum(): void { [196, 247, 294].forEach((f, i) => this.tone(f, i * 0.16, 0.42, 'sine', 0.13)); }
   tap(): void { this.tone(520, 0, 0.05, 'triangle', 0.18); }
   no(): void { this.tone(200, 0, 0.16, 'square', 0.1, 140); }
   ticket(): void { this.hiss(0.09, 2500, 0.25); this.tone(660, 0.05, 0.12, 'triangle', 0.22, 880); }
   dunk(): void { this.hiss(0.7, 3000, 0.45); this.tone(140, 0, 0.2, 'sine', 0.3, 70); }
   flip(): void { this.hiss(0.3, 3500, 0.35); this.tone(260, 0, 0.12, 'sine', 0.2, 480); }
-  crack(): void { this.hiss(0.16, 2200, 0.5); this.tone(900, 0, 0.06, 'square', 0.12, 200); }
   /** Dry grains in a shaker: chk-a chk-a, loud on one stroke and soft on the next. */
   shake(): void {
     const now = this.ctx?.currentTime ?? 0;

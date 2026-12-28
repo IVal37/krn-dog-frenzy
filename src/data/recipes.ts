@@ -41,4 +41,6 @@ export const RECIPES: Record<string, { name: string; bonus: BonusId[] }> = {
   bok: { name: 'Chef’s Secret', bonus: ['tip', 'green'] },
   pyo: { name: 'Buried Treasure', bonus: ['tip', 'wait'] },
   titan: { name: 'The Knockout', bonus: ['points', 'wait'] },
+  /** Left behind by whoever used to run the stall, at the end of his story. */
+  stranger: { name: 'The Old Owner’s Usual', bonus: ['tip', 'points', 'wait'] },
 };

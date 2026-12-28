@@ -10,7 +10,7 @@ import type { Order, Stage } from './shift';
 
 /** Where an order is worked on at each stage. */
 export const HOME: Record<Stage, StationId> = {
-  queue: 'order', prep: 'prep', rack: 'fry', frying: 'fry', finish: 'prep', ready: 'order', served: 'order',
+  queue: 'order', prep: 'prep', rack: 'fry', frying: 'fry', finish: 'finish', ready: 'order', served: 'order',
 };
 
 /** Something the player is about to do that the tutorial may want done differently. */
@@ -84,7 +84,7 @@ export class Tutorial {
     }
   }
 
-  /** `boarded` is whether the dog is on the board at the Build station, which a fried one has to be put on. */
+  /** `boarded` is whether the dog is on its board, which a fried one has to be put on. */
   lesson(station: StationId, tool: string | null, boarded = true): Lesson {
     const { order: o } = this;
     if (o.dog !== this.dog) {

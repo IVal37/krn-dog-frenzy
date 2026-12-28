@@ -1,4 +1,5 @@
 import type { PageId } from './book';
+import type { StoryId } from './stories';
 
 /** The five places on the stall that can be decorated. */
 export type Spot = 'awning' | 'lights' | 'counter' | 'sign' | 'buddy';
@@ -7,9 +8,10 @@ export interface Decor {
   id: string;
   spot: Spot;
   name: string;
-  /** Without a price it can't be bought: it is won in the claw machine, or by finishing a page of the book. */
+  /** Without a price it can't be bought: it is brought by the cats, or won by finishing a `page` of the book or a `story`. */
   price?: number;
   page?: PageId;
+  story?: StoryId;
 }
 
 export const SPOTS: { id: Spot; name: string; none: string; perk: string }[] = [
@@ -33,11 +35,13 @@ export const DECOR: Decor[] = [
   { id: 'counter_bamboo', spot: 'counter', name: 'Bamboo', price: 45 },
   { id: 'counter_marble', spot: 'counter', name: 'Black marble', price: 70 },
   { id: 'counter_starry', spot: 'counter', name: 'Starry counter', page: 'nights' },
+  { id: 'counter_news', spot: 'counter', name: 'Front pages', page: 'stories' },
   { id: 'sign_mint', spot: 'sign', name: 'Mint neon', price: 25 },
   { id: 'sign_violet', spot: 'sign', name: 'Violet neon', price: 40 },
   { id: 'sign_gold', spot: 'sign', name: 'Gold bulbs', price: 60 },
   { id: 'sign_crown', spot: 'sign', name: 'Crown sign', page: 'specials' },
-  { id: 'buddy_cat', spot: 'buddy', name: 'Stall cat', price: 50 },
+  { id: 'sign_old', spot: 'sign', name: 'The first sign', story: 'napkin' },
+  { id: 'buddy_cat', spot: 'buddy', name: 'Lucky cat', price: 50 },
   { id: 'buddy_magpie', spot: 'buddy', name: 'Lucky magpie', page: 'gossip' },
   { id: 'plush_bear', spot: 'buddy', name: 'Bear plushie' },
   { id: 'plush_duck', spot: 'buddy', name: 'Duck plushie' },
@@ -46,7 +50,7 @@ export const DECOR: Decor[] = [
   { id: 'plush_dog', spot: 'buddy', name: 'Corn dog plushie' },
 ];
 
-export const PLUSHIES = DECOR.filter((d) => d.price === undefined && !d.page).map((d) => d.id);
+export const PLUSHIES = DECOR.filter((d) => d.id.startsWith('plush_')).map((d) => d.id);
 
 /** What each spot is showing. A missing spot has its plain look. */
 export type StallLook = Partial<Record<Spot, string>>;

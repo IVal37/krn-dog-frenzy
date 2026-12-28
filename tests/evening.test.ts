@@ -99,7 +99,7 @@ describe('decorations', () => {
 });
 
 describe('boosts', () => {
-  it('allow two bought and one won, and last one day', () => {
+  it('allow two bought and one brought by the cats, and last one day', () => {
     const s = save({ prize: 'samples', money: 20 });
     expect(boostState(s, 'samples')).toBe('active');
     expect([buyBoost(s, 'jar'), buyBoost(s, 'jar'), buyBoost(s, 'oil'), buyBoost(s, 'smooth')]).toEqual([true, false, true, false]);
@@ -192,7 +192,7 @@ describe('festivals', () => {
 describe('saves', () => {
   it('opens a save from before any of this', () => {
     const old = parseSave('{"v":1,"day":9,"rank":7,"points":20,"money":40,"served":30,"stars":{"dae":5},"upgrades":["sign"]}')!;
-    expect(old).toMatchObject({ day: 9, money: 40, decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], played: 0 });
+    expect(old).toMatchObject({ day: 9, money: 40, decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], cats: { home: [], fish: 0 } });
     finishDay(old);
     expect(old.gifts).toContain('dae');
   });
@@ -200,8 +200,10 @@ describe('saves', () => {
   it('drops anything that makes no sense', () => {
     const bad = parseSave(JSON.stringify({
       ...newSave(), decor: ['awning_pink', 'awning_pink', 'junk', 4], wearing: { awning: 'awning_teal', sign: 'awning_pink', lights: {} },
-      boosts: ['jar', 'nope', 'oil', 'smooth'], prize: 'x', gifts: ['dae', 'toString'], charms: ['ruby', 'dae'], played: 'soon',
+      boosts: ['jar', 'nope', 'oil', 'smooth'], prize: 'x', gifts: ['dae', 'toString'], charms: ['ruby', 'dae'], played: 'soon', catches: 3,
     }))!;
-    expect(bad).toMatchObject({ decor: ['awning_pink'], wearing: {}, boosts: ['jar', 'oil'], prize: null, gifts: ['dae'], charms: ['dae'], played: 0 });
+    expect(bad).toMatchObject({ decor: ['awning_pink'], wearing: {}, boosts: ['jar', 'oil'], prize: null, gifts: ['dae'], charms: ['dae'] });
+    // What the old minigames kept is let go.
+    expect('played' in bad || 'catches' in bad).toBe(false);
   });
 });

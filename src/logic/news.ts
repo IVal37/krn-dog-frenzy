@@ -17,10 +17,12 @@ export const knowsDrinks = (seen: readonly string[]): boolean => seen.includes(s
 /**
  * The lessons that `o` calls for at this station right now and that haven't been seen yet. Each one waits for the
  * moment it is of use: fillings when the skewer is empty, how brown they want it at the fryer, and so on.
- * `onBoard` is whether the dog is on the board at Build.
+ * `onBoard` is whether the dog is on its board, at Build or at Finish.
  */
 export function newsFor(o: Order, station: StationId, seen: readonly string[], onBoard: boolean): NewsId[] {
   const due: NewsId[] = [];
+  // A lesson would give away what is on it.
+  if (o.secret) return due;
   const { ticket: t, stage } = o;
   if (station === 'order') {
     const all = orderOf(o);
@@ -29,11 +31,11 @@ export function newsFor(o: Order, station: StationId, seen: readonly string[], o
       if (all.some((x) => x.stage !== 'ready')) due.push('party');
       else if (toMake(o) && !knowsDrinks(seen)) due.push('wait');
     }
-  } else if (station === 'prep' && onBoard && !begun(o)) {
+  } else if ((station === 'prep' || station === 'finish') && station === stage && onBoard && !begun(o)) {
     if (stage === 'prep') {
       if (o.dog.xl) due.push('xl');
       else if (t.top !== t.bottom) due.push('mix');
-    } else if (stage === 'finish') {
+    } else {
       const has = (kind: string) => t.finish.some((id) => item(id).category === kind);
       if (has('dusting')) due.push('dusting');
       if (has('topping')) due.push('topping');

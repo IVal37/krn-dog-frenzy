@@ -4,8 +4,7 @@ import type { BoostId } from '../data/boosts';
 import { customer } from '../data/customers';
 import { page } from '../data/book';
 import { DECOR, decor, SPOTS } from '../data/decor';
-import type { PageId } from '../data/book';
-import type { Spot, StallLook } from '../data/decor';
+import type { Decor, Spot, StallLook } from '../data/decor';
 import { FESTIVALS, festivalOn } from '../data/festivals';
 import { partsOn } from '../data/drinks';
 import { guest } from '../data/guests';
@@ -15,6 +14,7 @@ import { SHOP_TOUR } from '../data/lessons';
 import { TWISTS } from '../data/nights';
 import { BONUSES, RECIPES } from '../data/recipes';
 import { UPGRADES } from '../data/upgrades';
+import { isFed } from '../logic/cats';
 import { boostState, buy, buyBoost, buyDecor, chooseSpecial, onSale, toggleCharm, wear } from '../logic/progress';
 import type { Save } from '../logic/save';
 import { closerOn, crowdFor } from '../logic/shift';
@@ -44,8 +44,8 @@ export interface ShopActions {
   toured(): void;
   /** Back to the title screen. Everything bought is already saved. */
   quit(): void;
-  /** Set while tonight's minigame has not been played. */
-  play: { picture: PictureId; name: string; start(): void } | null;
+  /** Round to the alley, once there is a cat there. */
+  alley: (() => void) | null;
 }
 
 interface Tile {
@@ -102,7 +102,7 @@ function tile(
   return me;
 }
 
-const howToWin = (from?: PageId): string => (from ? `fill the ${page(from).name} page of the stamp book` : 'win it in the claw machine');
+const howToWin = ({ page: from, story: tale }: Decor): string => (from ? `fill the ${page(from).name} page of the stamp book` : tale ? 'somebody has to leave it to you' : 'the cats have to bring it');
 
 /** Something new on the menu for a day, if anything is. */
 function arrivals(day: number): { name: string; text: string; icon: string } | null {
@@ -217,7 +217,7 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
       if (!id) { card.replaceChildren(picture('specials', 110), h('h3', {}, 'Nothing on the board'), h('p', {}, 'Pick a recipe and at least two customers will order it. It costs nothing, and you can change it every evening.')); return; }
       const up = save.special === id;
       card.replaceChildren(dogPicture(recipeTicket(id), 250, 84), h('h3', {}, RECIPES[id].name),
-        h('p', { class: 'from' }, portrait(customer(id).look), `From ${customer(id).name}`), ticketRow(recipeTicket(id)), ...bonusPills(id),
+        h('p', { class: 'from' }, portrait(customer(id).look), id === 'stranger' ? 'From the old owner' : `From ${customer(id).name}`), ticketRow(recipeTicket(id)), ...bonusPills(id),
         h('p', { class: up ? 'done' : 'fine' }, up ? 'On the board tomorrow. Tap it again to take it down.' : 'Tap it to put it on the board.'));
     };
     const tiles = save.recipes.map((id) => tile(shown, on, all, {
@@ -289,7 +289,7 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
             show: () => {
               trying = { ...save.wearing, [here]: id ?? undefined };
               paintView();
-              name.replaceChildren(h('p', {}, d ? d.name : place.none, d && !save.decor.includes(d.id) && d.price === undefined ? `: ${howToWin(d.page)}` : ''));
+              name.replaceChildren(h('p', {}, d ? d.name : place.none, d && !save.decor.includes(d.id) && d.price === undefined ? `: ${howToWin(d)}` : ''));
             },
             act: () => {
               if (d && !save.decor.includes(d.id)) return buyDecor(save, d.id) ? 'bought' : 'denied';
@@ -301,8 +301,8 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
               const mine = !d || save.decor.includes(d.id);
               const worn = (save.wearing[here] ?? null) === id;
               const state = worn ? 'worn' : mine ? 'mine' : d.price === undefined ? 'missing' : save.money < d.price ? 'short' : 'can';
-              const tag = worn ? price(picture('check', 28)) : mine ? null : d.price === undefined ? price(picture(d.page ? 'book' : 'claw', 30)) : price(`$${d.price}`);
-              const cost = mine ? '' : d.price === undefined ? howToWin(d.page) : money(d.price);
+              const tag = worn ? price(picture('check', 28)) : mine ? null : d.price === undefined ? price(picture(d.page ? 'book' : d.story ? 'news' : 'paw', 30)) : price(`$${d.price}`);
+              const cost = mine ? '' : d.price === undefined ? howToWin(d) : money(d.price);
               return {
                 state, label: `${d ? d.name : place.none}. ${worn ? 'On show' : mine ? 'Yours' : cost}`,
                 inside: [here === 'buddy' && !id ? symbol('close', 40) : decorPicture(here, id, small ? 62 : 128, small ? 62 : 66), ...(tag ? [tag] : [])],
@@ -385,7 +385,7 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
       start,
       tomorrow,
       crowd,
-      on.play && h('button', { class: 'game', onclick: on.play.start, 'aria-label': `Play ${on.play.name}`, title: `Play ${on.play.name}` }, picture(on.play.picture, 44), symbol('play', 22))));
+      on.alley && h('button', { class: 'alley', onclick: on.alley, 'aria-label': 'Visit the cats', title: 'Visit the cats' }, picture('paw', 44), !isFed(save) && h('span', { class: 'badge' }, '!'))));
   const screen = h('section', { class: 'screen dim' }, h('button', { class: 'icon leave', onclick: on.quit, 'aria-label': 'Main menu', title: 'Main menu' }, symbol('exit', 30)), shop);
   go(buttons[0], kitchen);
   paintTop();

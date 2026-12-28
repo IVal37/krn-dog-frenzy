@@ -1,5 +1,6 @@
 import type { App, DropArea } from '../app';
 import { FRY_LEVELS } from '../data/ingredients';
+import { SECTIONS } from '../data/sections';
 import { COLS, spreadPercent, tooMuch } from '../logic/grid';
 import type { Grid } from '../logic/grid';
 import type { FryZones } from '../logic/scoring';
@@ -39,7 +40,7 @@ export function drawBinArea(ctx: Ctx, { trash, fx, clock }: App, r: Rect, awake:
 /** Both sizes of bin, shut and open, for painting ahead of time. */
 export const binArt = (ctx: Ctx): (() => void)[] => Object.values(BINS).flatMap((r) => [0, 1].map((open) => () => new TrashBin(open).draw(ctx, binAt(r), false, 0, true)));
 
-/** Where a dog goes from the Build station: on to where it is needed next, over the big button under the ticket, or in the trash. */
+/** Where a dog goes from its board: on to where it is needed next, over the big button under the ticket, or in the trash. */
 export const AREAS = { on: { x: 1026, y: 612, w: 240, h: 96 } };
 export function areaAt(p: Point): DropArea | null {
   return inside(p, AREAS.on, 8) ? 'on' : inside(p, BINS.table, 8) ? 'trash' : null;
@@ -61,7 +62,7 @@ export function doneLanding({ bench }: App, o: Order): Landing | null {
 export const doneAt = ({ bench, flying }: App, p: Point): Order | undefined =>
   bench.cooked.slice(0, SHOWN).find((o, i) => o !== flying && inside(p, DONE) && Math.abs(p.y - doneSpot(i).y) < 24);
 
-/** The same dogs at the Build station, keeping warm on a shelf on the wall until they are tapped. */
+/** The same dogs at Finish, keeping warm on a shelf on the wall until they are tapped. */
 const WARMER: Rect = { x: 14, y: 104, w: 384, h: 112 };
 /** Where each of `n` dogs lies on it, and its size. They are bigger while there are only a few. */
 const warmSpot = (i: number, n: number): Landing => (n <= 4
@@ -75,15 +76,22 @@ export function warmLanding({ bench }: App, o: Order): Landing | null {
 }
 export const warmAt = ({ bench, flying }: App, p: Point): Order | undefined =>
   bench.rack.slice(0, SHOWN).find((o, i, { length }) => { const { at, scale } = warmSpot(i, length); return o !== flying && Math.abs(p.x - at.x + 8) < scale * 300 && Math.abs(p.y - at.y) < scale * 85; });
-/** It is only there while something is on it. Dogs that can't come onto the board yet are faint. It is lit up while one has to be picked. */
+/** The shelf is always there, and its lamp is on while there is something on it. Dogs that can't come onto the board yet are faint. It is lit up while one has to be picked. */
 export function drawWarmer(ctx: Ctx, app: App, lit: boolean): void {
   const dogs = app.bench.rack.slice(0, SHOWN);
-  if (!dogs.length) return;
-  steelTop(ctx, WARMER, 0.45);
+  steelTop(ctx, WARMER, dogs.length ? 0.45 : 0.6);
   box(ctx, WARMER, 16, undefined, lit ? TEAL : STEEL_EDGE, lit ? 5 : 3);
   const glow = ctx.createLinearGradient(0, WARMER.y, 0, WARMER.y + WARMER.h);
-  glow.addColorStop(0, 'rgba(255,150,50,.5)'); glow.addColorStop(1, 'rgba(255,150,50,.08)');
+  const lamp = dogs.length ? 1 : 0.3;
+  glow.addColorStop(0, `rgba(255,150,50,${0.5 * lamp})`); glow.addColorStop(1, `rgba(255,150,50,${0.08 * lamp})`);
   box(ctx, { x: WARMER.x + 5, y: WARMER.y + 5, w: WARMER.w - 10, h: WARMER.h - 10 }, 12, glow);
+  // What comes here, and where from.
+  if (!dogs.length) {
+    const mid = { x: WARMER.x + WARMER.w / 2, y: WARMER.y + WARMER.h / 2 };
+    ctx.save(); ctx.globalAlpha = 0.45;
+    drawPicture(ctx, 'fry', mid.x - 38, mid.y, 1.15); drawSymbol(ctx, 'arrow', mid.x + 34, mid.y, 34, CREAM);
+    ctx.restore();
+  }
   dogs.forEach((o, i) => {
     if (app.flying === o) return;
     const { at: s, scale } = warmSpot(i, dogs.length);
@@ -110,8 +118,8 @@ export function drawAlert(ctx: Ctx, x: number, y: number, pulse: number): void {
 
 /** `lifted` is a dog in the player's hand. `lit` is set while one can be dropped here, and `over` once it is held above. */
 export function drawDone(ctx: Ctx, app: App, lifted: Order | null, lit = false, over = false): void {
-  box(ctx, DONE, 18, lit ? '#1d6b62' : 'rgba(24,20,66,.92)', TEAL, lit ? (over ? 7 : 5) : 2);
-  drawSymbol(ctx, 'arrow', DONE.x + 40, DONE.y + 36, 30, TEAL);
+  box(ctx, DONE, 18, lit ? '#1d6b62' : 'rgba(24,20,66,.92)', lit ? TEAL : SECTIONS.finish.color, lit ? (over ? 7 : 5) : 3);
+  drawSymbol(ctx, 'arrow', DONE.x + 40, DONE.y + 36, 30, lit ? TEAL : SECTIONS.finish.color);
   drawPicture(ctx, 'finish', DONE.x + 96, DONE.y + 36, 1.05);
   drawTray(ctx, rackTray);
   app.bench.cooked.slice(0, SHOWN).forEach((o, i) => {

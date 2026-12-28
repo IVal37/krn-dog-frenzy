@@ -6,6 +6,7 @@ import { sectionOf } from '../data/sections';
 import { unlockedIn } from '../data/unlocks';
 import { hasFillings, slotsOf } from '../logic/dog';
 import type { Dog, Slot } from '../logic/dog';
+import type { BoardId } from '../logic/bench';
 import type { Order } from '../logic/shift';
 import { ease, inside } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
@@ -34,10 +35,10 @@ interface Mat { r: Rect; category: Category }
 export const ON_BOARD: Landing = { at: { x: CX, y: CY }, scale: 1 };
 
 /**
- * Where dogs are built, before the fryer and after it. The table always holds what the dog on the board can take next:
- * fillings, batters and coatings for a raw one, and dustings, sauces and toppings for a fried one.
+ * A table with a board on it. There are two: Build, with fillings, batters and coatings for a raw dog, and Finish, with
+ * dustings, sauces and toppings for a fried one and a shelf where those wait. They work alike, so what is learnt at one goes for both.
  */
-export class BuildStation implements Station {
+export class TableStation implements Station {
   private board: Board;
   /** A piece of filling in the hand, taken from its pile, or off the skewer if it has a `home`. It is `off` this far from
    *  the pointer. `back` is set while it flies to its pile, once it is let go of anywhere but the skewer. */
@@ -48,22 +49,23 @@ export class BuildStation implements Station {
   private scoop: { id: string; from: Point; at: Point } | null = null;
   private bins: Bin[] = [];
   private mats: Mat[] = [];
-  /** The order and the stage the table is laid for. */
+  /** The order the table is laid for. */
   private laid = '';
 
-  constructor(private app: App) { this.board = new Board(app, CX, CY, 1); }
+  constructor(private app: App, private at: BoardId) { this.board = new Board(app, CX, CY, 1); }
 
   get tool(): string | null { return this.board.tool; }
 
   private get order(): Order | null {
     const { active: o, bench, flying } = this.app;
     // The table stays as it is until a finished dog has left.
-    return o && (bench.held === o || (flying === o && o.stage === 'ready')) ? o : null;
+    return o && (bench.held(this.at) === o || (this.fried && flying === o && o.stage === 'ready')) ? o : null;
   }
   private get dog(): Dog | null { return this.order?.dog ?? null; }
   /** Fried dogs are waiting, and it is up to the player which one comes onto the board. */
-  private get choosing(): boolean { return !this.order && this.app.bench.rack.length > 0; }
-  private get fried(): boolean { const { order } = this; return order ? order.stage !== 'prep' : this.choosing; }
+  private get choosing(): boolean { return this.fried && !this.order && this.app.bench.rack.length > 0; }
+  /** The dogs here have been fried. */
+  private get fried(): boolean { return this.at === 'finish'; }
 
   enter(): void {
     this.laid = '';
@@ -73,7 +75,7 @@ export class BuildStation implements Station {
   /** Clears up and lays the table again when another dog comes onto the board. */
   private sync(): void {
     const o = this.order;
-    const now = `${o?.id}|${this.fried}`;
+    const now = String(o?.id);
     if (now === this.laid) return;
     this.settle();
     this.laid = now;
@@ -107,7 +109,7 @@ export class BuildStation implements Station {
     if (this.app.flying) return;
     this.settle();
     const { dog, board, app } = this;
-    const waiting = warmAt(app, p);
+    const waiting = this.fried ? warmAt(app, p) : undefined;
     if (waiting) {
       const from = warmLanding(app, waiting);
       const no = app.bench.put(waiting);
@@ -115,7 +117,7 @@ export class BuildStation implements Station {
       return;
     }
     const hit = this.bins.find((b) => inside(p, b.r, 3));
-    if (!dog) { if (hit) this.no(this.choosing ? 'Tap a dog first' : 'Take an order first'); return; }
+    if (!dog) { if (hit) this.no(this.choosing ? 'Tap a dog first' : this.fried ? 'Nothing to finish yet' : 'Take an order first'); return; }
     if (hit) { this.pick(hit, p, dog); return; }
     if (this.lift(p, dog)) return;
     board.down(p, dog);
@@ -239,7 +241,7 @@ export class BuildStation implements Station {
     this.hops = [];
   }
 
-  private putBack(carry: NonNullable<BuildStation['carry']>): void {
+  private putBack(carry: NonNullable<TableStation['carry']>): void {
     if (this.app.fx.calm || carry.at.x < -100) return;
     const pile = this.bins.find((b) => b.id === carry.id);
     this.carry = { ...carry, from: carry.home && pile ? standing(carry.id, pile.r) : carry.from, back: true };
@@ -249,7 +251,7 @@ export class BuildStation implements Station {
   matOf(category: Category): Rect | null { return this.mats.find((m) => m.category === category)?.r ?? null; }
 
   landing(o: Order): Landing | null {
-    return this.app.bench.held === o ? { at: { x: CX, y: CY }, scale: 1 } : warmLanding(this.app, o);
+    return this.app.bench.held(this.at) === o ? { at: { x: CX, y: CY }, scale: 1 } : warmLanding(this.app, o);
   }
 
   update(dt: number): void {
@@ -302,7 +304,7 @@ export class BuildStation implements Station {
     const { carry } = this;
     for (const { id, r } of this.bins) drawOnTable(ctx, id, r, this.board.tool === id || (carry?.id === id && !carry.back), (carry?.id === id && !carry.home) || this.board.out(id));
     const { dog } = this;
-    drawWarmer(ctx, this.app, this.choosing);
+    if (this.fried) drawWarmer(ctx, this.app, this.choosing);
     if (dog && this.app.flying === this.order) { this.board.drawBare(ctx, dog); drawBinArea(ctx, this.app, BINS.table, false); } else if (dog) {
       this.board.draw(ctx, dog, { slots: !this.fried, loose: !!carry?.home && !carry.back });
       this.board.drawMap(ctx, dog, MAP_Y);

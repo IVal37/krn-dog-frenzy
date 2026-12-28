@@ -1,0 +1,43 @@
+import type { PictureId } from '../render/icons';
+
+/** The strays that live beside the stall, in the order they turn up. The first is found one night, and the rest come once it is comfy enough. */
+export type CatId = 'ginger' | 'smoke' | 'soot' | 'mochi';
+/** What having a cat about does for the stall. It does more the fonder of you it gets. */
+export type HelpId = 'wait' | 'tip' | 'green' | 'points';
+export interface Cat { id: CatId; names: [string, string, string]; help: HelpId }
+
+export const CATS: Cat[] = [
+  { id: 'ginger', names: ['Nabi', 'Goguma', 'Kimchi'], help: 'tip' },
+  { id: 'smoke', names: ['Mandu', 'Dubu', 'Boba'], help: 'wait' },
+  { id: 'soot', names: ['Gimbap', 'Olive', 'Bam'], help: 'green' },
+  { id: 'mochi', names: ['Mochi', 'Tteok', 'Bori'], help: 'points' },
+];
+export const HELPS: Record<HelpId, { picture: PictureId; name: string }> = {
+  tip: { picture: 'coin', name: 'Bigger tips' },
+  wait: { picture: 'clock', name: 'More patient customers' },
+  green: { picture: 'flame', name: 'Wider green zone' },
+  points: { picture: 'star', name: 'More rank points' },
+};
+
+/** What can be made nicer for them, one step at a time. The first of each is what was lying about, and is free. */
+export type ThingId = 'bowl' | 'bed' | 'toy' | 'light';
+export const THINGS: { id: ThingId; steps: [string, ...{ name: string; price: number }[]] }[] = [
+  { id: 'bowl', steps: ['Noodle cup', { name: 'Clay bowl', price: 12 }, { name: 'Fish bowl', price: 35 }, { name: 'Golden bowl', price: 80 }] },
+  { id: 'bed', steps: ['Cardboard box', { name: 'Blanket', price: 15 }, { name: 'Cushion basket', price: 45 }, { name: 'Little hanok', price: 100 }] },
+  { id: 'toy', steps: ['Nothing to play with', { name: 'Ball of yarn', price: 10 }, { name: 'Scratching post', price: 35 }, { name: 'Corn dog tower', price: 90 }] },
+  { id: 'light', steps: ['Dark wall', { name: 'Paper lantern', price: 15 }, { name: 'Lantern string', price: 45 }, { name: 'Neon cat', price: 95 }] },
+];
+export const STEPS_UP = 3;
+export const thing = (id: ThingId) => THINGS.find((t) => t.id === id)!;
+export const cat = (id: CatId): Cat => CATS.find((c) => c.id === id)!;
+
+/** The night the first one is found. Each is shown until the player taps. */
+export const FOUND = {
+  lines: ['Something is moving behind the stall…', 'Mew?', 'Soaked, and very hungry.'],
+  share: 'Share your last dog', later: 'Not tonight',
+  ate: 'It finished every bite.',
+  name: 'What will you call it?',
+};
+/** In the box for a name that isn't one of the three. */
+export const OWN_NAME = 'Or type a name';
+export const JOINS = 'Somebody else likes it here!';

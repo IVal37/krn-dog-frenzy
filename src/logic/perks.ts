@@ -6,9 +6,10 @@ import { festivalOn } from '../data/festivals';
 import { twistOn } from '../data/nights';
 import { RECIPES } from '../data/recipes';
 import type { BonusId } from '../data/recipes';
+import { helpFrom } from './cats';
 import type { Save } from './save';
 
-/** Every bonus in force on one day, from upgrades, decorations, gifts, boosts and festivals. */
+/** Every bonus in force on one day, from upgrades, decorations, gifts, cats, boosts and festivals. */
 export interface Perks {
   /** Multiplies how long customers are patient. `queue` is on top, before they have ordered. */
   wait: number;
@@ -35,14 +36,14 @@ export function perksFor(save: Save): Perks {
   const twist = twistOn(save.day);
   const t = twist ? BALANCE.twists[twist.id] : {};
   return {
-    wait: (1 + (upgrade('stools') ? p.stools : 0) + owned('awning') * p.awning) * (t.wait ?? 1),
+    wait: (1 + (upgrade('stools') ? p.stools : 0) + owned('awning') * p.awning + helpFrom(save, 'wait')) * (t.wait ?? 1),
     queue: hasBoost(save, 'samples') ? b.samples : 1,
-    tip: (1 + (upgrade('sign') ? p.sign : 0) + owned('lights') * p.lights + save.gifts.length * p.gift
+    tip: (1 + (upgrade('sign') ? p.sign : 0) + owned('lights') * p.lights + save.gifts.length * p.gift + helpFrom(save, 'tip')
       + (hasBoost(save, 'jar') ? b.jar : 0) + (tonight === 'lantern' ? f.lanternTip : 0) + (t.tip ?? 0))
       * (tonight === 'blackout' ? f.blackoutTip : 1),
     closerTip: 1 + owned('sign') * p.closer,
-    points: (1 + owned('counter') * p.counter) * (t.points ?? 1),
-    green: (1 + owned('buddy') * p.buddy) * (hasBoost(save, 'oil') ? b.oil : 1) * (t.green ?? 1),
+    points: (1 + owned('counter') * p.counter + helpFrom(save, 'points')) * (t.points ?? 1),
+    green: (1 + owned('buddy') * p.buddy + helpFrom(save, 'green')) * (hasBoost(save, 'oil') ? b.oil : 1) * (t.green ?? 1),
     smooth: hasBoost(save, 'smooth'),
   };
 }

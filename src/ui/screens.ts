@@ -28,6 +28,10 @@ import { h, levels, money, statBar } from './h';
 import { moving } from './motion';
 import { modeButtons, modeNotes } from './modes';
 import { dogPicture } from './pictures';
+import { photo, rewardCards } from './rewards';
+import type { Tape } from './rewards';
+import type { Song } from '../music';
+import type { Ending } from '../data/stories';
 
 export function portrait(look: Look, mood: Mood = 'happy'): HTMLCanvasElement {
   const canvas = h('canvas', { width: 180, height: 200, class: 'portrait', 'aria-hidden': 'true' });
@@ -103,6 +107,8 @@ export function titleScreen(save: Save | null, bests: Bests, on: { fresh(): void
 export type HandMode = 'off' | 'tutorial' | 'always';
 export const HAND_MODES: [HandMode, string][] = [['off', 'Off'], ['tutorial', 'Tutorial'], ['always', 'Always']];
 
+const SONGS: Record<Song, string> = { market: 'Market', dae: 'Dae’s song' };
+
 /** A row of buttons where one is always picked. */
 function choice<T>(name: string, options: readonly (readonly [T, string])[], now: T, pick: (value: T) => void): HTMLElement {
   const buttons = options.map(([value, label]) => h('button', { 'aria-pressed': String(value === now), onclick: () => {
@@ -112,18 +118,18 @@ function choice<T>(name: string, options: readonly (readonly [T, string])[], now
   return h('div', { class: 'choice', role: 'group', 'aria-label': name }, h('span', {}, name), h('div', {}, ...buttons));
 }
 
-/** `help` and `book` are left out in minigames, which show how to play as they start, and `book` in time attack and arcade. */
-export function pauseScreen(now: { hand: HandMode; music: boolean }, on: { resume(): void; help?: () => void; book?: () => void; quit(): void; hand(mode: HandMode): void; music(on: boolean): void }): HTMLElement {
+/** `book` is left out in time attack and arcade. `songs` is what there is to listen to so far. */
+export function pauseScreen(now: { hand: HandMode; music: Song | null; songs: Song[] }, on: { resume(): void; help(): void; book?: () => void; quit(): void; hand(mode: HandMode): void; music(song: Song | null): void }): HTMLElement {
   return h('section', { class: 'screen dim' }, h('div', { class: 'sheet narrow' },
     h('h2', {}, 'Paused'),
     h('div', { class: 'row' },
       iconButton('play', 'Keep cooking (P)', on.resume, 'main big', 56),
-      on.help && h('button', { class: 'icon ask big', onclick: on.help, 'aria-label': 'How to play', title: 'How to play (?)' }, '?'),
+      h('button', { class: 'icon ask big', onclick: on.help, 'aria-label': 'How to play', title: 'How to play (?)' }, '?'),
       on.book && h('button', { class: 'icon album big', onclick: on.book, 'aria-label': 'Stamp book', title: 'Stamp book (B)' }, picture('book', 66)),
-      iconButton('exit', on.help ? 'Quit to title' : 'Give up and go to the shop', on.quit, 'big', 46)),
-    choice('Music', [[true, 'On'], [false, 'Off']], now.music, on.music),
+      iconButton('exit', 'Quit to title', on.quit, 'big', 46)),
+    choice<Song | null>('Music', [[null, 'Off'], ...now.songs.map((s) => [s, now.songs.length > 1 ? SONGS[s] : 'On'] as const)], now.music, on.music),
     choice('Pointing hand', HAND_MODES, now.hand, on.hand),
-    h('p', { class: 'fine' }, on.book ? 'Quitting loses today’s orders. Finished days are saved.' : on.help ? 'Quitting ends this run, and its score won’t count.' : 'Leaving uses up tonight’s game and wins nothing.')));
+    h('p', { class: 'fine' }, on.book ? 'Quitting loses today’s orders. Finished days are saved.' : 'Quitting ends this run, and its score won’t count.')));
 }
 
 /** Counts up to the amount, unless the player prefers less movement. */
@@ -138,6 +144,18 @@ function countUp(amount: number, calm: boolean): HTMLElement {
   };
   requestAnimationFrame(tick);
   return el;
+}
+
+/** What the paper made of tonight, one story to a page, and what the player gets to keep from it. */
+export function paperScreen(day: number, ending: Ending, song: Tape, next: () => void): HTMLElement {
+  const { id, at, title, text, pay, star } = ending;
+  const kept = rewardCards(id, at, id === 'parcel' ? customer(at).name : '', song);
+  const gain = [pay && h('span', {}, picture('coin', 34), `+$${pay}`), star && h('span', {}, picture('star', 34), `${customer(star).name} +1`)].filter(Boolean) as Node[];
+  return h('section', { class: 'screen dim' }, h('article', { class: 'paper', 'aria-labelledby': 'headline' },
+    h('header', {}, h('b', {}, 'Night Market News'), h('span', {}, `Day ${day}`)),
+    h('h2', { id: 'headline' }, title), photo(ending, 520, kept.length ? 170 : 210), h('p', {}, text),
+    kept.length > 0 && h('div', { class: 'kept' }, ...kept),
+    h('footer', {}, ...gain, h('button', { class: 'main icon next', onclick: next, 'aria-label': 'Next', title: 'Next' }, symbol('arrow', 40)))));
 }
 
 export function summaryScreen(r: DayReport, save: Save, saved: boolean, calm: boolean, next: () => void): HTMLElement {
@@ -159,7 +177,8 @@ export function summaryScreen(r: DayReport, save: Save, saved: boolean, calm: bo
     h('div', { class: 'results' },
       h('div', { class: 'takings' },
         countUp(r.tips, calm),
-        h('p', { class: 'till', 'aria-label': `${money(save.money)} in total` }, picture('coin', 30), money(save.money))),
+        h('p', { class: 'till', 'aria-label': `${money(save.money)} in total` }, picture('coin', 30), money(save.money)),
+        r.fish > 0 && h('p', { class: 'catch-fish', 'aria-label': `${r.fish} fish for the cats` }, picture('fish', 34), `+${r.fish}`)),
       h('div', { class: 'stats' },
         statBar('star', 'Overall', r.average), statBar('even', 'Spread', r.spread), statBar('flame', 'Frying', r.fry),
         statBar('clock', 'Speed', r.speed), statBar('check', 'Right items', r.clean))),

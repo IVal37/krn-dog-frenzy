@@ -21,6 +21,8 @@ import { drawCue } from '../render/pointers';
 import type { Cue } from '../render/pointers';
 import { drawBar, drawSpreadMap, flashing } from '../stations/common';
 import { drawPicture, drawSymbol } from '../render/icons';
+import { drawThing } from '../render/alley';
+import { drawCat, drawHeart } from '../render/cats';
 import { h } from './h';
 
 const PW = 222;
@@ -89,6 +91,21 @@ function sent(ctx: Ctx, t: number, x: number, y: number): number {
 
 /** Draws the still part of a picture and returns the movement to show on top. */
 const PICTURES: Record<Picture, (ctx: Ctx, flash: number, t: number) => Cue | null> = {
+  feed(ctx, _, t) {
+    const k = (t / 1.3) % 3;
+    drawThing(ctx, 'bowl', 1, 74, 132, 0.9);
+    drawCat(ctx, 'ginger', 146, 134, k > 0.6 && k < 2 ? 'eat' : 'sit', t, { scale: 0.82, flip: true, face: k > 0.6 ? 'happy' : 'wide' });
+    if (k < 0.6) drawPicture(ctx, 'fish', 74, 96, 0.8);
+    if (k > 1.6) drawPicture(ctx, 'gift', 60, 58, 1.1);
+    return k < 0.6 ? { kind: 'tap', at: at(76, 104) } : null;
+  },
+  comfy(ctx, _, t) {
+    const n = Math.floor(t / 1.1) % 4;
+    drawThing(ctx, 'bed', n, 74, 132, 0.62);
+    if (n > 1) drawCat(ctx, 'smoke', 172, 136, 'sit', t, { scale: 0.72, face: 'happy' });
+    if (n > 1) drawHeart(ctx, 172, 30, 1.7);
+    return null;
+  },
   take(ctx) {
     drawCustomer(ctx, customer('minji').look, 100, 156, 0.52, 'calm');
     return { kind: 'tap', at: at(118, 84) };

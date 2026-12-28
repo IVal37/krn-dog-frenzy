@@ -24,7 +24,8 @@ export type Picture =
   | 'drop' | 'bar' | 'again' | 'flip' | 'pull'
   | 'line' | 'shake' | 'dust'
   | 'want' | 'pour' | 'ice' | 'scoop' | 'together'
-  | 'mix' | 'level' | 'special' | 'exact' | 'double' | 'triple' | 'two' | 'long' | 'stars';
+  | 'mix' | 'level' | 'special' | 'exact' | 'double' | 'triple' | 'two' | 'long' | 'stars'
+  | 'feed' | 'comfy';
 
 export interface Step { title: string; text?: string; picture?: Picture }
 /** In the order they are taught. The hand on the stage shows how, so the words only say what. */
@@ -79,7 +80,7 @@ export const NEWS: Record<NewsId, NewsStop> = {
   party: { at: 'ticket', title: 'Two dogs', text: 'They go out together.', pictures: ['two'], next: 'Got it' },
 };
 
-export type HelpTab = 'order' | 'prep' | 'fry' | 'drinks' | 'scoring';
+export type HelpTab = 'order' | 'prep' | 'fry' | 'finish' | 'drinks' | 'scoring';
 
 export const HELP: Record<Exclude<HelpTab, 'scoring'>, { name: string; cards: { picture: Picture; title: string; text?: string }[] }> = {
   order: {
@@ -99,8 +100,6 @@ export const HELP: Record<Exclude<HelpTab, 'scoring'>, { name: string; cards: { 
       { picture: 'fill', title: 'Tap fillings', text: 'Tap one again to take it off.' },
       { picture: 'swirl', title: 'Swirl the batter' },
       { picture: 'rub', title: 'Rub on coatings' },
-      { picture: 'line', title: 'Draw with sauce', text: 'Tap away to put it down.' },
-      { picture: 'shake', title: 'Shake on toppings' },
       { picture: 'map', title: 'Teal is good', text: 'Dark needs more. Pink is too much.' },
     ],
   },
@@ -111,6 +110,15 @@ export const HELP: Record<Exclude<HelpTab, 'scoring'>, { name: string; cards: { 
       { picture: 'bar', title: 'Wait for the green' },
       { picture: 'flip', title: 'Tap to flip' },
       { picture: 'pull', title: 'Tap again to take it out' },
+    ],
+  },
+  finish: {
+    name: 'Finish',
+    cards: [
+      { picture: 'dust', title: 'Rub on dustings' },
+      { picture: 'line', title: 'Draw with sauce', text: 'Tap away to put it down.' },
+      { picture: 'shake', title: 'Shake on toppings' },
+      { picture: 'serve', title: 'Then send it out' },
     ],
   },
   drinks: {

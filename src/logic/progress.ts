@@ -45,7 +45,7 @@ export function updateStars(save: Save, id: string, score: number): number {
 export const isRegular = (save: Save, id: string): boolean =>
   (save.stars[id] ?? 0) >= BALANCE.stars.max;
 
-const pay = (save: Save, price: number): boolean => {
+export const pay = (save: Save, price: number): boolean => {
   if (save.money < price) return false;
   save.money = Math.round((save.money - price) * 100) / 100;
   return true;

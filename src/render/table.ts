@@ -27,7 +27,8 @@ export function row({ x, w, y, h, most }: Rect & { most: number }, groups: strin
 export function drawMat(ctx: Ctx, r: Rect, section: SectionId): void {
   const { color } = SECTIONS[section];
   box(ctx, { x: r.x + 2, y: r.y + 5, w: r.w, h: r.h }, 18, 'rgba(24,22,56,.35)');
-  box(ctx, r, 18, mix(color, '#1a1440', 0.18), INK, 3);
+  // A plum shade keeps the pale ones from going muddy.
+  box(ctx, r, 18, mix(color, '#6a1f6e', 0.16), INK, 3);
   box(ctx, { x: r.x + 5, y: r.y + 5, w: r.w - 10, h: r.h - 10 }, 14, undefined, mix(color, '#ffffff', 0.38), 2);
 }
 

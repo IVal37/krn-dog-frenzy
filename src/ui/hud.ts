@@ -3,7 +3,7 @@ import { BOOSTS } from '../data/boosts';
 import { drinkLines, drinkName, servesDrinks } from '../data/drinks';
 import { FESTIVALS } from '../data/festivals';
 import { fryLevel, item } from '../data/ingredients';
-import { SECTIONS } from '../data/sections';
+import { SECTIONS, STATION_SECTIONS } from '../data/sections';
 import type { SectionId } from '../data/sections';
 import type { Mark, Marks } from '../logic/checks';
 import { TWISTS } from '../data/nights';
@@ -17,6 +17,7 @@ import { drinkMarks } from '../logic/drinks';
 import { HOME } from '../logic/tutorial';
 import { iconUrl } from '../render/food';
 import type { Paper } from '../render/handoff';
+import { napkinPicture } from './napkin';
 import { picture, symbol } from '../render/icons';
 import type { Point } from '../render/draw';
 import { drawReceipt, verdict } from '../render/receipt';
@@ -46,6 +47,8 @@ export interface HudView {
   send: StationId | null;
   /** The big ticket is being taken along with its order. */
   leaving: boolean;
+  /** Somebody is telling a story, so the rest of the stall waits. */
+  calling: boolean;
   /** Stations with an alarm going. They show a red ! in place of their count. */
   alarms: StationId[];
 }
@@ -53,7 +56,7 @@ export interface HudView {
 /** Where a receipt lies on the counter. */
 export interface Slip { at: Point; tilt: number }
 
-const TABS: [StationId, string][] = [['order', 'Order'], ['prep', 'Build'], ['fry', 'Fry'], ['drinks', 'Drinks']];
+const TABS: [StationId, string][] = [['order', 'Order'], ['prep', 'Build'], ['fry', 'Fry'], ['finish', 'Finish'], ['drinks', 'Drinks']];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** How long two tickets take to change places. */
 const SWAP = 420;
@@ -61,6 +64,13 @@ const SWAP = 420;
 const OPEN = 560;
 /** Where an order needs you next. One that is only short of its drink needs you at Drinks. */
 export const homeOf = (o: Order): StationId => (o.stage === 'ready' && toMake(o) ? 'drinks' : HOME[o.stage]);
+
+/** Each tab has the colours of its parts of the ticket along its foot. */
+const tint = (id: StationId): string => {
+  const colors = STATION_SECTIONS[id].map((s) => SECTIONS[s].color);
+  if (!colors.length) return '';
+  return `--c:${colors[0]};--foot:linear-gradient(90deg,${colors.map((c, i) => `${c} ${(i / colors.length) * 100}% ${((i + 1) / colors.length) * 100}%`).join()})`;
+};
 
 /** The special's bonus, for the ribbon on its tickets. */
 const specialName = (o: Order): { name: string; text: string } => {
@@ -96,7 +106,7 @@ export class Hud {
     const tabRow = h('nav', { class: 'tabs', 'aria-label': 'Stations' });
     TABS.forEach(([id, name], i) => {
       const badge = h('span', { class: 'badge' });
-      const btn = h('button', { class: `tab ${id}`, onclick: () => act.go(id), title: `${name} (press ${i + 1})` }, picture(id, 38), h('span', {}, name), badge);
+      const btn = h('button', { class: `tab ${id}`, onclick: () => act.go(id), title: `${name} (press ${i + 1})`, style: tint(id) }, picture(id, 38), h('span', {}, name), badge);
       this.tabs.set(id, { btn, badge });
       tabRow.append(btn);
     });
@@ -163,7 +173,7 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 2200);
   }
 
-  update(shift: Shift, { active, station, nudge, writing, marks, send, leaving, alarms }: HudView): void {
+  update(shift: Shift, { active, station, nudge, writing, marks, send, leaving, calling, alarms }: HudView): void {
     const tips = shift.at('served').reduce((s, o) => s + (o.eaten ? o.result!.tip : 0), 0);
     const { save } = shift;
     const run = shift instanceof Run ? shift : null;
@@ -214,17 +224,17 @@ export class Hud {
     this.ticket.classList.toggle('late', !!active && late.includes(active));
 
     const lines = writing && writing.o === active ? writing.lines : null;
-    if (this.changed('busy', String(!!writing))) this.el.classList.toggle('busy', !!writing);
+    if (this.changed('busy', String(!!writing || calling))) this.el.classList.toggle('busy', !!writing || calling);
     const drink = active && leadOf(active).drink;
     const made = drink ? Number(drink.score !== null) : '';
-    if (this.changed('ticket', `${active?.id}|${station}|${lines}|${made}`)) this.ticket.replaceChildren(this.buildTicket(active, station, save.stars, lines));
+    if (this.changed('ticket', `${active?.id}|${station}|${lines}|${made}|${active?.secret}`)) this.ticket.replaceChildren(this.buildTicket(active, station, save.stars, lines));
     if (before && !calm) this.swap(before.mini ?? null, back, before.big, bigAt);
     this.check(marks, drink ? drinkMarks(drink) : []);
     if (this.changed('actions', `${active?.id}|${active?.stage}|${station}|${lines}|${made}|${send}|${leaving}`)) this.buildActions(lines === null && !leaving ? active : null, station, lines === null ? send : null);
 
     const counts: Record<StationId, number> = {
-      order: shift.open.filter((o) => isLead(o) && (o.stage === 'queue' || !shift.missing(o))).length, prep: shift.at('prep').length + shift.at('finish').length,
-      fry: shift.at('rack').length + shift.at('frying').length,
+      order: shift.open.filter((o) => isLead(o) && (o.stage === 'queue' || !shift.missing(o))).length, prep: shift.at('prep').length,
+      fry: shift.at('rack').length + shift.at('frying').length, finish: shift.at('finish').length,
       drinks: shift.tickets.filter((o) => isLead(o) && toMake(o)).length,
     };
     if (this.changed('open', String(servesDrinks(save.day)))) this.tabs.get('drinks')!.btn.hidden = !servesDrinks(save.day);
@@ -249,6 +259,8 @@ export class Hud {
   /** A small ticket with everything on it as pictures: the skewer and frying above, the finishing steps in order below. */
   private buildMini(o: Order): HTMLElement {
     const t = o.ticket;
+    if (o.secret) return h('button', { class: 'mini', 'data-order': o.id, onclick: () => this.act.select(o), 'aria-label': `Order ${o.id}, ${o.who.name}: the usual` },
+      h('b', {}, `#${o.id}`), h('span', { class: 'who' }, h('span', {}, o.who.name)), h('span', { class: 'usual' }, 'The usual'));
     const icon = (id: string) => h('img', { src: iconUrl(id), alt: '' });
     const all = [...fillingsOn(t), t.batter, t.coating].map((id) => item(id).name).concat(fryLevel(t.fry).name, t.finish.map((id) => item(id).name), o.drink ? drinkName(o.drink.want) : []).join(', ');
     const dogs = orderOf(o);
@@ -322,6 +334,9 @@ export class Hud {
   /** `lines` is how much of it has been written so far, or null for all of it. */
   private buildTicket(o: Order | null, station: StationId, stars: Record<string, number>, lines: number | null): HTMLElement {
     if (!o) return h('div', { class: 'ticket blank' }, picture('order', 88), h('p', { class: 'hidden' }, 'No order selected'));
+    // Somebody's usual is a mystery until they are shown the napkin, which then does for a ticket.
+    if (o.secret) return h('div', { class: `ticket usual ${o.secret}` }, h('h2', {}, h('span', {}, `#${o.id} ${o.who.name}`)),
+      ...(o.secret === 'read' ? [napkinPicture()] : [h('b', { 'aria-hidden': 'true' }, '?'), h('p', {}, '“The usual”')]));
     // Each line of it, in the order they say them, with a ring that fills up as it is done and turns into a check.
     let n = 0;
     const line = (img: HTMLElement, name: string, kind = '', step?: number) => {
@@ -342,7 +357,7 @@ export class Hud {
     const ribbon = o.special && specialName(o);
     // A long name gets smaller to leave room for the tag beside it.
     const size = t.middle || dogs.length > 1 ? Math.min(21, Math.floor(190 / o.who.name.length)) : 21;
-    const raw = station === 'prep' && o.stage === 'prep';
+    const raw = station === 'prep' && o.stage === station;
     const rows = t.finish.length + (drink ? 1.5 : 0);
     return h('div', { class: `ticket${rows > 5 ? ' packed' : rows > 3 ? ' full' : ''}${dogs.length > 1 ? ' pair' : ''}${o.critic ? ' critic' : o.closer ? ' closer' : ''}` },
       o.exact && h('p', { class: 'crowned' }, picture(o.critic ? 'pen' : 'crown', 30), o.critic ? 'Critic' : 'Closer', h('span', {}, o.critic ? '★×3' : '$×2')),
@@ -353,7 +368,7 @@ export class Hud {
       section('batter', raw, line(icon(t.batter), nameOf(t.batter))),
       section('coating', raw, line(icon(t.coating), nameOf(t.coating))),
       section('fry', station === 'fry', line(levels(t.fry), fryLevel(t.fry).name)),
-      section('finish', station === 'prep' && !raw, ...t.finish.map((id, i) => line(icon(id), nameOf(id), '', i + 1)), ...(t.finish.length ? [] : [line(picture('finish', 34), 'Nothing', 'none')])),
+      section('finish', station === 'finish' && o.stage === station, ...t.finish.map((id, i) => line(icon(id), nameOf(id), '', i + 1)), ...(t.finish.length ? [] : [line(picture('finish', 34), 'Nothing', 'none')])),
       drink && section('drink', station === 'drinks', ...drinkLines(drink.want).map((l) => line(icon(l.id), l.name, 'half'))));
   }
 

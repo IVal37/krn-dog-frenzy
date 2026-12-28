@@ -7,6 +7,10 @@ import { drinkPart, isDrinkPart } from '../data/drinks';
 import { FESTIVALS } from '../data/festivals';
 import { GIFTS } from '../data/gifts';
 import { guest } from '../data/guests';
+import { ENDINGS, endingOf, endingSlot, story } from '../data/stories';
+import type { StoryId } from '../data/stories';
+import { drawKeepsake } from '../render/keepsake';
+import { photo, rewardCards } from './rewards';
 import { item } from '../data/ingredients';
 import { TWISTS } from '../data/nights';
 import { BONUSES, RECIPES } from '../data/recipes';
@@ -20,10 +24,10 @@ import { iconUrl } from '../render/food';
 import { picture, symbol } from '../render/icons';
 import type { PictureId } from '../render/icons';
 import { h, levels } from './h';
-import { decorPicture, dogPicture, spotOf } from './pictures';
+import { decorPicture, dogPicture, sketch, spotOf } from './pictures';
 import { charmPicture, portrait } from './screens';
 
-const TAB_PICTURES: Record<PageId, PictureId> = { customers: 'person', food: 'order', nights: 'tonight', specials: 'specials', gossip: 'gossip' };
+const TAB_PICTURES: Record<PageId, PictureId> = { customers: 'person', food: 'order', nights: 'tonight', specials: 'specials', gossip: 'gossip', stories: 'news' };
 const everyone = [...CUSTOMERS, ...CLOSERS];
 
 /** Whether something has been met, so that its entry can be read. */
@@ -33,6 +37,7 @@ export function met(save: Save, on: PageId, id: string): boolean {
     case 'food': return isDrinkPart(id) ? drinkPart(id).day <= save.day : rankFor(id) <= save.rank;
     case 'nights': return id in save.book.nights;
     case 'specials': return save.recipes.includes(id);
+    case 'stories': return id in save.tales;
   }
 }
 
@@ -42,11 +47,13 @@ export function entryName(on: PageId, id: string): string {
     case 'food': return isDrinkPart(id) ? drinkPart(id).name : item(id).name;
     case 'nights': return [...FESTIVALS, ...TWISTS].find((n) => n.id === id)!.name;
     case 'specials': return RECIPES[id].name;
+    case 'stories': return story(id as StoryId).name;
   }
 }
 
 export function entryPicture(on: PageId, id: string, size: number): HTMLElement {
   if (on === 'customers' || on === 'gossip') return portrait(customer(id).look);
+  if (on === 'stories') return sketch(size * 1.3, size, (ctx) => drawKeepsake(ctx, id as StoryId, size * 0.65, size * 0.54, size / 74));
   if (on === 'food') return h('img', { src: iconUrl(id), alt: '', width: size, height: size });
   return on === 'nights' ? picture(id as PictureId, size) : dogPicture(recipeTicket(id), Math.round(size * 1.6), Math.round(size * 0.62));
 }
@@ -66,7 +73,7 @@ const fact = (name: string, value: string | HTMLElement) => h('div', {}, h('dt',
 function details(save: Save, on: PageId, id: string): HTMLElement[] {
   const { book } = save;
   if (!met(save, on, id)) {
-    const how = { customers: 'You haven’t met them yet.', gossip: 'You haven’t met them yet.', food: on !== 'food' ? '' : isDrinkPart(id) ? `Arrives on day ${drinkPart(id).day}.` : `Unlocks at rank ${rankFor(id)}.`, nights: 'You haven’t worked one of these yet.', specials: 'A five-star customer who loves their dog may share this.' }[on];
+    const how = { customers: 'You haven’t met them yet.', gossip: 'You haven’t met them yet.', food: on !== 'food' ? '' : isDrinkPart(id) ? `Arrives on day ${drinkPart(id).day}.` : `Unlocks at rank ${rankFor(id)}.`, nights: 'You haven’t worked one of these yet.', specials: id === 'stranger' ? 'Somebody’s usual, from before your time.' : 'A five-star customer who loves their dog may share this.', stories: 'Somebody will bring this to the stall one night.' }[on];
     return [h('h3', {}, '???'), h('p', {}, how)];
   }
   const { now, goal } = progressOn(save, on, id);
@@ -107,8 +114,19 @@ function details(save: Save, on: PageId, id: string): HTMLElement[] {
       return [name, h('p', { class: 'done' }, picture('check', 26), `${heard.length} of ${all} overheard`),
         h('div', { class: 'overheard', tabindex: 0, role: 'group', 'aria-label': 'What you overheard' }, ...heard.map((c) => h('blockquote', {}, ...c.lines.map((line, i) => h('p', { class: c.cast[i % 2] === id ? 'own' : '' }, line)))))];
     }
+    case 'stories': {
+      const at = save.tales[id as StoryId]!.at;
+      const slot = endingSlot(id as StoryId, at);
+      if (!slot) return [name, h('p', {}, 'Still going on…')];
+      const called = id === 'parcel' ? customer(at).name : '';
+      const e = endingOf(id as StoryId, at, called);
+      const others = ENDINGS[id as StoryId].filter((x) => x !== slot).length;
+      return [h('article', { class: 'clipping' }, h('h4', {}, e.title), photo(e, 226, 92), h('p', {}, e.text)),
+        ...rewardCards(id as StoryId, at, called),
+        others ? h('p', { class: 'missed' }, ...Array.from({ length: others }, () => h('i', {}, '?')), others > 1 ? 'Other endings you missed' : 'Another ending you missed') : h('p', { class: 'done' }, picture('check', 26), 'The best ending')];
+    }
     case 'specials':
-      return [name, h('p', {}, `Shared by ${customer(id).name}`), ticketRow(recipeTicket(id)), ...bonusPills(id),
+      return [name, h('p', {}, id === 'stranger' ? 'Left to you by the old owner' : `Shared by ${customer(id).name}`), ticketRow(recipeTicket(id)), ...bonusPills(id),
         h('dl', {}, fact('Good ones served', String(book.specials[id] ?? 0))), toGo];
   }
 }
@@ -131,15 +149,16 @@ export function bookScreen(save: Save, close: () => void, from = 'Back'): HTMLEl
     const grid = h('div', { class: `entries ${on === 'gossip' ? 'customers' : on}` }, ...entries.map((id) => {
       const known = met(save, on, id);
       const mark = stamped(save, on, id);
-      const size = { customers: 50, food: 50, nights: 84, specials: 60, gossip: 50 }[on];
+      const size = { customers: 50, food: 50, nights: 84, specials: 60, gossip: 50, stories: 100 }[on];
       const pick = () => {
         picked?.classList.remove('picked');
         picked = el;
         el.classList.add('picked');
-        card.replaceChildren(h('div', { class: `big${known ? '' : ' unmet'}${known && ((on === 'customers' && guest(id)) || on === 'gossip') ? ' star' : ''}` }, entryPicture(on, id, on === 'specials' ? 130 : 96)), ...details(save, on, id));
+        const read = on === 'stories' && known && stamped(save, on, id);
+        card.replaceChildren(...(read ? [] : [h('div', { class: `big${known ? '' : ' unmet'}${known && ((on === 'customers' && guest(id)) || on === 'gossip') ? ' star' : ''}` }, entryPicture(on, id, on === 'specials' ? 130 : 96))]), ...details(save, on, id));
       };
-      const el: HTMLElement = h('button', { class: `entry-tile${known ? '' : ' unmet'}${mark ? ' marked' : ''}`, 'aria-label': `${known ? entryName(on, id) : 'Not met yet'}${mark ? ', stamped' : ''}`, onclick: pick, onpointerenter: (e) => { if ((e as PointerEvent).pointerType === 'mouse') pick(); }, onfocus: () => { if (el.matches(':focus-visible')) pick(); } },
-        entryPicture(on, id, size), mark && inkStamp());
+      const el: HTMLElement = h('button', { class: `entry-tile${known ? '' : ' unmet'}${mark ? ' marked' : ''}`, 'aria-label': `${known ? entryName(on, id) : on === 'stories' ? 'A story you haven’t come across' : 'Not met yet'}${mark ? ', stamped' : ''}`, onclick: pick, onpointerenter: (e) => { if ((e as PointerEvent).pointerType === 'mouse') pick(); }, onfocus: () => { if (el.matches(':focus-visible')) pick(); } },
+        entryPicture(on, id, size), on === 'stories' && h('b', {}, known ? entryName(on, id) : '???'), mark && inkStamp());
       return el;
     }));
     body.replaceChildren(

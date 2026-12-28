@@ -17,7 +17,7 @@ import type { Made } from '../render/drinks';
 import { drawIcon } from '../render/food';
 import { drawCarrier } from '../render/drops';
 import type { Landing } from '../render/drops';
-import { drawPicture } from '../render/icons';
+import { drawPicture, drawSymbol } from '../render/icons';
 import type { Cue } from '../render/pointers';
 import { drawUmbrella, festivalBehind, festivalCounter } from '../render/festival';
 import { backdrop, COUNTER_Y } from '../render/scene';
@@ -25,6 +25,13 @@ import { bitesBy, chewing, drawHeld, drawTin, drawToss, mouthOf, TOSS } from '..
 import type { Grip } from '../render/eating';
 import { drawReceipt } from '../render/receipt';
 import { drawLevels } from './common';
+import { Caller, PUT_DOWN } from './caller';
+import { drawNapkin } from './napkin';
+import { customer } from '../data/customers';
+import { STRANGER, USUAL } from '../data/stories';
+import type { StoryId } from '../data/stories';
+import { hummer } from '../logic/tale';
+import { drawKeepsake, drawNote } from '../render/keepsake';
 
 /** How long a customer stays once they have eaten. */
 const LINGER = 2.4;
@@ -37,6 +44,11 @@ const LET_GO = 185;
 const SAY = { size: 17, row: 21, tail: 13 };
 /** What customers tell the player is on a different colour from what they tell each other. */
 const TO_YOU = '#c4f5ec';
+
+/** Seconds that something takes to go from the counter to whoever is given it. */
+const GIVE = 0.4;
+/** What to do with something that has been picked up. */
+const WHOSE: Record<StoryId, string> = { parcel: 'Tap the person it’s for', napkin: 'Tap the person whose usual this is', bribe: 'Burn it, don’t, or show Viktor' };
 
 /** What stands on the counter: a dog on its plate, or a finished drink. */
 interface Placed { o: Order; drink: Made | null; at: Point }
@@ -65,9 +77,136 @@ export class OrderStation implements Station {
   /** Where the line being said is shown, next to whoever says it. */
   private bubble: { of: string; rows: string[]; dx: number; y: number; w: number; h: number } | null = null;
 
+  /** Who hums as they wait, since a story that is over, and whether they have been heard tonight. */
+  private hums: string | null = null;
+  private hummed = false;
+  /** Whoever is there before the stall opens. */
+  private caller: Caller | null = null;
+  /** What a story has left on the counter, where each thing is now, and the one the player has picked up to look at. */
+  private kept = new Map<StoryId, Point>();
+  private lifted: StoryId | null = null;
+  /** Something on its way to a customer. */
+  private given: { id: StoryId; o: Order; from: Point; t: number } | null = null;
+  /** Seconds that the pointing hand has been showing that these can be picked up. */
+  private hinted = 0;
+
   constructor(private app: App) {}
 
-  enter(): void { this.chatter?.again(); }
+  enter(): void { this.chatter?.again(); this.lifted = null; }
+
+  // What a story leaves on the counter
+
+  private get items(): StoryId[] { return this.app.shift.tale?.items ?? []; }
+  private keepAt(i: number): Point { return { x: 846 - i * 104, y: 586 }; }
+  /** How much of the right end of the counter it takes up. */
+  private get taken(): number { return this.items.length * 104; }
+
+  /** Picks something up, puts it down again, or gives it to whoever was tapped. */
+  private keepsake(p: Point): boolean {
+    const hit = this.items.find((id) => { const at = this.kept.get(id); return at && Math.abs(p.x - at.x) < 50 && Math.abs(p.y - at.y) < 48; });
+    const { lifted, app } = this;
+    if (hit) {
+      this.lifted = hit === lifted ? null : hit;
+      this.hinted = 99;
+      if (this.lifted === 'parcel') app.sound.boxHum(); else app.sound.tap();
+      return true;
+    }
+    if (!lifted) return false;
+    this.lifted = null;
+    const o = this.at(p);
+    if (!o) return false;
+    const { took, lines } = app.shift.tale!.give(lifted, o);
+    if (took) {
+      this.given = { id: lifted, o, from: this.kept.get(lifted)!, t: 0 };
+      this.kept.delete(lifted);
+      app.sound.pop();
+    } else app.sound.no();
+    if (o !== this.talking) this.chatter?.speak(o, lines);
+    return true;
+  }
+
+  private keep(dt: number): void {
+    const { items, given } = this;
+    items.forEach((id, i) => {
+      const to = this.keepAt(i);
+      const now = this.kept.get(id) ?? (this.app.fx.calm ? to : PUT_DOWN);
+      this.kept.set(id, this.app.fx.calm ? to : { x: ease(now.x, to.x, dt, 7), y: ease(now.y, to.y, dt, 7) });
+    });
+    // Whatever has been settled since is gone, with a flourish.
+    for (const [id, at] of this.kept) if (!items.includes(id)) {
+      this.kept.delete(id);
+      if (this.lifted === id) this.lifted = null;
+      this.app.fx.burst(at.x, at.y, 16);
+      this.app.sound.cash();
+    }
+    if (!given || (given.t += dt) < GIVE) return;
+    this.given = null;
+    this.app.fx.burst(this.spots.get(given.o.id) ?? 0, 400, 14);
+    if (this.app.shift.tale?.ends.get('parcel') === 'dae' && given.id === 'parcel') this.app.sound.cash();
+  }
+
+  /** The pointing hand shows that something new can be picked up, until it has been, or for a little while. */
+  prompt(): Cue | null {
+    const at = this.items.length && !this.app.calling && this.hinted < 7 ? this.kept.get(this.items[this.items.length - 1]) : null;
+    return at ? { kind: 'tap', at } : null;
+  }
+
+  private drawKept(ctx: Ctx): void {
+    const { clock, fx } = this.app;
+    for (const [id, { x, y }] of this.kept) {
+      const up = this.lifted === id;
+      ellipse(ctx, x, y + 32, up ? 34 : 42, 8, 'rgba(50,15,20,.35)');
+      // The parcel shivers now and then, and hums all the time.
+      const shiver = id === 'parcel' && !fx.calm && clock % 2.4 < 0.5 ? Math.sin(clock * 60) * 1.6 : 0;
+      ctx.save();
+      if (up) { ctx.shadowColor = AMBER; ctx.shadowBlur = 26; }
+      drawKeepsake(ctx, id, x + shiver, y - (up ? 12 : 0), up ? 1.12 : 1);
+      ctx.restore();
+      if (id === 'parcel') for (const n of [0, 1]) {
+        const k = fx.calm ? 0.4 : (clock * 0.45 + n * 0.5) % 1;
+        drawNote(ctx, x - 14 + n * 34 + Math.sin(k * 7 + n) * 5, y - 44 - k * 30, Math.sin(k * Math.PI), n ? PINK : TEAL);
+      }
+    }
+    const { given } = this;
+    if (given) {
+      const k = fx.calm ? 1 : clamp(given.t / GIVE, 0, 1);
+      const to = this.spots.get(given.o.id) ?? 0;
+      drawKeepsake(ctx, given.id, given.from.x + (to - given.from.x) * k, given.from.y + (400 - given.from.y) * k - Math.sin(k * Math.PI) * 60, 1.12 - k * 0.5);
+    }
+    if (this.lifted) this.look(ctx, this.lifted);
+  }
+
+  /** What there is to see on something once it has been picked up, over the counter beside it. */
+  private look(ctx: Ctx, id: StoryId): void {
+    const at = this.kept.get(id);
+    if (!at) return;
+    const w = id === 'napkin' ? 420 : 372;
+    const r = { x: at.x - 72 - w, y: 536, w, h: 112 };
+    ctx.beginPath(); ctx.moveTo(r.x + w - 4, at.y - 14); ctx.lineTo(r.x + w + 18, at.y); ctx.lineTo(r.x + w - 4, at.y + 14); ctx.closePath();
+    ctx.fillStyle = INK; ctx.fill();
+    box(ctx, r, 14, id === 'napkin' ? '#fbf6ea' : CREAM, INK, 4);
+    // What to do with it goes along the bottom, where it covers nobody's name.
+    const h = r.h - 24;
+    const mid = r.y + h / 2 + 2;
+    if (id === 'napkin') {
+      ctx.save(); ctx.beginPath(); ctx.roundRect(r.x + 3, r.y + 3, w - 6, r.h - 6, 11); ctx.clip(); ctx.translate(r.x, r.y);
+      drawNapkin(ctx, USUAL, w, h, true);
+      ctx.restore();
+    } else if (id === 'parcel') {
+      text(ctx, 'For the one who’s', r.x + w / 2, mid - 16, 26, INK, { font: DISPLAY, weight: 400 });
+      text(ctx, 'always listening', r.x + w / 2, mid + 16, 26, '#c22a6b', { font: DISPLAY, weight: 400 });
+    } else {
+      ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y + 3, w, h - 3); ctx.clip();
+      drawCustomer(ctx, customer('viktor').look, r.x + 66, r.y + h + 1, 0.29, 'calm');
+      ctx.restore();
+      drawSymbol(ctx, 'arrow', r.x + 130, mid, 28, INK);
+      drawPicture(ctx, 'crispy', r.x + 190, mid, 1.15);
+      drawSymbol(ctx, 'arrow', r.x + 250, mid, 28, INK);
+      text(ctx, '$30', r.x + 312, mid + 2, 40, '#1f8a4c', { font: DISPLAY, weight: 400 });
+    }
+    box(ctx, { x: r.x + 2, y: r.y + h, w: w - 4, h: 22 }, 0, INK);
+    text(ctx, WHOSE[id], r.x + w / 2, r.y + h + 11, 16, AMBER, { weight: 700 });
+  }
 
   /** Their food is still in the air. */
   private fetching(o: Order): boolean { const { flying } = this.app; return !!flying && leadOf(flying) === o; }
@@ -87,7 +226,7 @@ export class OrderStation implements Station {
   /** Receipts lie between the plates and the buddy, closing up when there are many. */
   private slipPos(i: number): Point {
     const n = this.app.receipts.length;
-    return { x: 862 - i * Math.min(62, 190 / Math.max(1, n - 1)), y: 590 };
+    return { x: 862 - this.taken - i * Math.min(62, 190 / Math.max(1, n - 1)), y: 590 };
   }
 
   private slipNow(o: Order, i: number): Point {
@@ -121,7 +260,7 @@ export class OrderStation implements Station {
       list.push({ o: lead, drink, at: { x: end + 28, y: 578 } });
       end += 74;
     }
-    const most = this.app.receipts.length ? 640 : 900;
+    const most = this.app.receipts.length ? 640 - this.taken : this.taken ? 880 - this.taken : 900;
     const k = Math.min(1, most / Math.max(1, end - 22));
     for (const { at } of list) at.x = 22 + (at.x - 22) * k;
     return list;
@@ -155,6 +294,8 @@ export class OrderStation implements Station {
   }
 
   down(p: Point): void {
+    if (this.caller) { this.caller.tap(); return; }
+    if (this.keepsake(p)) return;
     // A drink stands in front of its plate, so look there first.
     const hit = this.placed.sort((a, b) => Number(!!b.drink) - Number(!!a.drink))
       .find(({ drink, at }) => Math.abs(p.x - at.x) < (drink ? 30 : 98) && Math.abs(p.y - at.y) < (drink ? 42 : 48));
@@ -196,12 +337,26 @@ export class OrderStation implements Station {
     if (this.day !== this.app.shift) {
       // Order numbers start again each day.
       this.day = this.app.shift;
-      for (const m of [this.spots, this.hops, this.bites, this.slips, this.slipX, this.grips, this.tosses, this.extra]) m.clear();
+      for (const m of [this.spots, this.hops, this.bites, this.slips, this.slipX, this.grips, this.tosses, this.extra, this.kept]) m.clear();
+      this.caller = this.lifted = this.given = null;
+      this.hinted = 0;
+      this.hums = this.day.tale && hummer(this.day.save);
+      this.hummed = false;
       this.ordering = null;
       this.chatter = new Chatter(this.day);
       this.chatter.onSay = ({ by }) => this.app.sound.mumble(voiceOf(by.who.look));
     }
     this.jolt += dt;
+    const { tale } = this.app.shift;
+    if (this.app.calling && tale?.opening) {
+      this.caller ??= new Caller(this.app, tale.opening);
+      this.caller.update(dt);
+      if (!this.caller.done) return;
+      this.caller = null;
+      tale.opened();
+    }
+    this.keep(dt);
+    if (this.items.length) this.hinted += dt;
     for (const [id, t] of this.tosses) {
       this.tosses.set(id, t + dt);
       if (t < TOSS && t + dt >= TOSS) { this.jolt = 0; this.app.sound.plink(); }
@@ -231,17 +386,20 @@ export class OrderStation implements Station {
     const { talking, chatter } = this;
     if (talking) chatter?.again();
     else if (chatter && !this.app.shift.orders.some((o) => o.guided && !o.eaten)) {
-      if (this.ordering && !this.ordering.guided) chatter.ordered(this.ordering);
+      const aside = this.ordering && tale?.ordered(this.ordering);
+      if (aside) chatter.speak(this.ordering!, aside); else if (this.ordering && !this.ordering.guided) chatter.ordered(this.ordering);
       for (const o of staying) {
         if (!o.eaten || o.guided || this.extra.has(o.id)) continue;
         // They stay until they have said it.
         const gone = this.app.shift.time - o.servedAt - eatTime(o);
-        const needs = chatter.ate(o, verdictOf(o).total);
+        const news = tale?.after(o);
+        const needs = news ? chatter.speak(o, news) : chatter.ate(o, verdictOf(o).total);
         this.extra.set(o.id, needs && Math.max(0, gone + needs + 0.4 - LINGER));
       }
       chatter.update(dt, staying.map((o) => (o.stage === 'served' || (this.spots.get(o.id) ?? 1120) > 990 ? null : o)), (o) => this.hidden(o));
     }
     this.ordering = talking;
+    if (!this.hummed && staying.some((o) => o.who.id === this.hums && (this.spots.get(o.id) ?? 1120) < 990)) { this.hummed = true; this.app.sound.boxHum(); }
     for (const o of shown) {
       if (!this.leaving(o)) continue;
       const x = (this.spots.get(o.id) ?? 0) - 420 * dt;
@@ -276,6 +434,11 @@ export class OrderStation implements Station {
       const meal = this.meal(o);
       const mood: Mood = meal !== null ? 'calm' : o.stage === 'served' ? ({ good: 'happy', fine: 'calm', bad: 'sad' } as const)[verdict(score)] : o === this.talking ? 'happy' : (shift.patience(o) ?? 100) < 50 ? 'waiting' : 'calm';
       drawCustomer(ctx, o.who.look, x, COUNTER_Y + 4 + bob, this.size * (1 + hop), mood, (clock + o.id * 1.3) % 4 < 0.13, meal !== null ? (this.app.fx.calm ? 0.4 : chewing(this.course(o).part)) : saying?.by === o && !this.app.fx.calm && saying.t < saying.lasts - 0.9 ? 0.12 + 0.3 * Math.abs(Math.sin(saying.t * 9)) : null);
+      if (o.who.id === this.hums && o.stage !== 'served') for (const n of [0, 1]) {
+        // Whoever took the box home never stops humming.
+        const k = this.app.fx.calm ? 0.4 : (clock * 0.4 + n * 0.5) % 1;
+        drawNote(ctx, x + (n ? 58 : -58) * this.size + Math.sin(k * 7 + n) * 5, COUNTER_Y - (110 + k * 44) * this.size, Math.sin(k * Math.PI), n ? PINK : TEAL);
+      }
       if (shift.festival === 'rain') drawUmbrella(ctx, x, COUNTER_Y - (heightOf(o.who.look) + 6) * this.size + bob, this.size * 0.95, o.id);
     }
     // Food goes in front of everyone, or the next customer along would hide it.
@@ -286,6 +449,7 @@ export class OrderStation implements Station {
       const { dog, part } = this.course(o);
       this.grips.set(o.id, drawHeld(ctx, o.who.look, dog.dog, x, this.size, part, after, this.app.fx.calm));
     }
+    this.caller?.draw(ctx);
     ctx.restore();
     ctx.fillStyle = '#ffd394';
     ctx.fillRect(0, COUNTER_Y, 1010, 5);
@@ -323,7 +487,9 @@ export class OrderStation implements Station {
       const glow = this.app.fx.calm ? 0.6 : 0.45 + Math.sin(clock * 4 + i) * 0.35;
       drawReceipt(ctx, s.x, s.y - (1 - t) ** 2 * 120, o.id, verdictOf(o).total, { scale: 1 + Math.sin(t * Math.PI) * 0.15, tilt: this.tilt(o), glow });
     });
-    if (!shift.open.length && !shift.eating.length && shift.toCome) {
+    this.drawKept(ctx);
+    if (this.caller) { this.caller.drawOver(ctx); return; }
+    if (!shift.open.length && !shift.eating.length && shift.toCome && !this.app.calling) {
       const dots = this.app.fx.calm ? 3 : Math.floor(clock * 2.5) % 4;
       drawPicture(ctx, 'person', 470, 420, 1);
       for (let i = 0; i < dots; i++) ellipse(ctx, 512 + i * 18, 430, 5, 5, CREAM);
@@ -340,6 +506,13 @@ export class OrderStation implements Station {
     const x = this.spots.get(o.id);
     const { writing, fx } = this.app;
     if (x === undefined || !writing) return;
+    if (o.secret) {
+      const top = COUNTER_Y - (heightOf(o.who.look) + 8) * this.size;
+      const r = { x: clamp(x - 40, 10, 748), y: Math.max(102, top - 70), w: 252, h: 54 };
+      drawBubble(ctx, r, x + 11, { x: x + 2, y: r.y + r.h + 20 });
+      text(ctx, STRANGER.order, r.x + r.w / 2, r.y + 28, 24, INK, { weight: 700 });
+      return;
+    }
     // The second of two dogs is said by the same customer.
     const t = writing.o.ticket;
     const all = [...fillingsOn(t), t.batter, t.coating, 'fry', ...t.finish, ...(writing.o.drink ? drinkLines(writing.o.drink.want).map((l) => l.id) : [])];

@@ -19,8 +19,8 @@ export const BALANCE = {
     nearScore: 70,
   },
   speed: {
-    take: { full: 15, zero: 60 },
-    fulfil: { full: 120, zero: 285 },
+    take: { full: 20, zero: 75 },
+    fulfil: { full: 140, zero: 330 },
   },
   penalty: { wrong: 15, missing: 15, extra: 10, order: 5 },
   /** An item only counts as used once this much of it is on the dog on average. */
@@ -79,32 +79,29 @@ export const BALANCE = {
      */
     arcade: { unlock: 10, rank: 5, pass: 80, gap: [32, 16], wait: 0.6, hardest: 16, menuEvery: 2, warn: 25 },
   },
+  /**
+   * Stories. `back` is how many nights after the napkin turns up its owner can come, and `grace` how many seconds more he waits.
+   * What was done about the bribe is remembered: `friend` or `ally` and `foe` multiply somebody's tips for good, and `away` is
+   * how many nights Viktor stays at home.
+   */
+  stories: { back: 3, grace: 60, friend: 1.5, ally: 1.75, foe: 0.8, away: 4 },
   /** What earns a stamp in the book. */
   book: { good: 90, uses: 5, night: 85, special: 3 },
   /** The first day whose shop, the evening before it, has each part. */
-  opens: { minigame: 3, tonight: 4, decorate: 5 },
+  opens: { tonight: 4, decorate: 5 },
   charmsShown: 8,
-  /** Minigames. Sizes are pixels on the 1280 by 720 stage. */
-  games: {
-    catch: {
-      tray: 150, sway: 45,
-      /** A share of the points that is good enough to move up a level. */
-      pass: 0.5,
-      /**
-       * Each level adds one new thing. `kinds` is how many different items are on a ticket, `sway` the share
-       * that swing as they fall, `gold` how many count double, and `prize` the share of a rank a perfect go is worth.
-       */
-      levels: [
-        { kinds: 1, tickets: 1, good: 8, bad: 4, gap: 1.3, slow: 150, fast: 190, sway: 0, gold: 0, prize: 0.05 },
-        { kinds: 2, tickets: 1, good: 10, bad: 7, gap: 1.1, slow: 180, fast: 230, sway: 0, gold: 0, prize: 0.05 },
-        { kinds: 3, tickets: 1, good: 12, bad: 9, gap: 0.95, slow: 200, fast: 270, sway: 0.35, gold: 0, prize: 0.06 },
-        { kinds: 4, tickets: 1, good: 14, bad: 11, gap: 0.85, slow: 220, fast: 310, sway: 0.2, gold: 2, prize: 0.06 },
-        { kinds: 3, tickets: 2, good: 16, bad: 12, gap: 0.8, slow: 230, fast: 330, sway: 0.25, gold: 2, prize: 0.07 },
-      ],
-    },
-    darts: { darts: 5, seconds: 30, normal: { count: 5, r: 40, speed: 75, pays: 1 }, gold: { count: 2, r: 25, speed: 165, pays: 2 }, least: 1, most: 8 },
-    dalgona: { seconds: 25, tolerance: 24, speed: 300, cracks: 3, brokenMoney: 1 },
-    claw: { tries: 3, speed: 200, holds: 17, slips: 36, capsule: 3, missMoney: 1 },
+  /**
+   * The strays. The first is found on the night of this `day`. `love` is what each kindness is worth, and `hearts` how much
+   * a cat needs for each heart. Every heart is worth `help`. Cats come once this many things have been improved in `arrive`.
+   */
+  cats: {
+    day: 3, welcome: 2,
+    love: { meal: 1, pet: 1, treat: 3 }, hearts: [1, 5, 11, 19, 30], help: 0.01,
+    arrive: [0, 3, 6, 10],
+    /** Dollars for a treat, and for a fish when there aren't enough. A night's average earns a fish for each mark it reaches. */
+    treat: 4, fish: { price: 2, marks: [0, 65, 85] },
+    /** Dollars that they find, on top of one for everything that has been improved. */
+    present: { coins: 3 },
   },
   stars: { gainAt: 80, loseBelow: 60, max: 5 },
   rank: { max: 23, first: 150, step: 50 },
@@ -115,22 +112,25 @@ export const BALANCE = {
      */
     early: [
       { customers: 2, gap: 36 },
-      { customers: 4, gap: 40 },
-      { customers: 5, gap: 38 },
-      { customers: 6, gap: 36 },
-      { customers: 6, gap: 26 },
+      { customers: 4, gap: 48 },
+      { customers: 5, gap: 48 },
+      { customers: 6, gap: 46 },
+      { customers: 6, gap: 44 },
+      { customers: 6, gap: 42 },
     ],
+    /** The second and third customers come sooner than the rest, so that the night gets going. Shares of the usual gap. */
+    start: [0.4, 0.7],
     /** Closers need both this day and this rank. */
     closerDay: 3,
     closerRank: 2,
     secondCloserRank: 10,
     baseCustomers: 5,
-    ranksPerExtra: 3,
-    maxCustomers: 10,
+    ranksPerExtra: 4,
+    maxCustomers: 9,
     firstArrival: 1.5,
-    slowGap: 19,
-    fastGap: 16,
-    fastGapRank: 16,
+    slowGap: 40,
+    fastGap: 34,
+    fastGapRank: 18,
     /** With nobody in the stall, the next customer turns up this soon. */
     idleGap: 3,
   },

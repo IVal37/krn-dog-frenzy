@@ -9,8 +9,8 @@ import type { Effects } from './render/effects';
 import type { Ctx, Point, Rect } from './render/draw';
 import type { Cue } from './render/pointers';
 
-/** `prep` is the Build station, where dogs are put together and finished. */
-export type StationId = 'order' | 'prep' | 'fry' | 'drinks';
+/** In the order that a dog goes through them. `prep` is the Build station, where raw dogs are put together, and `finish` is where fried ones get everything that goes on top. */
+export type StationId = 'order' | 'prep' | 'fry' | 'finish' | 'drinks';
 
 /** Where a dog can be dropped: on to its next station, or in the trash. */
 export type DropArea = 'on' | 'trash';
@@ -19,7 +19,7 @@ export type DropArea = 'on' | 'trash';
 export interface App {
   readonly shift: Shift;
   readonly active: Order | null;
-  /** Which dog is on the board, and which wait on the rack. */
+  /** Which dog is on each board, and which fried ones wait on the rack. */
   readonly bench: Bench;
   readonly sound: Sound;
   readonly fx: Effects;
@@ -35,12 +35,14 @@ export interface App {
   /** Finished orders whose verdict hasn't been seen yet, left on the counter. */
   readonly receipts: Order[];
   read(o: Order, from: Point, tilt: number): void;
-  /** Moves a dog on from the Build station, or bins it. Refuses, with a message, if it isn't ready. */
+  /** Moves a dog on from its board, or bins it. Refuses, with a message, if it isn't ready. */
   drop(o: Order, area: DropArea): void;
   /** Starts the customer saying their order. */
   tell(o: Order): void;
   /** The order being written down, and how many of its lines have been said. */
   readonly writing: { o: Order; lines: number } | null;
+  /** Somebody with a story to tell is at the counter before the stall opens. Nothing else goes on until they have left. */
+  readonly calling: boolean;
   /** The part of the stall hidden by a score card, if one is showing. */
   readonly covered: Rect | null;
   /** The tutorial step to do at this station, if there is one. */

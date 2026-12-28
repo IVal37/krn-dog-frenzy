@@ -5,6 +5,8 @@ import type { Chat } from '../data/chatter';
 import type { PageId } from '../data/book';
 import { addDecor } from './progress';
 import type { Save } from './save';
+import { endingSlot } from '../data/stories';
+import type { StoryId } from '../data/stories';
 
 /** What the stamp book has counted so far. Each count goes by id. */
 export interface Book {
@@ -41,6 +43,7 @@ export function progressOn(save: Save, page: PageId, id: string): { now: number;
     case 'nights': return { now: book.nights[id] ?? 0, goal: b.night };
     case 'specials': return { now: book.specials[id] ?? 0, goal: b.special };
     case 'gossip': return { now: overheard(save, id).length, goal: 1 };
+    case 'stories': return { now: endingSlot(id as StoryId, save.tales[id as StoryId]?.at ?? 'held') ? 1 : 0, goal: 1 };
   }
 }
 
