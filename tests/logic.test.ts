@@ -93,7 +93,7 @@ describe('scoring', () => {
     expect([at(26), at(14)]).toEqual([70, 70]);
     expect(at(28.5)).toBeCloseTo(35);
     expect([at(31), at(9), at(0)]).toEqual([0, 0, 0]);
-    expect([at(21.25, true), at(24.5, true), at(29, true)]).toEqual([100, 70, 0]);
+    expect([at(21.09, true), at(24.5, true), at(29, true)]).toEqual([100, 70, 0]);
     expect(at(22.5, true)).toBeLessThan(100);
     dog.cook = [20, 0];
     expect(fryScore(dog, 'golden')).toBe(50);
@@ -264,8 +264,8 @@ describe('days', () => {
     // Still at rank 1: only three people know about the stall.
     expect([count(3, 1), count(8, 1)]).toEqual([3, 3]);
     for (let day = 1; day < 30; day++) if (day % 5 && !twistOn(day)) for (let rank = 1; rank <= 23; rank++) expect(count(day, rank)).toBe(customersPerDay(day, rank));
-    expect([1, 2, 3, 4, 5, 6, 7].map((d) => arrivalGap(d, 2))).toEqual([36, 48, 48, 46, 44, 42, 40]);
-    expect(arrivalGap(20, 18)).toBe(34);
+    expect([1, 2, 3, 4, 5, 6, 7].map((d) => arrivalGap(d, 2))).toEqual([36, 53, 53, 51, 48, 46, 44]);
+    expect(arrivalGap(20, 18)).toBe(BALANCE.day.fastGap);
   });
 
   it('gets going quickly, and then leaves more room between customers', () => {
@@ -360,7 +360,7 @@ describe('days', () => {
     expect(closeDay(shift)).toMatchObject({ spread: 100, fry: 50, speed: 100, clean: 50 });
   });
 
-  it('cooks thickly coated dogs a little slower', () => {
+  it('gives time to see to somebody else, and cooks thickly coated dogs a little slower still', () => {
     const cooked = (coating: string) => {
       const shift = new Shift({ ...newSave(), day: 2 });
       shift.update(2);
@@ -369,7 +369,7 @@ describe('days', () => {
       o.dog = { ...perfect({ ...ticket, coating }), cook: [0, 0], side: 1 };
       shift.sendToFry(o);
       shift.drop(o, 0);
-      shift.update(36);
+      shift.update(36 * BALANCE.fry.slow);
       return o.dog.cook[1];
     };
     expect(cooked('panko')).toBeCloseTo(36);
@@ -502,7 +502,7 @@ describe('tutorial', () => {
     shift.drop(o, 0);
     expect(no({ do: 'flip' }, 'fry')).toBeTruthy();
     // Flipping is fine from the very start of the green, and scores in full.
-    shift.update(BALANCE.fry.target.golden - BALANCE.fry.zones.perfect - 0.1);
+    shift.update((BALANCE.fry.target.golden - BALANCE.fry.zones.perfect - 0.1) * BALANCE.fry.slow);
     expect([tut.lesson('fry', null).step, no({ do: 'flip' }, 'fry')]).toEqual(['cook1', expect.any(String)]);
     shift.update(0.2);
     expect(tut.lesson('fry', null).step).toBe('flip');
@@ -510,7 +510,7 @@ describe('tutorial', () => {
     expect(no({ do: 'flip' }, 'fry')).toBeNull();
     shift.flip(o);
     expect(tut.lesson('fry', null).step).toBe('cook2');
-    shift.update(BALANCE.fry.target.golden - BALANCE.fry.zones.perfect + 0.1);
+    shift.update((BALANCE.fry.target.golden - BALANCE.fry.zones.perfect + 0.1) * BALANCE.fry.slow);
     expect(tut.lesson('fry', null).step).toBe('pull');
     expect(fryScore(o.dog, 'golden')).toBe(100);
   });
@@ -540,8 +540,8 @@ describe('tutorial', () => {
     shift.sendToFry(o);
     shift.drop(o, 0);
     shift.unguide(o);
-    shift.update(20);
-    expect(o.dog.cook[1]).toBe(20);
+    shift.update(20 * BALANCE.fry.slow);
+    expect(o.dog.cook[1]).toBeCloseTo(20);
     shift.pull(o);
     shift.plate(o);
     expect(shift.serve(o)!.speed).toBe(100);

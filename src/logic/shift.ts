@@ -315,7 +315,7 @@ export class Shift {
       if (!o) continue;
       const { dog } = o;
       const target = BALANCE.fry.target[o.ticket.fry];
-      const cooked = dt / ((dog.coating && item(dog.coating).slow) || 1);
+      const cooked = dt / BALANCE.fry.slow / ((dog.coating && item(dog.coating).slow) || 1);
       const before = dog.cook[dog.side];
       const green = this.greenFrom(o);
       dog.cook[dog.side] = o.guided ? Math.min(target, before + cooked) : before + cooked;

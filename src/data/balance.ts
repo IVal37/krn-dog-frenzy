@@ -9,18 +9,20 @@ export const BALANCE = {
   spread: { low: 0.6, high: 1.4, rolled: 1.9 },
   fry: {
     target: { light: 15, golden: 20, extra: 25 } as Record<FryLevel, number>,
+    /** How many real seconds each of the seconds here takes, so that there is time to see to something else. */
+    slow: 1.15,
     /** Every doneness bar is the same: raw, then a part this long centred on each target, then burnt up to `end`. The green reaches a little into the parts beside it. */
     part: 5,
     end: 30,
     /** Seconds away from the target, either way: full marks, then nearly right, then raw or burnt. */
     zones: { perfect: 3.25, near: 6, zero: 11 },
-    closerZones: { perfect: 1.25, near: 4.5, zero: 9 },
+    closerZones: { perfect: 1.1, near: 4.5, zero: 9 },
     /** What is left of the score at the edge of nearly right. */
     nearScore: 70,
   },
   speed: {
     take: { full: 20, zero: 75 },
-    fulfil: { full: 140, zero: 330 },
+    fulfil: { full: 146, zero: 336 },
   },
   penalty: { wrong: 15, missing: 15, extra: 10, order: 5 },
   /** An item only counts as used once this much of it is on the dog on average. */
@@ -114,14 +116,14 @@ export const BALANCE = {
      */
     early: [
       { customers: 2, gap: 36 },
-      { customers: 4, gap: 48 },
-      { customers: 5, gap: 48 },
+      { customers: 4, gap: 53 },
+      { customers: 5, gap: 53 },
+      { customers: 6, gap: 51 },
+      { customers: 6, gap: 48 },
       { customers: 6, gap: 46 },
-      { customers: 6, gap: 44 },
-      { customers: 6, gap: 42 },
     ],
     /** The second and third customers come sooner than the rest, so that the night gets going. Shares of the usual gap. */
-    start: [0.33, 0.69],
+    start: [0.3, 0.63],
     /** Closers need both this day and this rank. */
     closerDay: 3,
     closerRank: 2,
@@ -130,8 +132,8 @@ export const BALANCE = {
     ranksPerExtra: 4,
     maxCustomers: 9,
     firstArrival: 1.5,
-    slowGap: 40,
-    fastGap: 34,
+    slowGap: 44,
+    fastGap: 37,
     fastGapRank: 18,
     /** With nobody in the stall, the next customer turns up this soon. */
     idleGap: 3,
