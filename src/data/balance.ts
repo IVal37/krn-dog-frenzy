@@ -119,7 +119,7 @@ export const BALANCE = {
       { customers: 6, gap: 42 },
     ],
     /** The second and third customers come sooner than the rest, so that the night gets going. Shares of the usual gap. */
-    start: [0.4, 0.7],
+    start: [0.26, 0.62],
     /** Closers need both this day and this rank. */
     closerDay: 3,
     closerRank: 2,
