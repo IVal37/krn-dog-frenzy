@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/data/balance';
 import { customer } from '../src/data/customers';
 import { festivalOn } from '../src/data/festivals';
-import { AFTERWARDS, ANYBODY, endingOf, ENDINGS, endingSlot, HINTS, rewardsOf, HUMS, STORIES, STRANGER, THANKS, USUAL, VIKTOR } from '../src/data/stories';
+import { AFTERWARDS, ANYBODY, endingOf, ENDINGS, endingSlot, HINTS, rewardsOf, HUMS, STORIES, STRANGER, TOLD, THANKS, USUAL, VIKTOR } from '../src/data/stories';
 import { unlockedItems } from '../src/data/unlocks';
 import { newsFor } from '../src/logic/news';
 import { unlockedCustomers } from '../src/logic/progress';
@@ -74,7 +74,7 @@ describe('stories', () => {
 
   it('all have endings, lines short enough to read, and people who exist', () => {
     const cuts = Object.values(CUTSCENES) as Cutscene[];
-    for (const c of cuts) expect(customer(c.who).id).toBe(c.who);
+    for (const c of cuts) if (c.who) expect(customer(c.who).id).toBe(c.who);
     for (const { own } of Object.values(HINTS)) for (const id of Object.keys(own)) expect(customer(id).id).toBe(id);
     const said = [...cuts.flatMap((c) => c.shots.flatMap((s) => s.say ?? [])), ...Object.values(HINTS).flatMap((h) => [...Object.values(h.own), ...h.any]), ...STORIES.flatMap((s) => s.lines), ...Object.values(HUMS), ...Object.values(THANKS).flat(), ...ANYBODY, STRANGER.order, ...[STRANGER.hint, STRANGER.right, STRANGER.wrong].flat(), ...Object.values(VIKTOR).flat(), ...Object.values(AFTERWARDS).flat()];
     for (const line of said) expect(line.length, line).toBeLessThanOrEqual(60);
@@ -154,8 +154,8 @@ describe('stories', () => {
   });
 
   it('all leave a stamp and something that can’t be had any other way', () => {
-    expect(page('stories').entries).toEqual(STORIES.map((s) => s.id));
-    for (const { id } of STORIES) for (const slot of ENDINGS[id]) {
+    expect(page('stories').entries).toEqual(TOLD.map((s) => s.id));
+    for (const { id } of TOLD) for (const slot of ENDINGS[id]) {
       const at = slot === 'other' ? 'minji' : slot;
       expect(endingSlot(id, at)).toBe(slot);
       expect(rewardsOf(id, at, 'Minji').length, `${id} ${at}`).toBeGreaterThan(0);

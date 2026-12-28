@@ -1,4 +1,4 @@
-import type { StationId } from '../app';
+import type { Sign, StationId } from '../app';
 import { BOOSTS } from '../data/boosts';
 import { drinkLines, drinkName, servesDrinks } from '../data/drinks';
 import { FESTIVALS } from '../data/festivals';
@@ -15,6 +15,7 @@ import { hasBoost, specialOf } from '../logic/perks';
 import { fillingsOn } from '../logic/tickets';
 import { drinkMarks } from '../logic/drinks';
 import { HOME } from '../logic/tutorial';
+import { customer } from '../data/customers';
 import { iconUrl } from '../render/food';
 import type { Paper } from '../render/handoff';
 import { napkinPicture } from './napkin';
@@ -166,8 +167,14 @@ export class Hud {
     this.muteBtn.title = `${muted ? 'Turn sound on' : 'Turn sound off'} (M)`;
   }
 
-  toast(message: string): void {
-    this.toastEl.textContent = message;
+  /** Pictures instead of words. */
+  show(words: string, signs: Sign[]): void {
+    this.toast('', h('span', { class: 'signs', role: 'img', 'aria-label': words }, ...signs.map((s) =>
+      'item' in s ? h('img', { src: iconUrl(s.item), alt: '' }) : 'picture' in s ? picture(s.picture, 48) : 'face' in s ? portrait(customer(s.face).look) : h('b', {}, s.text))));
+  }
+
+  toast(message: string, signs?: HTMLElement): void {
+    this.toastEl.replaceChildren(signs ?? message);
     this.toastEl.classList.add('show');
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 2200);

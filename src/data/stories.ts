@@ -2,10 +2,12 @@ import type { Ticket } from '../logic/tickets';
 import { BALANCE } from './balance';
 
 /** A story, and what is left on the counter in it: a humming parcel, a napkin with a drawing on it, or an envelope of money. */
-export type StoryId = 'parcel' | 'napkin' | 'bribe';
+export type KeepsakeId = 'parcel' | 'napkin' | 'bribe';
+/** The shop is a story too: whoever had it before, and what they left behind in it. It is told in `fixup.ts`. */
+export type StoryId = KeepsakeId | 'shop';
 
 export interface Story {
-  id: StoryId;
+  id: KeepsakeId;
   /** What the stamp book calls it. */
   name: string;
   /** The earliest night it can begin, and who has to have been to the stall by then. */
@@ -24,7 +26,9 @@ export const STORIES: Story[] = [
   { id: 'napkin', name: 'The usual', day: 6, met: ['omar'], needs: [], who: 'omar', lines: ['I dug this up, right under your stall.', 'It’s somebody’s usual order. It must be years old.'] },
   { id: 'bribe', name: 'Ruby’s envelope', day: 12, met: ['viktor', 'ruby'], needs: ['viktor'], who: 'ruby', lines: ['Viktor eats here tonight. My second husband, darling.', 'Burn his dog, and this is yours.'] },
 ];
-export const story = (id: StoryId): Story => STORIES.find((s) => s.id === id)!;
+export const story = (id: KeepsakeId): Story => STORIES.find((s) => s.id === id)!;
+/** Every story in the order of the stamp book. */
+export const TOLD: { id: StoryId; name: string }[] = [{ id: 'shop', name: 'The old shop' }, ...STORIES];
 
 /** Who the parcel is for, and what everybody else makes of it once they have ordered. */
 export const OWNER = 'dae';
@@ -44,7 +48,7 @@ export const THANKS: Record<string, string[]> = {
 };
 export const ANYBODY = ['For me? Well, if you’re sure…'];
 /** What people say when they are held out something that isn't for them, which points to whoever it is for. */
-export const HINTS: Record<StoryId, { own: Record<string, string>; any: string[] }> = {
+export const HINTS: Record<KeepsakeId, { own: Record<string, string>; any: string[] }> = {
   parcel: {
     own: {
       minji: 'Not mine! The boy with the headphones, maybe?',
@@ -57,8 +61,8 @@ export const HINTS: Record<StoryId, { own: Record<string, string>; any: string[]
     any: ['Not mine. Isn’t there a boy who lives in headphones?', 'No, but I’ve seen who hums that. Big headphones.', 'Not me. Who never takes his headphones off?'],
   },
   napkin: {
-    own: { omar: 'I only dug it up! Some old man drew it, I’d say.', harabeoji: 'I’m old, but not that old. Try the green hat.' },
-    any: ['Not mine. Doesn’t somebody just ask for “the usual”?', 'I can’t draw. Wasn’t there an old man in a green hat?', 'Not my order. Somebody with a long white beard?'],
+    own: { omar: 'I only dug it up! It’s been down there for years.', harabeoji: 'Not mine. But I’ve had one of those, years ago.' },
+    any: ['Not mine. Doesn’t somebody just ask for “the usual”?', 'I can’t draw. Nice hat in the corner, though!', 'Not my order. Is that a little green hat?'],
   },
   bribe: {
     own: { ruby: 'Put that away, darling! It’s about Viktor.' },
@@ -66,14 +70,16 @@ export const HINTS: Record<StoryId, { own: Record<string, string>; any: string[]
   },
 };
 /** `n` is anything that differs between customers, so that they don't all say the same. */
-export const hintFrom = (id: StoryId, who: string, n: number): string => HINTS[id].own[who] ?? HINTS[id].any[n % HINTS[id].any.length];
+export const hintFrom = (id: KeepsakeId, who: string, n: number): string => HINTS[id].own[who] ?? HINTS[id].any[n % HINTS[id].any.length];
 
 /** Whoever used to run the stall, and what they always had. It can be made from the day the napkin turns up. */
 export const USUAL: Ticket = { top: 'mozzarella', bottom: 'sausage', batter: 'classic', coating: 'potato', fry: 'golden', finish: ['sugar', 'mustard', 'parmesan'] };
 export const STRANGER = {
   order: 'The usual, please.',
-  hint: ['You don’t know it? I drew it for somebody once.', 'On a napkin, I think.'],
-  right: ['That’s it. That’s exactly how I used to make them.', 'This was my stall, you know.'],
+  hint: ['Don’t you know what it is?'],
+  /** If he is asked again. */
+  again: ['Oh. I thought I’d left it lying around.'],
+  right: ['That’s it. Just how it used to be.'],
   wrong: ['Close. But that isn’t the usual.', 'I’ll try you again another night.'],
 };
 export const VIKTOR = {
@@ -90,8 +96,9 @@ function write(id: StoryId, at: string, name: string): Omit<Ending, 'id' | 'at'>
     ? { title: 'Lost beat box found', text: 'Dae says the stall has the best ears in the market.', who: [OWNER], pay: 15 }
     : { title: 'Who has the humming box?', text: `${name} was seen carrying it home. Dae is still looking for his.`, who: [at] };
   if (id === 'napkin') return at === 'right'
-    ? { title: 'Old owner comes back', text: 'He asked for the usual, and he got it. “It’s in good hands,” he said.', who: ['stranger'], pay: 25 }
+    ? { title: 'Somebody knew his usual', text: 'A stranger in a green hat got just what he wanted. “It’s in good hands,” he said.', who: ['stranger'], pay: 25 }
     : { title: 'Stranger leaves hungry', text: 'Nobody could make him his usual. He says he will be back.', who: ['stranger'] };
+  if (id === 'shop') return { title: 'The old shop shines again', text: 'After years in the dark, the first corn dog shop on the street is whole.', who: ['stranger'], pay: 50 };
   return at === 'burnt'
     ? { title: 'Viktor served charcoal', text: 'Madame Ruby could be heard laughing from across the street.', who: ['ruby', 'viktor'], pay: 30 }
     : at === 'told'
@@ -100,7 +107,7 @@ function write(id: StoryId, at: string, name: string): Omit<Ending, 'id' | 'at'>
 }
 
 /** Every way a story can end, in the order the stamp book shows them. The parcel ends with whoever has it. */
-export const ENDINGS: Record<StoryId, string[]> = { parcel: [OWNER, 'other'], napkin: ['right'], bribe: ['burnt', 'fair', 'told'] };
+export const ENDINGS: Record<StoryId, string[]> = { parcel: [OWNER, 'other'], napkin: ['right'], bribe: ['burnt', 'fair', 'told'], shop: ['whole'] };
 /** Which of those an ending was, or null while the story is still going. */
 export const endingSlot = (id: StoryId, at: string): string | null => (id === 'parcel' && at !== 'held' ? (at === OWNER ? OWNER : 'other') : ENDINGS[id].includes(at) ? at : null);
 
@@ -109,7 +116,7 @@ export const endingSlot = (id: StoryId, at: string): string | null => (id === 'p
  * had any other way, as well as its stamp. `who` is somebody it is about.
  */
 export type Reward =
-  | { kind: 'song' | 'recipe' | 'sign'; name: string; text: string }
+  | { kind: 'song' | 'recipe' | 'sign' | 'photo'; name: string; text: string }
   | { kind: 'friend' | 'foe' | 'away' | 'hum'; who: string; name: string; text: string };
 export function rewardsOf(id: StoryId, at: string, name: string): Reward[] {
   const { friend, ally, foe, away } = BALANCE.stories;
@@ -119,8 +126,9 @@ export function rewardsOf(id: StoryId, at: string, name: string): Reward[] {
     ? [{ kind: 'song', name: 'Dae’s song', text: 'Made with his beat box. It’s yours to play' }]
     : [{ kind: 'hum', who: at, name: `${name} hums`, text: 'You’ll hear it whenever they visit' }];
   if (id === 'napkin') return at === 'right'
-    ? [{ kind: 'recipe', name: 'The Old Owner’s Usual', text: 'The best special there is' }, { kind: 'sign', name: 'The first sign', text: 'Hang it up under Decorate' }]
+    ? [{ kind: 'recipe', name: 'The Usual', text: 'The best special there is' }, { kind: 'sign', name: 'The first sign', text: 'Hang it up under Decorate' }]
     : [];
+  if (id === 'shop') return [{ kind: 'photo', name: 'His photograph', text: `On your wall. Customers wait ${Math.round((BALANCE.stories.photo - 1) * 100)}% longer, for good` }];
   return at === 'burnt'
     ? [friendly('ruby', 'Madame Ruby', friend), { kind: 'away', who: 'viktor', name: 'Viktor', text: `Stays away for ${away} nights` }]
     : [friendly('viktor', 'Viktor', at === 'told' ? ally : friend), friendly('ruby', 'Madame Ruby', foe)];

@@ -1,106 +1,116 @@
 import type { StallLook } from '../data/decor';
 import { drawCharms } from './charms';
 import { COUNTER_TOP, drawAwning, drawBuddy, drawCounter, drawLights, oldSign, signBulbs, signColor, signCrown } from './decor';
-import { box, H, neon, noise, PINK, TEAL, W } from './draw';
+import { box, DISPLAY, H, INK, mix, neon, W } from './draw';
 import type { Ctx } from './draw';
 import { drawBackAlley } from './backalley';
 import type { Power } from './backalley';
-import { drawTable } from './table';
+import { down } from './paint';
+import { neglectFront, paintFront, paintKitchen, wearBench, wearCounter } from './room';
+import type { Room } from './room';
+import { drawTable, TABLE } from './table';
 
 export const COUNTER_Y = COUNTER_TOP;
 
-let worn: { look: StallLook; charms: string[] } = { look: {}, charms: [] };
-/** Puts up the player's decorations. */
-export function dress(look: StallLook, charms: string[]): void {
-  worn = { look: { ...look }, charms: [...charms] };
-  cache.delete('street');
-}
+let room: Room = { stage: 0, has: [], look: {}, charms: [], photo: false };
+/** Shows the shop as it is now, with the player's decorations up. */
+export function dress(now: Room): void { room = now; }
+export const roomNow = (): Room => room;
 
-/** Backgrounds never change, so each is painted once and reused. */
-const cache = new Map<string, HTMLCanvasElement>();
+/** Backgrounds hardly ever change, so each is painted once and kept until something in it does. */
+const cache = new Map<string, { of: string; canvas: HTMLCanvasElement }>();
 let cachedScale = 0;
+export type Place = 'street' | 'kitchen' | 'table' | 'alley';
 
-export function backdrop(ctx: Ctx, name: 'street' | 'kitchen' | 'table' | 'alley', scale: number, power?: Power): void {
+function kept(name: string, of: string, scale: number, paint: (ctx: Ctx) => void): HTMLCanvasElement {
   if (scale !== cachedScale) { cache.clear(); cachedScale = scale; }
-  // The alley is kept once for each set of lights that work.
-  const key = power ? `${name}${power.sign}${power.street}` : name;
-  let canvas = cache.get(key);
-  if (!canvas) {
-    canvas = document.createElement('canvas');
-    canvas.width = Math.ceil(W * scale);
-    canvas.height = Math.ceil(H * scale);
-    const c = canvas.getContext('2d')!;
-    c.scale(scale, scale);
-    if (name === 'street') drawStall(c, worn.look, worn.charms); else if (name === 'table') drawTable(c, tiles); else if (name === 'alley') drawBackAlley(c, power); else kitchen(c);
-    cache.set(key, canvas);
-  }
+  const had = cache.get(name);
+  if (had?.of === of) return had.canvas;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(W * scale); canvas.height = Math.ceil(H * scale);
+  const c = canvas.getContext('2d')!;
+  c.scale(scale, scale);
+  paint(c);
+  cache.set(name, { of, canvas });
+  return canvas;
+}
+/** What is seen past the counter. Trying on decorations doesn't change it, so it is kept by itself. */
+const front = (r: Room, scale: number): HTMLCanvasElement =>
+  kept('front', [r.stage, r.photo, r.has.filter((id) => id === 'chime' || id === 'stools'), r.stage > 2 && r.look.sign].join(), scale, (c) => paintFront(c, r));
+
+export function backdrop(ctx: Ctx, name: Place, scale: number, power?: Power): void {
+  const { look, charms } = room;
+  const canvas = name === 'alley' ? kept(`alley${power?.sign}${power?.street}`, '', scale, (c) => drawBackAlley(c, power))
+    : name === 'street' ? kept(name, JSON.stringify(room), scale, (c) => { c.drawImage(front(room, scale), 0, 0, W, H); decorate(c, look, charms, room.stage); })
+    : kept(name, JSON.stringify({ ...room, charms: 0 }), scale, name === 'table' ? table : kitchen);
   ctx.drawImage(canvas, 0, 0, W, H);
 }
 export const clearBackdrops = (): void => cache.clear();
 
-function sign(ctx: Ctx, s: string, x: number, y: number, w: number, h: number, size: number, color: string, vertical = false): void {
+/** The whole room in any state, for a cutscene. It isn't kept. */
+export function paintRoom(r: Room, scale: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(W * scale); canvas.height = Math.ceil(H * scale);
+  const c = canvas.getContext('2d')!;
+  c.scale(scale, scale);
+  if (scale === cachedScale) c.drawImage(front(r, scale), 0, 0, W, H); else paintFront(c, r);
+  // Nobody has hung anything up yet when it is found.
+  if (r.found) { drawCounter(c, undefined, W, H); wearCounter(c, 0); neglectFront(c); } else decorate(c, r.look, r.charms, r.stage);
+  return canvas;
+}
+
+function sign(ctx: Ctx, s: string, x: number, y: number, w: number, h: number, size: number, color: string, dead: string): void {
   box(ctx, { x, y, w, h }, 10, '#0a0b26');
   ctx.save();
   ctx.shadowColor = color; ctx.shadowBlur = 18;
   box(ctx, { x: x + 6, y: y + 6, w: w - 12, h: h - 12 }, 7, undefined, color, 3);
   ctx.restore();
-  if (vertical) [...s].forEach((ch, i, all) => neon(ctx, ch, x + w / 2, y + (h / all.length) * (i + 0.5), size, color));
-  else neon(ctx, s, x + w / 2, y + h / 2 + 2, size, color);
+  neon(ctx, s, x + w / 2, y + h / 2 + 2, size, color);
+  if (!dead) return;
+  // The letters that have gone. Each is where it would be in the whole name.
+  ctx.save(); ctx.font = `400 ${size}px ${DISPLAY}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const from = x + w / 2 - ctx.measureText(s).width / 2;
+  [...s].forEach((ch, i) => {
+    if (!dead.includes(String.fromCharCode(97 + i))) return;
+    const at = from + ctx.measureText(s.slice(0, i)).width, wide = ctx.measureText(ch).width;
+    ctx.fillStyle = '#0a0b26'; ctx.fillRect(at - 1, y + 12, wide + 1, h - 24);
+    ctx.fillStyle = mix(color, INK, 0.66); ctx.fillText(ch, at, y + h / 2 + 2);
+  });
+  ctx.restore();
 }
 
-/** The view over the counter, dressed up. The shop draws this too, as a preview. */
-export function drawStall(ctx: Ctx, look: StallLook, charms: string[]): void {
-  const sky = ctx.createLinearGradient(0, 0, 0, COUNTER_Y);
-  sky.addColorStop(0, '#090b2a'); sky.addColorStop(0.6, '#1c1650'); sky.addColorStop(1, '#4a1f63');
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-
-  for (let layer = 0; layer < 2; layer++) {
-    let x = -20 - layer * 30;
-    for (let i = 0; x < W; i++) {
-      const n = i + layer * 50;
-      const w = 90 + noise(n) * 90;
-      const top = 130 + layer * 60 + noise(n + 9) * 120;
-      ctx.fillStyle = layer ? '#0f1136' : '#17174a';
-      ctx.fillRect(x, top, w - 6, COUNTER_Y - top);
-      for (let wy = top + 16; wy < COUNTER_Y - 40; wy += 26)
-        for (let wx = x + 12; wx < x + w - 24; wx += 24) {
-          const lit = noise(Math.floor(wx * 3 + wy * 7));
-          if (lit > 0.68) {
-            ctx.fillStyle = lit > 0.9 ? 'rgba(46,230,214,.45)' : lit > 0.8 ? 'rgba(255,79,154,.4)' : 'rgba(255,205,120,.45)';
-            ctx.fillRect(wx, wy, 11, 14);
-          }
-        }
-      x += w;
-    }
-  }
+/** Everything that hangs up or stands on the counter. */
+function decorate(ctx: Ctx, look: StallLook, charms: string[], stage: number): void {
   // The lights and signs hang from the awning when there is one.
   const drop = drawAwning(ctx, look.awning);
   const color = signColor(look);
-  sign(ctx, '야시장', 34, 168, 66, 210, 46, PINK, true);
-  sign(ctx, '핫도그', 912, 158, 66, 210, 46, TEAL, true);
   const y = 126 + drop * 0.35;
   const line = 104 + drop * 0.7;
-  drawLights(ctx, look.lights, line);
-  if (look.sign === 'sign_old') oldSign(ctx, 296, y, 418, 72); else sign(ctx, 'KRN DOG FRENZY', 296, y, 418, 72, 40, color);
+  drawLights(ctx, look.lights, line, stage === 0);
+  if (look.sign === 'sign_old') oldSign(ctx, 296, y, 418, 72); else sign(ctx, 'KRN DOG FRENZY', 296, y, 418, 72, 40, color, stage || look.sign ? '' : 'cgm');
   if (look.sign === 'sign_gold') signBulbs(ctx, 296, y, 418, 72);
   if (look.sign === 'sign_crown') signCrown(ctx, 505, y + 4);
   drawCharms(ctx, charms, line);
   drawCounter(ctx, look.counter, W, H);
+  if (!look.counter) wearCounter(ctx, stage);
   if (look.buddy) drawBuddy(ctx, look.buddy, 948, 644, 0.98);
 }
 
-/** The tiled wall behind the counters. */
-function tiles(ctx: Ctx): void {
-  const wall = ctx.createLinearGradient(0, 0, 0, 260);
-  wall.addColorStop(0, '#0d0f34'); wall.addColorStop(1, '#241b5a');
-  ctx.fillStyle = wall; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(130,120,255,.13)'; ctx.lineWidth = 2;
-  for (let y = 100; y < 300; y += 28)
-    for (let x = ((y / 28) % 2 | 0) * 38 - 40; x < W; x += 76) ctx.strokeRect(x, y, 76, 28);
+/** The view over the counter, dressed up, for the shop to show. `whole` has the shop round it, and without that there is only the night. */
+export function drawStall(ctx: Ctx, look: StallLook, charms: string[], whole = false): void {
+  if (whole) ctx.drawImage(front({ ...room, look }, cachedScale || 1), 0, 0, W, H);
+  else { ctx.fillStyle = down(ctx, 90, COUNTER_Y, '#14123c', '#3a2068', '#6a2f78'); ctx.fillRect(0, 0, W, H); }
+  decorate(ctx, look, charms, whole ? room.stage : 2);
+}
+
+const wall = (ctx: Ctx): void => paintKitchen(ctx, room, (c, y) => drawLights(c, room.look.lights, y));
+function table(ctx: Ctx): void {
+  drawTable(ctx, wall);
+  wearBench(ctx, room.stage, TABLE.back, TABLE.front);
 }
 
 function kitchen(ctx: Ctx): void {
-  tiles(ctx);
+  wall(ctx);
   // Stainless steel, a grey no dog has, so the food stands out.
   const bench = ctx.createLinearGradient(0, 210, 0, H);
   bench.addColorStop(0, '#98a1ba'); bench.addColorStop(0.35, '#7c849f'); bench.addColorStop(0.7, '#5b627d'); bench.addColorStop(1, '#3d4360');
@@ -108,8 +118,6 @@ function kitchen(ctx: Ctx): void {
   const lamp = ctx.createRadialGradient(520, 340, 40, 520, 340, 480);
   lamp.addColorStop(0, 'rgba(225,232,255,.28)'); lamp.addColorStop(1, 'rgba(225,232,255,0)');
   ctx.fillStyle = lamp; ctx.fillRect(0, 210, W, H - 210);
-  ctx.save();
-  ctx.shadowColor = PINK; ctx.shadowBlur = 20;
-  ctx.fillStyle = '#ffb3d1'; ctx.fillRect(0, 206, W, 4);
-  ctx.restore();
+  wearBench(ctx, room.stage, 210, H);
+  ctx.fillStyle = INK; ctx.fillRect(0, 207, W, 3);
 }

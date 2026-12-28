@@ -96,7 +96,7 @@ export function drawWarmer(ctx: Ctx, app: App, lit: boolean): void {
     if (app.flying === o) return;
     const { at: s, scale } = warmSpot(i, dogs.length);
     ctx.save();
-    if (app.bench.why(o)) ctx.globalAlpha = 0.45;
+    if (app.bench.shut(o)) ctx.globalAlpha = 0.45;
     drawDog(ctx, o.dog, s.x, s.y, scale * roomFor(o.dog));
     drawNumber(ctx, app, o, s.x - 12 - scale * 210, s.y);
     ctx.restore();

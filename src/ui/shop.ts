@@ -24,6 +24,8 @@ import { iconUrl } from '../render/food';
 import { picture, symbol } from '../render/icons';
 import type { PictureId } from '../render/icons';
 import { drawStall } from '../render/scene';
+import { STAGES } from '../data/fixup';
+import { stageOf, toNext } from '../logic/fixup';
 import { h, money } from './h';
 import { bonusPills, bookScreen, ticketRow } from './book';
 import { decorPicture, dogPicture } from './pictures';
@@ -132,6 +134,7 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
   const starText = star && (star.fresh ? 'A new closer is on the way, with an order you have never made before.' : `${star.who.name} is back.`) + (news && (!star.fresh || ['pair', 'xl'].includes(star.brings)) ? ` ${news.text}` : '');
 
   const paintTop = () => {
+    paintFixing();
     cash.textContent = money(save.money);
     const { people, closer, critic } = crowdFor(save);
     crowd.setAttribute('aria-label', `${people} customers tonight${critic ? ', one a critic' : ''}${closer ? ', the last one a closer' : ''}`);
@@ -216,7 +219,7 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
       if (!id) { card.replaceChildren(picture('specials', 110), h('h3', {}, 'Nothing on the board'), h('p', {}, 'Pick a recipe and at least two customers will order it. It costs nothing, and you can change it every evening.')); return; }
       const up = save.special === id;
       card.replaceChildren(dogPicture(recipeTicket(id), 250, 84), h('h3', {}, RECIPES[id].name),
-        h('p', { class: 'from' }, portrait(customer(id).look), id === 'stranger' ? 'From the old owner' : `From ${customer(id).name}`), ticketRow(recipeTicket(id)), ...bonusPills(id),
+        h('p', { class: 'from' }, portrait(customer(id).look), id === 'stranger' ? 'From a stranger' : `From ${customer(id).name}`), ticketRow(recipeTicket(id)), ...bonusPills(id),
         h('p', { class: up ? 'done' : 'fine' }, up ? 'On the board tomorrow. Tap it again to take it down.' : 'Tap it to put it on the board.'));
     };
     const tiles = save.recipes.map((id) => tile(shown, on, all, {
@@ -249,7 +252,7 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
       const ctx = view.getContext('2d')!;
       const k = (W * 2) / FRONT;
       ctx.setTransform(k, 0, 0, k, 0, -97 * k);
-      drawStall(ctx, trying ?? save.wearing, hanging ?? save.charms);
+      drawStall(ctx, trying ?? save.wearing, hanging ?? save.charms, true);
     };
     const all = () => { trying = hanging = null; paintTop(); paintView(); tiles.forEach((t) => t.refresh()); };
 
@@ -369,6 +372,14 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
   const guide = over('guide');
   const book = over('book');
   const album = h('button', { class: 'album', onclick: () => book(true), 'aria-label': 'Stamp book', title: 'Stamp book (press B)' }, picture('book', 40));
+  // How far along the shop is, a notch for each state it has still to reach.
+  const fixing = h('span', { class: 'fixing', role: 'img' });
+  const paintFixing = () => {
+    const stage = stageOf(save), { part, left } = toNext(save);
+    fixing.replaceChildren(...STAGES.slice(1).map((_, i) => h('i', { class: i < stage ? 'full' : '' }, h('b', { style: `width:${i < stage ? 100 : i === stage ? part * 100 : 0}%` }))));
+    const say = left ? `${STAGES[stage].name}. ${left} more for ${STAGES[stage + 1].name}` : STAGES[stage].name;
+    fixing.setAttribute('aria-label', `The shop: ${say}`); fixing.title = say;
+  };
   const till = h('span', { class: 'till' }, picture('coin', 40), cash);
   const start = h('button', { class: 'main', onclick: on.open, 'aria-label': `Open for day ${save.day}${fest ? `, ${fest.name}` : ''}` }, symbol('play', 30), `Day ${save.day}`, fest && picture(fest.id, 34));
   // What to expect, on every tab, so that anything bought for one night can be bought for a reason.
@@ -378,7 +389,7 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
     star && !fest && !twist ? portrait(star.who.look) : news && !fest && !twist ? h('img', { src: iconUrl(news.icon), alt: '', width: 42, height: 42 }) : picture(fest?.id ?? twist?.id ?? 'tonight', 42),
     h('span', {}, h('small', {}, 'Tomorrow'), h('b', {}, line), craving ? h('em', {}, item(craving).name) : h('em', {}, gain)));
   const shop = h('div', { class: 'sheet wide shop-sheet' },
-    h('div', { class: 'shop-top' }, h('h2', {}, 'Shop'), nav, till, album, ask),
+    h('div', { class: 'shop-top' }, h('h2', {}, 'Shop', fixing), nav, till, album, ask),
     body,
     h('div', { class: 'row' },
       start,

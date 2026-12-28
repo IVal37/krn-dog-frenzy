@@ -8,6 +8,7 @@ import type { Carrier, Landing } from './render/drops';
 import type { TrashBin } from './render/trash';
 import type { Effects } from './render/effects';
 import type { Ctx, Point, Rect } from './render/draw';
+import type { PictureId } from './render/icons';
 import type { Cue } from './render/pointers';
 
 /** In the order that a dog goes through them. `prep` is the Build station, where raw dogs are put together, and `finish` is where fried ones get everything that goes on top. */
@@ -53,9 +54,18 @@ export interface App {
   /** Stops everything for a few seconds of story, and then carries on from exactly where it was. */
   cutscene(id: CutsceneId, then: () => void): void;
   toast(message: string): void;
+  /** Says no without a word: a soft sound, and what is being worked on shakes its head. */
+  refuse(): void;
+  /** How far it is to the side while it does. */
+  readonly sway: number;
+  /** Shows a picture or two of what is needed. The words are for screen readers. */
+  sign(words: string, ...signs: Sign[]): void;
   /** False, with a message to the player, when the tutorial wants something else first. */
   guard(act: Act): boolean;
 }
+
+/** Something in a little pop-up: an ingredient or part of a drink, one of the pictures, a customer's face, or a number. */
+export type Sign = { item: string } | { picture: PictureId } | { face: string } | { text: string };
 
 export interface Station {
   enter?(): void;

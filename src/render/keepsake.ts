@@ -2,6 +2,7 @@ import type { StoryId } from '../data/stories';
 import { at, form, oval, rod, rr, shine, stamp } from './art';
 import { AMBER, CREAM, DISPLAY, INK, text } from './draw';
 import type { Ctx } from './draw';
+import { drawHat } from './room';
 
 const PAINT: Record<StoryId, (ctx: Ctx) => void> = {
   // A box with holes in it, tied up, and an ear on the label where a name should be.
@@ -21,6 +22,12 @@ const PAINT: Record<StoryId, (ctx: Ctx) => void> = {
       rod(ctx, 'M8 8a7 7 0 1 0 6-9', 'rgba(150,98,48,.45)', 2);
       at(ctx, -3, 0, 1, -0.3, () => { rod(ctx, 'M9 0H18', '#8a5a2b', 2.4); form(ctx, rr(-13, -5.5, 23, 11, 5.5), '#e2a24d', { line: 1.6, warm: true }); rod(ctx, 'M-9-2L-6 3L-3-3L0 3L3-3L6 3', '#e0b020', 2); });
     });
+  },
+  // The envelope that started it all, sealed with a green hat.
+  shop(ctx) {
+    form(ctx, rr(-24, -15, 48, 32, 2.5), '#e9d9b4', { warm: true });
+    form(ctx, 'M-24-14L0 6L24-14z', '#f6ead0', { line: 1.6 });
+    form(ctx, oval(0, 4, 8.5), '#b8385a', { line: 1.4 }); drawHat(ctx, 0, 5.4, 0.2);
   },
   bribe(ctx) {
     form(ctx, rr(-23, -15, 46, 32, 3), '#b3173f');

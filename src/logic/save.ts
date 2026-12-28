@@ -13,7 +13,9 @@ import { newCats, parseCats } from './cats';
 import type { Cats } from './cats';
 import { settle } from './tale';
 import type { Tales } from './tale';
-import { STORIES } from '../data/stories';
+import { TOLD } from '../data/stories';
+import type { Stage } from '../data/fixup';
+import { stageOf } from './fixup';
 
 export interface Save {
   v: 1;
@@ -50,13 +52,15 @@ export interface Save {
   heard: Record<string, number>;
   /** How far each story has got. A missing one hasn't begun. */
   tales: Tales;
+  /** The last state of the shop that has been shown off. */
+  fixed: Stage;
   book: Book;
 }
 
 export const newSave = (): Save => ({
   v: 1, day: 1, rank: 1, points: 0, money: 0, served: 0, stars: {}, upgrades: [],
   decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], cats: newCats(), toured: false,
-  seen: [], recipes: [], special: null, closers: [], heard: {}, tales: {}, book: newBook(),
+  seen: [], recipes: [], special: null, closers: [], heard: {}, tales: {}, fixed: 0, book: newBook(),
 });
 
 const KEY = 'krn-dog-frenzy';
@@ -83,7 +87,7 @@ function parseBook(v: unknown): Book {
 function parseTales(v: unknown): Tales {
   const all = (v && typeof v === 'object' ? v : {}) as Tales;
   const out: Tales = {};
-  for (const { id } of STORIES) {
+  for (const { id } of TOLD) {
     const t = all[id];
     if (t && typeof t.at === 'string' && num(t.day, 1)) out[id] = { at: t.at, day: t.day };
   }
@@ -129,6 +133,8 @@ export function parseSave(text: string | null): Save | null {
       money: d.money + upgrades.reduce((sum, id) => sum + (RETIRED[id] ?? 0), 0),
     };
     settle(save);
+    // A shop from before there was anything to put right starts as good as it has earned.
+    save.fixed = num(d.fixed, 0) ? Math.min(d.fixed, stageOf(save)) as Stage : stageOf(save);
     return save;
   } catch {
     return null;

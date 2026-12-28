@@ -15,7 +15,8 @@ import type { Landing } from '../render/drops';
 import { IN_PILE } from '../render/food';
 import { middle } from '../render/pointers';
 import type { Cue } from '../render/pointers';
-import { backdrop } from '../render/scene';
+import { kitchenAir } from '../render/room';
+import { backdrop, roomNow } from '../render/scene';
 import { Board } from './board';
 import { drawMat, drawOnTable, drawScoop, row, ROWS, standing } from '../render/table';
 import { areaAt, BINS, drawBinArea, drawEmpty, drawGap, drawWarmer, mapRect, warmAt, warmLanding } from './common';
@@ -102,7 +103,8 @@ export class TableStation implements Station {
     }
   }
 
-  private no(message: string): void { this.app.toast(message); this.app.sound.no(); }
+  /** Shows what has to go on first. */
+  private need(id: string): void { this.app.sign(`${item(id).name} first`, { item: id }); this.app.refuse(); }
 
   down(p: Point): void {
     this.sync();
@@ -112,12 +114,11 @@ export class TableStation implements Station {
     const waiting = this.fried ? warmAt(app, p) : undefined;
     if (waiting) {
       const from = warmLanding(app, waiting);
-      const no = app.bench.put(waiting);
-      if (no) this.no(no); else { app.select(waiting); app.sound.pop(); this.sync(); if (from) app.fly(waiting, 'none', from); }
+      if (!app.bench.put(waiting)) app.refuse(); else { app.select(waiting); app.sound.pop(); this.sync(); if (from) app.fly(waiting, 'none', from); }
       return;
     }
     const hit = this.bins.find((b) => inside(p, b.r, 3));
-    if (!dog) { if (hit) this.no(this.choosing ? 'Tap a dog first' : this.fried ? 'Nothing to finish yet' : 'Take an order first'); return; }
+    if (!dog) { if (hit) app.refuse(); return; }
     if (hit) { this.pick(hit, p, dog); return; }
     if (this.lift(p, dog)) return;
     board.down(p, dog);
@@ -128,7 +129,7 @@ export class TableStation implements Station {
     if (!app.guard({ do: 'pick', id })) return;
     const { category } = item(id);
     if (category === 'filling') {
-      if (dog.batter) { this.no('Already battered'); return; }
+      if (dog.batter) { app.refuse(); return; }
       board.putAway();
       board.tool = null;
       this.carry = { id, from: p, at: p, off: { x: 0, y: 0 }, size: app.fx.calm ? 1 : IN_PILE, back: false, home: null };
@@ -141,11 +142,11 @@ export class TableStation implements Station {
       return;
     }
     if (category === 'dusting') { if (board.tool !== id) board.lay(id); return; }
-    if (!hasFillings(dog)) { this.no('Fill the skewer first'); return; }
-    if (category === 'coating' && !dog.batter) { this.no('Batter first'); return; }
+    const { ticket } = this.order!;
+    if (!hasFillings(dog)) { this.need(dog.top ? ticket.bottom : ticket.top); return; }
+    if (category === 'coating' && !dog.batter) { this.need(ticket.batter); return; }
     const slot = category as 'batter' | 'coating';
-    if (dog[slot] && dog[slot] !== id) { this.no(`Already has ${item(dog[slot]!).name.toLowerCase()}`); return; }
-    if (category === 'batter' && dog.coating) { this.no('Already coated'); return; }
+    if ((dog[slot] && dog[slot] !== id) || (category === 'batter' && dog.coating)) { app.refuse(); return; }
     // A tap lays its tray out. It can also be dragged to the dog, and goes straight on.
     if (board.tool !== id) board.lay(id);
     this.scoop = { id, from: p, at: p };
@@ -229,7 +230,7 @@ export class TableStation implements Station {
   /** A filling that was tapped hops onto the first free part of the skewer. */
   private add(id: string, dog: Dog): void {
     const slot = slotsOf(dog).find((s) => !dog[s]);
-    if (!slot) { this.no('The skewer is full. Tap a filling to take it off'); return; }
+    if (!slot) { this.app.refuse(); return; }
     const pile = this.bins.find((b) => b.id === id)!;
     this.hops.push({ id, dog, slot, from: standing(id, pile.r), t: 0 });
     if (this.app.fx.calm) this.settle();
@@ -300,11 +301,14 @@ export class TableStation implements Station {
     // Another ticket may have been picked since the last update.
     this.sync();
     backdrop(ctx, 'table', scale);
+    if (!this.app.fx.calm) kitchenAir(ctx, this.app.clock, roomNow());
     for (const { r, category } of this.mats) drawMat(ctx, r, sectionOf(category));
     const { carry } = this;
     for (const { id, r } of this.bins) drawOnTable(ctx, id, r, this.board.tool === id || (carry?.id === id && !carry.back), (carry?.id === id && !carry.home) || this.board.out(id));
     const { dog } = this;
     if (this.fried) drawWarmer(ctx, this.app, this.choosing);
+    ctx.save();
+    ctx.translate(this.app.sway, 0);
     if (dog && this.app.flying === this.order) { this.board.drawBare(ctx, dog); drawBinArea(ctx, this.app, BINS.table, false); } else if (dog) {
       this.board.draw(ctx, dog, { slots: !this.fried, loose: !!carry?.home && !carry.back });
       this.board.drawMap(ctx, dog, MAP_Y);
@@ -314,6 +318,7 @@ export class TableStation implements Station {
       if (this.choosing) drawGap(ctx, CX, CY); else drawEmpty(ctx, this.app.active, CX, CY);
       drawBinArea(ctx, this.app, BINS.table, false);
     }
+    ctx.restore();
     const { scoop } = this;
     if (scoop && Math.hypot(scoop.at.x - scoop.from.x, scoop.at.y - scoop.from.y) > 14) drawScoop(ctx, scoop.id, scoop.at.x, scoop.at.y);
     const piece = (id: string, x: number, y: number, size: number) => {

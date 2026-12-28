@@ -209,6 +209,14 @@ export class Sound {
   bang(): void { this.hiss(0.14, 900, 0.45); this.tone(170, 0, 0.16, 'square', 0.12, 90); this.tone(640, 0.01, 0.2, 'triangle', 0.14, 560); }
   plink(): void { this.tone(1480, 0, 0.09, 'triangle', 0.16, 1100); this.tone(2200, 0.05, 0.07, 'sine', 0.08); }
   scribble(): void { this.hiss(0.07, 1800 + Math.random() * 1500, 0.16); }
+  /** Two soft knocks on a door, and paper sliding over the floor. */
+  knock(): void { for (const at of [0, 0.17]) this.tone(150, at, 0.12, 'sine', 0.4, 90); this.puff(0.55, 0.12, 0.5, 2400, 0.6, 0.16); }
+  /** A key turning, a click, and an old shutter going up. */
+  shutter(): void { this.tone(1700, 0.62, 0.05, 'triangle', 0.1); this.tone(900, 0.95, 0.06, 'triangle', 0.16, 600); for (let i = 0; i < 12; i++) this.puff(1.35 + i * 0.075, 0.01, 0.07, 520 + i * 45, 0.9, 0.24); this.tone(110, 2.28, 0.2, 'sine', 0.3, 70); }
+  /** Three strokes of a broom, and then everything shines. */
+  sweep(): void { for (let i = 0; i < 4; i++) this.puff(0.4 + i * 0.32, 0.08, 0.24, i % 2 ? 2100 : 1700, 0.5, 0.2); [1047, 1319, 1568].forEach((f, i) => this.tone(f, 1.7 + i * 0.09, 0.5, 'sine', 0.12)); }
+  /** A camera. */
+  snap(): void { this.puff(0, 0.005, 0.05, 3000, 0.7, 0.35); this.puff(0.08, 0.005, 0.07, 1800, 0.7, 0.25); [784, 1175].forEach((f, i) => this.tone(f, 0.35 + i * 0.1, 0.5, 'sine', 0.14)); }
   /** What is in the parcel. */
   boxHum(): void { [196, 247, 294].forEach((f, i) => this.tone(f, i * 0.16, 0.42, 'sine', 0.13)); }
   tap(): void { this.tone(520, 0, 0.05, 'triangle', 0.18); }

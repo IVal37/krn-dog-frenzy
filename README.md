@@ -19,6 +19,7 @@ npm run build    # make a version to put online, in dist/
 - `src/data/cats.ts` holds the strays in the alley and what can be bought for them. The rules are in `src/logic/cats.ts`, and `src/alley/` draws the scenes.
 - `src/data/stories.ts` holds the stories. Every story needs an ending in `ENDINGS`, which earns its stamp, and something lasting in `rewardsOf` that can't be had any other way.
 - `src/data/cutscenes.ts` holds the short scenes that play when somebody gets what was meant for them. The stall is paused while one plays. To add one, write its shots there and call `app.cutscene`. Hints from the wrong customers are `HINTS` in `stories.ts`.
+- The shop starts worn out and is put right as things are bought or won for it. `src/data/fixup.ts` holds its states, how many things each takes, and what turns up in it. `src/logic/fixup.ts` works out which it is in, and `src/render/room.ts` paints it, for the counter and the kitchen. The story of whoever had it before starts with the `intro` cutscene and ends with `whole`, once he has had his usual and the shop is in its last state.
 - `src/data/nights.ts`, `recipes.ts`, `extras.ts` and `book.ts` hold the twist nights, the specials, the drinks and sides, and the pages of the stamp book.
 - `src/data/guests.ts` holds the four closers who each introduce something new to order, and when they come.
 - `src/data/` also holds ingredients, customers, the unlock order and shop upgrades.
@@ -33,3 +34,5 @@ While running `npm run dev`, add these to the address to test later parts of the
 - `?rank=1` replays day 1 with the tutorial.
 - `?speed=4` runs the day four times faster, and `?people=4` makes it a short one.
 - `?rank=14&day=14&tales=parcel:minji,bribe:burnt` picks how the stories have ended.
+- `?rank=12&day=12&fix=0` to `&fix=4` shows the shop in each of its states.
+- `?scene=intro` plays a cutscene by itself. The others are `owner`, `ownerWhole`, `whole`, `parcel`, `napkin` and `bribe`.

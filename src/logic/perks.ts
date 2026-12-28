@@ -7,6 +7,7 @@ import { twistOn } from '../data/nights';
 import { RECIPES } from '../data/recipes';
 import type { BonusId } from '../data/recipes';
 import { helpFrom } from './cats';
+import { hasPhoto } from './fixup';
 import type { Save } from './save';
 
 /** Every bonus in force on one day, from upgrades, decorations, gifts, cats, boosts and festivals. */
@@ -36,7 +37,7 @@ export function perksFor(save: Save): Perks {
   const twist = twistOn(save.day);
   const t = twist ? BALANCE.twists[twist.id] : {};
   return {
-    wait: (1 + (upgrade('stools') ? p.stools : 0) + owned('awning') * p.awning + helpFrom(save, 'wait')) * (t.wait ?? 1),
+    wait: (1 + (upgrade('stools') ? p.stools : 0) + owned('awning') * p.awning + helpFrom(save, 'wait')) * (hasPhoto(save) ? BALANCE.stories.photo : 1) * (t.wait ?? 1),
     queue: hasBoost(save, 'samples') ? b.samples : 1,
     tip: (1 + (upgrade('sign') ? p.sign : 0) + owned('lights') * p.lights + save.gifts.length * p.gift + helpFrom(save, 'tip')
       + (hasBoost(save, 'jar') ? b.jar : 0) + (tonight === 'lantern' ? f.lanternTip : 0) + (t.tip ?? 0))

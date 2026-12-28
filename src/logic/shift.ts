@@ -27,7 +27,8 @@ import { addPoints, collectGifts, fryerCount, isRegular, unlockedCustomers, upda
 import type { Save } from './save';
 import { falloff, fryZones, scoreOrder, tipFor } from './scoring';
 import type { Score } from './scoring';
-import { awayFrom, favour, Tale, talesOn } from './tale';
+import { photoDue } from './fixup';
+import { awayFrom, favour, finishShop, Tale, talesOn } from './tale';
 import { catsOvernight } from './cats';
 import { asXl, canMake, cravingOn, itemsOn, makeTicket, pick, recipeTicket, withCraving } from './tickets';
 import type { Rng, Ticket } from './tickets';
@@ -224,6 +225,9 @@ export function planDay(save: Save, rng: Rng = Math.random): Visit[] {
   // A quick start, and room to breathe after it.
   BALANCE.day.start.forEach((share, i) => { if (visits[i + 1]) visits[i + 1].gap *= share; });
   if (festivalOn(day) === 'rain') visits.forEach((v, i) => { if (i) v.gap = i % 2 ? BALANCE.festival.pairGap : gap * 2; });
+  // There is more going on by the time the sixth one comes.
+  const { later } = BALANCE.day;
+  visits.forEach((v, i) => { if (i >= 5 && v.gap !== BALANCE.festival.pairGap) v.gap += later[Math.min(i - 5, later.length - 1)]; });
 
   /** Whether regulars may ask for something. A guest has to introduce it first, and has the night to themselves when they show it off again. */
   const introduced = (what: Brings): boolean => {
@@ -548,6 +552,7 @@ export function closeDay(shift: Shift): DayReport {
   if (night && served.length) book.nights[night] = Math.max(book.nights[night] ?? 0, mean((r) => r.total));
   if (recipe) save.recipes.push(recipe);
   const paper = shift.tale?.bank((id) => customer(id).name) ?? [];
+  if (shift.tale && photoDue(save)) paper.push(finishShop(save));
   const report: DayReport = {
     day: save.day, orders, tips, points,
     average: mean((r) => r.total),

@@ -2,9 +2,9 @@ import '@fontsource/black-han-sans/400.css';
 import '@fontsource/ibm-plex-sans-kr/latin-500.css';
 import '@fontsource/ibm-plex-sans-kr/latin-700.css';
 import './style.css';
-import type { App, DropArea, Station, StationId } from './app';
+import type { App, DropArea, Sign, Station, StationId } from './app';
 import { Sound } from './audio';
-import { Bench, FINISH_THIS, isBoard } from './logic/bench';
+import { Bench, isBoard } from './logic/bench';
 import { marksFor } from './logic/checks';
 import { canFry, hasFillings, isEmpty, rowsFor } from './logic/dog';
 import { mean } from './logic/grid';
@@ -47,7 +47,12 @@ import type { Cue } from './render/pointers';
 import { clearPictures } from './render/icons';
 import type { PictureId } from './render/icons';
 import { festivalOver } from './render/festival';
-import { backdrop, clearBackdrops, dress } from './render/scene';
+import { backdrop, clearBackdrops, dress, paintRoom, roomNow } from './render/scene';
+import type { Room } from './render/room';
+import { streetAir } from './render/room';
+import { fixTo, roomOf, stageOf } from './logic/fixup';
+import { LAST, STAGES } from './data/fixup';
+import type { Stage } from './data/fixup';
 import { idly, warm } from './render/warm';
 import { drinksArt, DrinksStation, SERVED } from './stations/drinks';
 import { FryStation } from './stations/fry';
@@ -65,8 +70,8 @@ import { helloScreen, HAND_MODES, paperScreen, pauseScreen, summaryScreen, title
 import type { HandMode } from './ui/screens';
 import { cutsceneScreen } from './cutscene/screen';
 import { customer } from './data/customers';
-import { CUTSCENES } from './data/cutscenes';
-import type { CutsceneId } from './data/cutscenes';
+import { CUTSCENES, mendedScene } from './data/cutscenes';
+import type { Cutscene, CutsceneId, RoomId } from './data/cutscenes';
 import { voiceOf } from './render/customer';
 import { cornerScreen, foundScreen, joinsCard, presentCard } from './ui/alley';
 import { bookScreen } from './ui/book';
@@ -97,6 +102,8 @@ class Game implements App {
   /** Which dogs are on the boards at Build and Finish. */
   bench!: Bench;
   clock = 0;
+  /** When the player was last told no. */
+  private refused = -9;
   readonly sound = new Sound();
   readonly fx = new Effects();
   readonly trash = new TrashBin();
@@ -196,7 +203,7 @@ class Game implements App {
     void Promise.all([
       document.fonts.load('400 40px "Black Han Sans"', 'KRN 원조 핫도그야시장냥골목밀술라면약국노래방네온만두음식물임대'),
       document.fonts.load('700 18px "IBM Plex Sans KR"'),
-    ]).then(() => { clearBackdrops(); clearPictures(); }, () => {}).then(() => { this.paintAhead(); if (dev.get('alley')) this.evening(); });
+    ]).then(() => { clearBackdrops(); clearPictures(); }, () => {}).then(() => { this.paintAhead(); if (dev.get('alley')) this.evening(); if (dev.has('scene')) this.play(CUTSCENES[dev.get('scene') as CutsceneId] ?? CUTSCENES.intro, () => this.title()); });
     requestAnimationFrame((t) => { this.last = t; this.frame(t); });
   }
 
@@ -211,6 +218,9 @@ class Game implements App {
       const neon = dev.get('neon');
       if (neon && save.cats.home.length) save.cats.neon = NEONS.map((n) => n.id).filter((id) => neon === 'all' || neon.split(',').includes(id));
       settle(save);
+      const fix = dev.get('fix');
+      if (fix) fixTo(save, Math.min(LAST, Number(fix)) as Stage);
+      save.fixed = stageOf(save);
       return save;
     }
     return this.stored() ?? newSave();
@@ -240,15 +250,19 @@ class Game implements App {
     this.quiet();
     // Without storage, the stall lasts as long as the page is open.
     const saved = pretend ? this.save : this.stored() ?? (this.save.day > 1 ? this.save : null);
-    if (saved) dress(saved.wearing, saved.charms);
+    // Somebody new sees what it can become. How it starts is for them to find out.
+    dress(saved ? roomOf(saved) : { stage: 4, has: [], look: {}, charms: [], photo: false });
     this.tune(saved);
     this.show(titleScreen(saved, this.bests, {
-      fresh: () => { this.save = newSave(); this.tune(this.save); this.persist(); this.startDay(); },
+      fresh: () => { this.save = newSave(); this.tune(this.save); this.persist(); this.intro(() => this.startDay()); },
       // Saves from before the stamp book may have earned some already.
       resume: () => { if (saved) this.save = saved; stampAll(this.save); if (strayDue(this.save)) this.evening(); else this.shop(); },
       mode: (id) => this.pickMode(id),
     }));
   }
+
+  /** How it all began. Shown before the first day. */
+  private intro(then: () => void): void { this.play(CUTSCENES.intro, then); }
 
   // Time attack and arcade
 
@@ -299,7 +313,7 @@ class Game implements App {
     this.show(overScreen(report, { score: this.bests[run.mode], fresh }, { again: () => this.startRun(run.mode), quit: () => this.title() }));
   }
 
-  private dress(): void { dress(this.save.wearing, this.save.charms); }
+  private dress(): void { dress(roomOf(this.save)); }
 
   /** Something else to listen to. It is remembered for next time. */
   private playSong(song: Song | null): void {
@@ -366,8 +380,9 @@ class Game implements App {
     // Something new may have been unlocked.
     this.paintAhead();
     this.scene = null;
+    let before = roomOf(this.save);
     const shop = shopScreen(this.save, {
-      bought: () => { this.sound.cash(); this.persist(); this.dress(); },
+      bought: () => { this.sound.cash(); this.persist(); this.mended(before); before = roomOf(this.save); },
       denied: () => this.sound.no(),
       changed: () => { this.sound.pop(); this.persist(); this.dress(); },
       open: () => this.startDay(),
@@ -381,6 +396,21 @@ class Game implements App {
     if (this.save.day === 2 && !this.save.toured) shop.tour();
   }
 
+  /** Something was bought. If that takes the shop to its next state, it is shown off, and then the shopping goes on. */
+  private mended(before: Room): void {
+    this.dress();
+    const { save, screen } = this;
+    const stage = stageOf(save);
+    if (stage <= save.fixed) return;
+    save.fixed = stage;
+    this.persist();
+    const { shopHelp, shopBook } = this;
+    setTimeout(() => {
+      if (this.screen !== screen) return;
+      this.play(mendedScene(STAGES[stage].found), () => { this.show(screen); this.shopHelp = shopHelp; this.shopBook = shopBook; this.sound.fanfare(); }, false, before);
+    }, 450);
+  }
+
   private startDay(): void {
     this.scene = null;
     this.dress();
@@ -388,6 +418,8 @@ class Game implements App {
     const { seen, rank } = this.save;
     const basics = (['mix', 'dusting', 'topping', 'level'] as const).map(seenAs);
     if (rank >= 8 && !basics.some((id) => seen.includes(id))) seen.push(...basics);
+    // The rooms may have changed since they were last painted.
+    this.paintAhead();
     this.begin(this.tonightsShift());
     const night = this.night;
     if (night && !seen.includes(`night:${night.id}`)) this.nightIn = 0.6;
@@ -457,6 +489,11 @@ class Game implements App {
   /** Any stories that ended tonight, on the way from the results to the rest of the evening. */
   private paper({ day, paper }: DayReport, n = 0): void {
     if (n >= paper.length) { this.evening(); return; }
+    const read = () => this.article({ day, paper }, n);
+    // The old owner comes by with his camera before it is in the paper.
+    if (paper[n].id === 'shop') this.play(CUTSCENES.whole, read); else read();
+  }
+  private article({ day, paper }: Pick<DayReport, 'day' | 'paper'>, n: number): void {
     this.sound.ticket();
     this.show(paperScreen(day, paper[n], { on: () => this.sound.song === 'dae', toggle: () => this.playSong(this.sound.song === 'dae' ? 'market' : 'dae') }, () => this.paper({ day, paper } as DayReport, n + 1)));
   }
@@ -557,15 +594,27 @@ class Game implements App {
     this.letGo();
     this.paused = true;
     this.quiet();
-    const { who, prop } = CUTSCENES[id];
     const end = () => { this.resume(); then(); };
     this.back = end;
-    this.show(cutsceneScreen(id, { scale: Math.min(2, this.scale), calm: this.fx.calm, end, cut: ({ view, mood, say, open }) => {
+    this.play(CUTSCENES[id], end, true);
+  }
+
+  /** Plays a cutscene over whatever there is, and goes on to `end`. `before` is the shop as it was, when it has just been mended. */
+  private play(scene: Cutscene, end: () => void, hud = false, before?: Room): void {
+    const { who, prop } = scene;
+    const scale = Math.min(2, this.scale);
+    const now = roomOf(this.save), bare: Room = { stage: 0, has: [], look: {}, charms: [], photo: false };
+    const room = (id: RoomId) => paintRoom(id === 'now' ? now : id === 'before' ? before ?? now : { ...bare, found: id === 'found' }, scale);
+    this.show(cutsceneScreen(scene, { scale, calm: this.fx.calm, room, end, cut: ({ view, mood, say, open, from }) => {
+      if (view === 'door') { this.sound.knock(); return; }
+      if (view === 'shut') { this.sound.shutter(); return; }
+      if (from) { this.sound.sweep(); return; }
+      if (view === 'photo') { this.sound.snap(); return; }
       if (view === 'prop') { this.sound.pop(); this.sound.chime(); }
       if (view === 'both' && prop === 'parcel') this.sound.boxHum();
       if (open) this.sound.cash(); else if (mood === 'wow') this.sound.pop();
-      if (say) this.sound.mumble(voiceOf(customer(who).look));
-    } }), true);
+      if (say && who) this.sound.mumble(voiceOf(customer(who).look));
+    } }), hud);
   }
 
   /** What is different tonight, the first time it comes round. */
@@ -593,7 +642,7 @@ class Game implements App {
     idly([now, ...can.map((n) => ({ ...now, [n.id]: true }))].map((power) => () => backdrop(c, 'alley', this.scale, power)));
   }
 
-  private paintAhead(rank = this.save.rank, day = this.save.day): void { warm(rank, this.scale, (ctx) => [() => drawTray(ctx, rackTray), ...handoffArt(ctx), ...binArt(ctx), ...drinksArt(ctx, day)]); }
+  private paintAhead(rank = this.save.rank, day = this.save.day): void { warm(rank, this.scale, (ctx) => [...(['street', 'table', 'kitchen'] as const).map((room) => () => backdrop(ctx, room, this.scale)), () => drawTray(ctx, rackTray), ...handoffArt(ctx), ...binArt(ctx), ...drinksArt(ctx, day)]); }
 
   private newsRects(at: NewsSpot): { left: number; top: number; right: number; bottom: number }[] {
     if (at === 'ticket' || at === 'drinks' || at === 'filling' || at === 'fry') return [(this.hud.part(at === 'fry' ? 'fryLine' : at) ?? this.hud.el).getBoundingClientRect()];
@@ -619,14 +668,19 @@ class Game implements App {
 
   has(upgrade: string): boolean { return this.shift.save.upgrades.includes(upgrade); }
   toast(message: string): void { this.hud.toast(message); }
+  sign(words: string, ...signs: Sign[]): void { this.hud.show(words, signs); }
+  refuse(): void { this.refused = this.clock; this.sound.no(); }
+  get sway(): number {
+    const k = (this.clock - this.refused) / 0.36;
+    return k >= 1 || this.fx.calm ? 0 : Math.sin(k * Math.PI * 5) * 11 * (1 - k);
+  }
   select(o: Order | null): void { this.active = o; }
 
   /** The player tapping a ticket on the rail. */
   private pickTicket(o: Order): void {
     if (this.run?.over || this.busy()) return;
     const { bench } = this;
-    const no = this.station === 'finish' && o.stage !== 'finish' && bench.locked ? FINISH_THIS : o.stage === this.station ? bench.put(o) : null;
-    if (no) { this.toast(no); this.sound.no(); return; }
+    if ((this.station === 'finish' && o.stage !== 'finish' && bench.locked) || (o.stage === this.station && !bench.put(o))) { this.refuse(); return; }
     this.letGo();
     this.select(o);
     this.sound.ticket();
@@ -686,8 +740,10 @@ class Game implements App {
     } else if (o.stage === 'prep') {
       if (!this.guard({ do: 'send' })) return;
       if (!canFry(o.dog)) {
-        this.toast(hasFillings(o.dog) ? 'It needs batter first' : 'Fill the skewer first');
-        this.sound.no();
+        const { top, bottom, batter } = o.ticket;
+        const id = hasFillings(o.dog) ? batter : o.dog.top ? bottom : top;
+        this.sign(`${item(id).name} first`, { item: id });
+        this.refuse();
       } else if (this.shift.sendToFry(o)) { this.sound.pop(); this.go('fry'); this.fly(o, 'tray', SPOT); }
     } else if (this.guard({ do: 'plate' }) && this.shift.plate(o)) this.sendOut(o);
   }
@@ -706,7 +762,7 @@ class Game implements App {
       this.onTo(next);
       if (missing) this.waitsFor(o);
       else {
-        if (!this.run) this.toast(`#${o.id} is on its way to ${o.who.name}`);
+        this.sayGone(o);
         this.serve(o);
       }
       // Off to the counter by way of its tab.
@@ -723,13 +779,10 @@ class Game implements App {
 
   /** Brings the food and the tickets of a finished order together on a tray, which then goes to the customer. */
   private handOver(o: Order): void {
-    // Whatever was finished earlier has been waiting on the counter.
-    const { x, y, w, h } = this.rectOf(this.hud.part('order'))!;
-    const counter = { x: x + w / 2, y: y + h / 2 };
+    // What is being finished here comes from where it is. Anything finished earlier turns up beside it.
     const { drink } = leadOf(o);
-    const dishes = orderOf(o).map((x) => (x === o && this.station === 'finish' ? { o: x, from: ON_BOARD, plated: false } : { o: x, from: { at: counter, scale: 0.3 }, plated: true }));
-    const cup = this.station === 'drinks' ? SERVED : { at: counter, scale: 0.6 };
-    this.handoff = new Handoff(o, dishes, drink && { made: drink, from: cup.at, scale: cup.scale }, this.hud.lift(orderOf(o)), this.run ? 1.25 : 1);
+    const dishes = orderOf(o).map((x) => ({ o: x, from: ON_BOARD, plated: x !== o || this.station !== 'finish' }));
+    this.handoff = new Handoff(o, dishes, drink && { made: drink, from: this.station === 'drinks' ? SERVED : null }, this.hud.lift(orderOf(o)), this.run ? 1.25 : 1);
   }
 
   /** The tray leaves, and the player gets on with the earliest order that has something left to do, or goes along with it. */
@@ -768,7 +821,15 @@ class Game implements App {
 
   waitsFor(o: Order): void {
     const missing = this.shift.missing(o);
-    if (missing) this.toast('stage' in missing ? `Waiting for #${missing.id} to go with it` : `${leadOf(o).who.name} still needs a drink`);
+    if (!missing) return;
+    const { who } = leadOf(o), face = { face: who.id };
+    if ('stage' in missing) this.sign(`${who.name} is waiting for #${missing.id} to go with it`, face, { text: `#${missing.id}` });
+    else this.sign(`${who.name} still needs a drink`, face, { item: missing.want.flavor });
+  }
+
+  /** Without the tray flying off, this is all there is to see of it. */
+  private sayGone(o: Order): void {
+    if (!this.run) this.sign(`#${o.id} is on its way to ${o.who.name}`, { face: o.who.id }, { picture: 'check' });
   }
 
   /** The drink being made at Drinks for the order on the big ticket. */
@@ -779,7 +840,7 @@ class Game implements App {
     const { active: o, cup } = this;
     if (this.live && o && cup) {
       if (this.busy()) return;
-      if (!inCup(cup)) { this.toast('Pour a drink first'); this.sound.no(); return; }
+      if (!inCup(cup)) { this.sign('Pour a drink first', { item: cup.want.flavor }); this.refuse(); return; }
       this.letGo();
       cap(cup);
       this.drinks.close();
@@ -798,13 +859,10 @@ class Game implements App {
     this.fx.burst(to.at.x, to.at.y, 9);
   }
 
-  /** True, with a message, while a customer is still saying their order. Nothing else can be done until they finish. */
+  /** True while a customer is still saying their order. Nothing else can be done until they finish. */
   private busy(): boolean {
     if (this.handoff?.gathering) return true;
-    if (this.shift.tale?.opening) { this.toast('Tap to hear them out'); return true; }
-    if (!this.pen) return false;
-    this.toast(`${this.pen.o.who.name} is still ordering`);
-    return true;
+    return !!this.shift.tale?.opening || !!this.pen;
   }
 
   /** The player asking to change station. */
@@ -839,9 +897,6 @@ class Game implements App {
       if (!active || !toMake(active)) this.active = this.shift.tickets.find((o) => toMake(o)) ?? active;
     } else if (isBoard(station)) {
       this.active = this.bench.arrive(station, active);
-      // Say so when it isn't the ticket they came with.
-      const up = this.active;
-      if (up && active && up !== active && active.stage === station) this.toast(`#${up.id} is still on the board`);
     } else if (station !== 'order' && (!this.active || homeOf(this.active) !== station || this.active.stage === 'served')) {
       const here = this.shift.tickets.find((o) => homeOf(o) === station);
       if (here) this.active = here;
@@ -860,7 +915,7 @@ class Game implements App {
     const { run } = this;
     if (run?.mode === 'time') {
       if (run.passes(result)) this.sound.cash();
-      else { this.toast(`Not good enough to count. It needs ${BALANCE.modes.time.pass}`); this.sound.no(); }
+      else { this.sign(`Not good enough to count. It needs ${BALANCE.modes.time.pass}`, { picture: 'star' }, { text: `${result.total} / ${BALANCE.modes.time.pass}` }); this.sound.no(); }
     }
     // What the player is busy with stays up. Otherwise it is on to the next.
     if (this.active && this.active.stage !== 'served') return;
@@ -879,7 +934,7 @@ class Game implements App {
     if ((this.sendIn += dt) < 0.45) return;
     this.sendIn = 0;
     if (!this.fx.calm && this.capped && leadOf(this.capped.o) === o) { this.capped = null; this.handOver(o); return; }
-    if (this.station !== 'order') { if (this.fx.calm) this.toast(`#${o.id} is on its way to ${o.who.name}`); else this.hud.hop('order'); }
+    if (this.station !== 'order') { if (this.fx.calm) this.sayGone(o); else this.hud.hop('order'); }
     this.serve(o);
   }
 
@@ -918,8 +973,9 @@ class Game implements App {
     if (run.mode === 'time') return;
     this.sound.cash();
     if (here) this.fx.burst(W * 0.4, 330);
-    const news = [!here && `+${o.result!.total} from ${o.who.name}`, run.fresh && `New on the menu: ${item(run.fresh).name.toLowerCase()}`].filter(Boolean);
-    if (news.length) this.toast(news.join('. '));
+    const from: Sign[] = here ? [] : [{ face: o.who.id }, { text: `+${o.result!.total}` }];
+    const fresh: Sign[] = run.fresh ? [{ item: run.fresh }, { text: 'New!' }] : [];
+    if (from.length || fresh.length) this.sign([!here && `+${o.result!.total} from ${o.who.name}`, run.fresh && `New on the menu: ${item(run.fresh).name}`].filter(Boolean).join('. '), ...from, ...fresh);
   }
 
   /** Picks a receipt up off the counter. It opens out into the verdict and is gone once that closes. */
@@ -1111,7 +1167,7 @@ class Game implements App {
       if (!this.live || this.pointer !== null || e.button !== 0 || this.run?.over) return;
       // Nothing in the stall can be touched until the order is written down.
       if (!this.calling && this.busy()) return;
-      if (this.yourTurn || this.unread) { this.toast(this.yourTurn ? 'Keep the pointing hand or turn it off first' : 'Paused. Press Got it when you are ready'); return; }
+      if (this.yourTurn || this.unread) { if (!this.fx.calm) this.coach.shake(); return; }
       this.pointer = e.pointerId;
       this.canvas.setPointerCapture(e.pointerId);
       const p = at(e);
@@ -1222,6 +1278,7 @@ class Game implements App {
       this.fx.draw(ctx);
     } else {
       backdrop(ctx, 'street', this.scale);
+      if (!this.fx.calm) streetAir(ctx, this.clock, roomNow());
       if (this.screen?.classList.contains('title')) {
         ctx.save();
         ctx.translate(930, 400);

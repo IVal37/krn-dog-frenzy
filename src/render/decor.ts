@@ -1,6 +1,6 @@
 import type { StallLook } from '../data/decor';
 import { stamp } from './art';
-import { AMBER, box, CREAM, DISPLAY, ellipse, INK, mix, noise, PINK, text } from './draw';
+import { AMBER, box, CREAM, DISPLAY, ellipse, INK, mix, noise, PINK, text, W } from './draw';
 import type { Ctx } from './draw';
 import { edge } from './people/brush';
 
@@ -16,19 +16,19 @@ export function drawAwning(ctx: Ctx, id: string | undefined): number {
   if (!id) return 0;
   if (id === 'awning_hanok') {
     // Curved clay tiles with round end caps.
-    box(ctx, { x: -10, y: TOP - 6, w: FRONT + 20, h: 22 }, 0, '#2c3350');
-    for (let x = 0; x <= FRONT; x += 34) {
+    box(ctx, { x: -10, y: TOP - 6, w: W + 20, h: 22 }, 0, '#2c3350');
+    for (let x = 0; x <= W; x += 34) {
       box(ctx, { x: x - 11, y: TOP - 6, w: 22, h: 34 }, 9, '#434d78', INK, 2);
       ellipse(ctx, x, TOP + 27, 11, 11, INK);
       ellipse(ctx, x, TOP + 27, 9, 9, '#6d79ad');
       ellipse(ctx, x, TOP + 27, 4, 4, AMBER);
     }
-    box(ctx, { x: -10, y: TOP + 16, w: FRONT + 20, h: 5 }, 0, '#b5473f');
+    box(ctx, { x: -10, y: TOP + 16, w: W + 20, h: 5 }, 0, '#b5473f');
     return 38;
   }
   const [a, b] = hexes[id];
   const w = 50.5;
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 26; i++) {
     ctx.fillStyle = i % 2 ? b : a;
     ctx.beginPath();
     ctx.moveTo(i * w, TOP);
@@ -41,12 +41,12 @@ export function drawAwning(ctx: Ctx, id: string | undefined): number {
   }
   if (id === 'awning_gold') {
     // Gold braid along the top, and a star on every other flap.
-    box(ctx, { x: -10, y: TOP - 4, w: FRONT + 20, h: 11 }, 0, '#b0402c'); box(ctx, { x: -10, y: TOP + 6, w: FRONT + 20, h: 3 }, 0, '#ffe28a');
-    for (let i = 0; i < 20; i++) star(ctx, (i + 0.5) * w, TOP + 27, 11, i % 2 ? '#e8a01e' : '#fff6d0');
+    box(ctx, { x: -10, y: TOP - 4, w: W + 20, h: 11 }, 0, '#b0402c'); box(ctx, { x: -10, y: TOP + 6, w: W + 20, h: 3 }, 0, '#ffe28a');
+    for (let i = 0; i < 26; i++) star(ctx, (i + 0.5) * w, TOP + 27, 11, i % 2 ? '#e8a01e' : '#fff6d0');
   }
   const shade = ctx.createLinearGradient(0, TOP, 0, TOP + 40);
   shade.addColorStop(0, 'rgba(20,15,46,.35)'); shade.addColorStop(0.5, 'rgba(20,15,46,0)');
-  ctx.fillStyle = shade; ctx.fillRect(0, TOP, FRONT, 40);
+  ctx.fillStyle = shade; ctx.fillRect(0, TOP, W, 40);
   return id === 'awning_teal' ? 36 : 46;
 }
 
@@ -67,7 +67,8 @@ function star(ctx: Ctx, x: number, y: number, r: number, color: string): void {
   ctx.fillStyle = color; ctx.fill();
 }
 
-export function drawLights(ctx: Ctx, id: string | undefined, y: number): void {
+/** `worn` is a string of plain bulbs where half of them have gone. */
+export function drawLights(ctx: Ctx, id: string | undefined, y: number, worn = false): void {
   const each = id === 'lights_paper' || id === 'lights_lotus' ? 4 : 8;
   ctx.strokeStyle = '#05061a'; ctx.lineWidth = 3;
   for (let s = 0; s < 4; s++) {
@@ -103,7 +104,8 @@ export function drawLights(ctx: Ctx, id: string | undefined, y: number): void {
         const color = ['#ffe9b0', '#9ff5ec', '#ffb3d1'][(s * 7 + i) % 3];
         glow(ctx, bx, by + 2, 28, 'rgba(255,235,170,.6)');
         star(ctx, bx, by + 2, 12, color);
-      } else {
+      } else if (worn && noise(s * 11 + i * 3) > 0.45) ellipse(ctx, bx, by, 5, 6.5, '#4a4458');
+      else {
         glow(ctx, bx, by, 26, 'rgba(255,207,110,.65)');
         ellipse(ctx, bx, by, 5.5, 7, '#ffe9b0');
       }

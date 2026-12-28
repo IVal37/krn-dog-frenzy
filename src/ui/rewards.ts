@@ -6,6 +6,7 @@ import { drawCustomer } from '../render/customer';
 import { PINK, TEAL } from '../render/draw';
 import { picture, symbol } from '../render/icons';
 import { drawNote } from '../render/keepsake';
+import { photograph } from '../render/room';
 import { h } from './h';
 import { decorPicture, dogPicture, sketch } from './pictures';
 
@@ -13,10 +14,11 @@ import { decorPicture, dogPicture, sketch } from './pictures';
 export interface Tape { on(): boolean; toggle(): void }
 
 /** The photograph that goes with a story's ending. */
-export const photo = ({ who, title }: Ending, w: number, height: number): HTMLElement => sketch(w, height, (ctx) => {
+export const photo = ({ id, who, title }: Ending, w: number, height: number): HTMLElement => sketch(w, height, (ctx) => {
   const sky = ctx.createLinearGradient(0, 0, 0, height);
   sky.addColorStop(0, '#6d6480'); sky.addColorStop(1, '#cdbfae');
   ctx.fillStyle = sky; ctx.fillRect(0, 0, w, height);
+  if (id === 'shop') { const s = height / 84; ctx.scale(s, s); photograph(ctx, w / s / 2 - 48, 9, 96, 66, true); return; }
   const k = (height / 210) * 0.68;
   who.forEach((id, i) => drawCustomer(ctx, customer(id).look, w / 2 + (who.length > 1 ? (i - 0.5) * 265 * k : 0), height * 1.076, k, i || title.startsWith('Stranger') || title.startsWith('Who') ? 'calm' : 'happy'));
 });
@@ -28,6 +30,7 @@ const person = (id: string, sad = false, notes = false) => sketch(58, 64, (ctx) 
 function face(r: Reward): HTMLElement {
   switch (r.kind) {
     case 'song': return picture('song', 62);
+    case 'photo': return sketch(92, 70, (ctx) => photograph(ctx, 9, 9, 74, 52, true));
     case 'recipe': return dogPicture(recipeTicket('stranger'), 104, 44);
     case 'sign': return decorPicture('sign', 'sign_old', 116, 44);
     default: return person(r.who, r.kind === 'foe' || r.kind === 'away', r.kind === 'hum');

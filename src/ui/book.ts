@@ -7,7 +7,7 @@ import { drinkPart, isDrinkPart } from '../data/drinks';
 import { FESTIVALS } from '../data/festivals';
 import { GIFTS } from '../data/gifts';
 import { guest } from '../data/guests';
-import { ENDINGS, endingOf, endingSlot, story } from '../data/stories';
+import { ENDINGS, endingOf, endingSlot, TOLD } from '../data/stories';
 import type { StoryId } from '../data/stories';
 import { drawKeepsake } from '../render/keepsake';
 import { photo, rewardCards } from './rewards';
@@ -47,7 +47,7 @@ export function entryName(on: PageId, id: string): string {
     case 'food': return isDrinkPart(id) ? drinkPart(id).name : item(id).name;
     case 'nights': return [...FESTIVALS, ...TWISTS].find((n) => n.id === id)!.name;
     case 'specials': return RECIPES[id].name;
-    case 'stories': return story(id as StoryId).name;
+    case 'stories': return TOLD.find((s) => s.id === id)!.name;
   }
 }
 
@@ -126,7 +126,7 @@ function details(save: Save, on: PageId, id: string): HTMLElement[] {
         others ? h('p', { class: 'missed' }, ...Array.from({ length: others }, () => h('i', {}, '?')), others > 1 ? 'Other endings you missed' : 'Another ending you missed') : h('p', { class: 'done' }, picture('check', 26), 'The best ending')];
     }
     case 'specials':
-      return [name, h('p', {}, id === 'stranger' ? 'Left to you by the old owner' : `Shared by ${customer(id).name}`), ticketRow(recipeTicket(id)), ...bonusPills(id),
+      return [name, h('p', {}, id === 'stranger' ? 'Left behind by a stranger' : `Shared by ${customer(id).name}`), ticketRow(recipeTicket(id)), ...bonusPills(id),
         h('dl', {}, fact('Good ones served', String(book.specials[id] ?? 0))), toGo];
   }
 }

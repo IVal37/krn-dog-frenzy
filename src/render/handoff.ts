@@ -1,5 +1,5 @@
 import type { Order } from '../logic/shift';
-import { clamp } from './draw';
+import { AMBER, clamp } from './draw';
 import type { Ctx, Point } from './draw';
 import { drawDog, roomFor } from './dog';
 import { drawMade } from './drinks';
@@ -25,8 +25,14 @@ export const handoffArt = (ctx: Ctx): (() => void)[] => [() => drawTray(ctx, TRA
 
 /** A ticket being taken along: the paper itself, its size, and the middle of where it hung. */
 export interface Paper { el: HTMLElement; w: number; h: number; from: Point; scale: number }
-/** A dog and where it comes from. One that is `plated` brings its plate along. */
+/** A dog and where it comes from. One that is `plated` was finished earlier, and brings its plate along. */
 export interface Dish { o: Order; from: Landing; plated: boolean }
+
+/** Whatever was finished somewhere else turns up out of thin air beside the tray: food on the left, and a drink on the right. */
+const BESIDE = { dish: (i: number): Landing => ({ at: { x: 300, y: 400 + i * 96 }, scale: 1.24 }), drink: { at: { x: 868, y: 470 }, scale: 2.5 } };
+/** How long it takes to turn up, and how much slower everything goes so that it is seen. */
+const TURN_UP = 0.2;
+const SEEN = 0.75;
 
 const glide = (k: number): number => k * k * (3 - 2 * k);
 const part = (t: number, from: number, to: number): number => glide(clamp((t - from) / (to - from), 0, 1));
@@ -40,7 +46,8 @@ export class Handoff {
   private photo: HTMLCanvasElement | null = null;
 
   /** `pace` is how much faster than usual it goes. */
-  constructor(readonly o: Order, private dishes: Dish[], private drink: { made: Made; from: Point; scale: number } | null, private papers: Paper[], private pace = 1) {
+  constructor(readonly o: Order, private dishes: Dish[], private drink: { made: Made; from: Landing | null } | null, private papers: Paper[], private pace = 1) {
+    if (dishes.some((d) => d.plated) || (drink && !drink.from)) this.pace *= SEEN;
     this.place();
   }
 
@@ -124,9 +131,10 @@ export class Handoff {
     drawTray(ctx, TRAY);
     ctx.restore();
     const two = this.dishes.length > 1;
-    this.dishes.forEach(({ o, from, plated }, i) => {
+    this.dishes.forEach(({ o, from: here, plated }, i) => {
+      const from = plated ? this.turnUp(ctx, BESIDE.dish(i)) : here;
       const end: Landing = { at: two ? { x: i ? -32 : -66, y: i ? 40 : -8 } : { x: this.drink ? -52 : 0, y: 16 }, scale: two ? 1.02 : 1.24 };
-      const k = part(this.t, i * 0.06, 0.46 + i * 0.06);
+      const k = plated ? part(this.t, TURN_UP, 0.52 + i * 0.05) : part(this.t, i * 0.06, 0.46 + i * 0.06);
       const hop = Math.sin(k * Math.PI) * 44;
       const move = (to: Landing): Landing => ({ at: { x: mix(from.at.x - MIDDLE.x, to.at.x, k), y: mix(from.at.y - MIDDLE.y, to.at.y, k) - hop }, scale: mix(from.scale, to.scale, k) });
       const plate = plated ? move(end) : end;
@@ -139,8 +147,22 @@ export class Handoff {
       drawDog(ctx, o.dog, dog.at.x, dog.at.y, dog.scale * (plated ? roomFor(o.dog) : 1));
     });
     if (!this.drink) return;
-    const { made, from, scale: was } = this.drink;
-    const k = part(this.t, 0.06, 0.54);
-    drawMade(ctx, made, mix(from.x - MIDDLE.x, 134, k), mix(from.y - MIDDLE.y, 4, k) - Math.sin(k * Math.PI) * 60, mix(was, 2, k));
+    const { made, from: here } = this.drink;
+    const from = here ?? this.turnUp(ctx, BESIDE.drink);
+    const k = part(this.t, here ? 0.06 : TURN_UP, 0.54);
+    if (from.scale > 0) drawMade(ctx, made, mix(from.at.x - MIDDLE.x, 134, k), mix(from.at.y - MIDDLE.y, 4, k) - Math.sin(k * Math.PI) * 60, mix(from.scale, 2, k));
+  }
+
+  /** Pops up a little too big and settles, in a ring of sparks. Returns where it is by now. */
+  private turnUp(ctx: Ctx, { at, scale }: Landing): Landing {
+    const k = clamp(this.t / TURN_UP, 0, 1), c = k - 1;
+    const x = at.x - MIDDLE.x, y = at.y - MIDDLE.y, out = clamp(this.t / 0.34, 0, 1);
+    if (out < 1) {
+      ctx.save(); ctx.globalAlpha *= 1 - out;
+      ctx.lineCap = 'round'; ctx.lineWidth = 7; ctx.strokeStyle = AMBER;
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, r = 62 + out * 64; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.lineTo(x + Math.cos(a) * (r + 22), y + Math.sin(a) * (r + 22)); ctx.stroke(); }
+      ctx.restore();
+    }
+    return { at, scale: scale * Math.max(0.01, 1 + 2.7 * c ** 3 + 1.7 * c ** 2) };
   }
 }

@@ -2,7 +2,7 @@ import { BALANCE } from '../data/balance';
 import { festivalOn } from '../data/festivals';
 import { twistOn } from '../data/nights';
 import { AFTERWARDS, ANYBODY, endingOf, hintFrom, HUMS, OWNER, STORIES, STRANGER, THANKS, VIKTOR } from '../data/stories';
-import type { Ending, Story, StoryId } from '../data/stories';
+import type { Ending, KeepsakeId, Story, StoryId } from '../data/stories';
 import type { CutsceneId } from '../data/cutscenes';
 import type { Save } from './save';
 import { decor } from '../data/decor';
@@ -69,10 +69,10 @@ export class Tale {
   /** The visitor who is there before anybody else, until they have had their say. */
   opening: Story | null;
   /** What is on the counter, oldest first. */
-  items: StoryId[];
+  items: KeepsakeId[];
   /** How anything ended tonight. */
-  readonly ends = new Map<StoryId, string>();
-  private began: StoryId | null = null;
+  readonly ends = new Map<KeepsakeId, string>();
+  private began: KeepsakeId | null = null;
   /** Who has said that the parcel isn't theirs. */
   private refused = new Set<string>();
 
@@ -89,13 +89,13 @@ export class Tale {
     this.opening = null;
   }
 
-  private end(id: StoryId, at: string): void {
+  private end(id: KeepsakeId, at: string): void {
     this.ends.set(id, at);
     this.items = this.items.filter((x) => x !== id);
   }
 
   /** Holds something from the counter out to a customer. Returns whether they took it, and what they say or the cutscene that it starts. */
-  give(id: StoryId, o: Order): { took: boolean; lines: string[]; scene?: CutsceneId } {
+  give(id: KeepsakeId, o: Order): { took: boolean; lines: string[]; scene?: CutsceneId } {
     const no = { took: false, lines: [hintFrom(id, o.who.id, o.id)] };
     if (!this.items.includes(id)) return no;
     if (id === 'napkin') {
@@ -167,11 +167,19 @@ export class Tale {
   }
 }
 
+/** The old owner has seen what became of his shop, and hangs his photograph in it. Returns what the paper says about it. */
+export function finishShop(save: Save): Ending {
+  save.tales.shop = { at: 'whole', day: save.day };
+  const ending = endingOf('shop', 'whole', '');
+  save.money = Math.round((save.money + (ending.pay ?? 0)) * 100) / 100;
+  return ending;
+}
+
 /** Stories as they would stand on a day, for starting there in development. `how` picks other endings, as in `parcel:minji,bribe:burnt`. */
 export function talesBefore(day: number, how: string | null = null): Tales {
-  const ended: Record<StoryId, string> = { parcel: OWNER, napkin: 'right', bribe: 'fair' };
-  for (const pair of how?.split(',') ?? []) { const [id, at] = pair.split(':'); if (id in ended && at) ended[id as StoryId] = at; }
-  const usually: Record<StoryId, [begins: number, ends: number]> = { parcel: [4, 4], napkin: [6, 11], bribe: [13, 13] };
+  const ended: Record<KeepsakeId, string> = { parcel: OWNER, napkin: 'right', bribe: 'fair' };
+  for (const pair of how?.split(',') ?? []) { const [id, at] = pair.split(':'); if (id in ended && at) ended[id as KeepsakeId] = at; }
+  const usually: Record<KeepsakeId, [begins: number, ends: number]> = { parcel: [4, 4], napkin: [6, 11], bribe: [13, 13] };
   const out: Tales = {};
   for (const { id } of STORIES) {
     const [begins, ends] = usually[id];

@@ -33,6 +33,9 @@ export class Coach {
 
   constructor(private act: { next(): void; other(): void; skip(): void }) {}
 
+  /** Points itself out to somebody who is trying to go on without it. */
+  shake(): void { this.el.firstElementChild?.animate([{ translate: '0' }, { translate: '-8px' }, { translate: '8px' }, { translate: '0' }], { duration: 260 }); }
+
   update(b: Bubble | null, station: StationId): void {
     const key = b ? `${station}|${b.key}` : '';
     if (key === this.key) return;

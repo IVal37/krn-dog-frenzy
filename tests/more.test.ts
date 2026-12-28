@@ -10,7 +10,7 @@ import { festivalOn } from '../src/data/festivals';
 import { GUESTS } from '../src/data/guests';
 import { twistOn, TWISTS } from '../src/data/nights';
 import { RECIPES } from '../src/data/recipes';
-import { Bench, FINISH_THIS } from '../src/logic/bench';
+import { Bench } from '../src/logic/bench';
 import { marksFor } from '../src/logic/checks';
 import { newsFor, seenAs } from '../src/logic/news';
 import { newBook, stampAll } from '../src/logic/book';
@@ -465,7 +465,7 @@ describe('the stamp book', () => {
 
   it('has a page for everything, and prizes the cats never bring', () => {
     for (const p of PAGES) { expect(new Set(p.entries).size).toBe(p.entries.length); expect(decor(p.prize)).toMatchObject({ page: p.id }); }
-    expect(PAGES.map((p) => p.entries.length)).toEqual([32, 39, 10, 32, 32, 3]);
+    expect(PAGES.map((p) => p.entries.length)).toEqual([32, 39, 10, 32, 32, 4]);
     expect(page('food').entries).not.toContain('plain');
     expect(PLUSHIES.some((id) => decor(id)!.page)).toBe(false);
     expect(DECOR.filter((d) => d.page)).toHaveLength(PAGES.length);
@@ -504,20 +504,20 @@ describe('the boards at Build and Finish', () => {
     bench.leave();
     c.stage = 'frying';
     for (const o of [c, a, null]) expect(bench.arrive('finish', o)).toBe(b);
-    expect([bench.put(a), bench.put(b)]).toEqual([FINISH_THIS, null]);
+    expect([bench.put(a), bench.put(b)]).toEqual([false, true]);
   });
 
   it('lets another be picked until the dog is started', () => {
     const { bench, orders: [a, b, c, d] } = night();
     bench.put(a);
     expect(bench.rack).toEqual([b, c, d]);
-    expect(bench.put(b)).toBeNull();
+    expect(bench.put(b)).toBe(true);
     expect([bench.held('finish'), bench.rack]).toEqual([b, [a, c, d]]);
     // Picking up a tool without using it does not count.
     startLayer(b.dog, 'ketchup');
-    expect(bench.put(c)).toBeNull();
+    expect(bench.put(c)).toBe(true);
     touch(c);
-    expect(bench.put(a)).toBe(FINISH_THIS);
+    expect(bench.put(a)).toBe(false);
   });
 
   it('never picks a fried dog for the player, or swaps the one they picked', () => {
@@ -539,7 +539,7 @@ describe('the boards at Build and Finish', () => {
     b.dog.top = 'sausage';
     bench.leave();
     bench.put(c); touch(c);
-    expect([bench.put(b), bench.has(b), bench.has(c), bench.has(a)]).toEqual([null, true, true, false]);
+    expect([bench.put(b), bench.has(b), bench.has(c), bench.has(a)]).toEqual([true, true, true, false]);
     expect([bench.arrive('prep', null), bench.arrive('finish', null)]).toEqual([b, c]);
     // With nothing to do at a station, the ticket that was up stays.
     b.stage = 'rack';
@@ -551,10 +551,10 @@ describe('the boards at Build and Finish', () => {
     const { shift, bench, orders: [a, b] } = night();
     bench.put(b);
     touch(b);
-    expect(bench.put(a)).toBe(FINISH_THIS);
+    expect(bench.put(a)).toBe(false);
     shift.plate(b);
     expect(shift.serve(b)).not.toBeNull();
-    expect([bench.held('finish'), bench.put(a)]).toEqual([null, null]);
+    expect([bench.held('finish'), bench.put(a)]).toEqual([null, true]);
   });
 
   it('lets the next one on while a finished dog waits for its drink', () => {
@@ -562,7 +562,7 @@ describe('the boards at Build and Finish', () => {
     b.drink = newDrink({ flavor: 'milk_tea', top: null, ice: true });
     bench.put(b);
     shift.plate(b);
-    expect(bench.put(a)).toBeNull();
+    expect(bench.put(a)).toBe(true);
   });
 
   it('moves on to the earliest order with something left to do', () => {
@@ -637,7 +637,7 @@ describe('the boards at Build and Finish', () => {
     bench.leave();
     expect(bench.arrive('prep', a)).toBe(c);
     // Any ticket can still be picked there.
-    expect(bench.put(a)).toBeNull();
+    expect(bench.put(a)).toBe(true);
     c.dog.top = null;
     // A half-built one stays, even when a fried dog has come in.
     a.dog.top = 'sausage';
@@ -672,7 +672,7 @@ describe('the boards at Build and Finish', () => {
     expect(bench.cooked).not.toContain(b);
     shift.bin(b);
     expect([bench.held('finish'), bench.locked, b.stage]).toEqual([null, false, 'prep']);
-    expect([bench.put(b), bench.held('prep')]).toEqual([null, b]);
+    expect([bench.put(b), bench.held('prep')]).toEqual([true, b]);
   });
 });
 

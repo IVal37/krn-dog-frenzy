@@ -20,7 +20,8 @@ import type { Landing } from '../render/drops';
 import { drawPicture, drawSymbol } from '../render/icons';
 import type { Cue } from '../render/pointers';
 import { drawUmbrella, festivalBehind, festivalCounter } from '../render/festival';
-import { backdrop, COUNTER_Y } from '../render/scene';
+import { streetAir } from '../render/room';
+import { backdrop, COUNTER_Y, roomNow } from '../render/scene';
 import { bitesBy, chewing, drawHeld, drawTin, drawToss, mouthOf, TOSS } from '../render/eating';
 import type { Grip } from '../render/eating';
 import { drawReceipt } from '../render/receipt';
@@ -29,8 +30,10 @@ import { Caller, PUT_DOWN } from './caller';
 import { drawNapkin } from './napkin';
 import { customer } from '../data/customers';
 import { STRANGER, USUAL } from '../data/stories';
-import type { StoryId } from '../data/stories';
+import type { KeepsakeId } from '../data/stories';
 import type { CutsceneId } from '../data/cutscenes';
+import { LAST } from '../data/fixup';
+import { stageOf } from '../logic/fixup';
 import { hummer } from '../logic/tale';
 import { drawKeepsake, drawNote } from '../render/keepsake';
 
@@ -49,7 +52,7 @@ const TO_YOU = '#c4f5ec';
 /** Seconds that something takes to go from the counter to whoever is given it. */
 const GIVE = 0.4;
 /** What to do with something that has been picked up. */
-const WHOSE: Record<StoryId, string> = { parcel: 'Tap the person it’s for', napkin: 'Tap the person whose usual this is', bribe: 'Burn it, don’t, or show Viktor' };
+const WHOSE: Record<KeepsakeId, string> = { parcel: 'Tap the person it’s for', napkin: 'Tap the person whose usual this is', bribe: 'Burn it, don’t, or show Viktor' };
 
 /** What stands on the counter: a dog on its plate, or a finished drink. */
 interface Placed { o: Order; drink: Made | null; at: Point }
@@ -84,10 +87,12 @@ export class OrderStation implements Station {
   /** Whoever is there before the stall opens. */
   private caller: Caller | null = null;
   /** What a story has left on the counter, where each thing is now, and the one the player has picked up to look at. */
-  private kept = new Map<StoryId, Point>();
-  private lifted: StoryId | null = null;
+  private kept = new Map<KeepsakeId, Point>();
+  private lifted: KeepsakeId | null = null;
   /** Something on its way to a customer. */
-  private given: { id: StoryId; o: Order; from: Point; t: number; scene?: CutsceneId } | null = null;
+  /** Whoever has something to tell, and how long until they do. */
+  private telling: { o: Order; in: number } | null = null;
+  private given: { id: KeepsakeId; o: Order; from: Point; t: number; scene?: CutsceneId } | null = null;
   /** Seconds that the pointing hand has been showing that these can be picked up. */
   private hinted = 0;
 
@@ -97,7 +102,7 @@ export class OrderStation implements Station {
 
   // What a story leaves on the counter
 
-  private get items(): StoryId[] { return this.app.shift.tale?.items ?? []; }
+  private get items(): KeepsakeId[] { return this.app.shift.tale?.items ?? []; }
   private keepAt(i: number): Point { return { x: 846 - i * 104, y: 586 }; }
   /** How much of the right end of the counter it takes up. */
   private get taken(): number { return this.items.length * 104; }
@@ -127,6 +132,12 @@ export class OrderStation implements Station {
   }
 
   private keep(dt: number): void {
+    const { telling } = this;
+    if (telling && (telling.in -= dt) <= 0) {
+      this.telling = null;
+      this.chatter?.hush();
+      this.app.cutscene(stageOf(this.app.shift.save) === LAST ? 'ownerWhole' : 'owner', () => this.app.fx.burst(this.spots.get(telling.o.id) ?? 0, 400, 14));
+    }
     const { items, given } = this;
     items.forEach((id, i) => {
       const to = this.keepAt(i);
@@ -179,7 +190,7 @@ export class OrderStation implements Station {
   }
 
   /** What there is to see on something once it has been picked up, over the counter beside it. */
-  private look(ctx: Ctx, id: StoryId): void {
+  private look(ctx: Ctx, id: KeepsakeId): void {
     const at = this.kept.get(id);
     if (!at) return;
     const w = id === 'napkin' ? 420 : 372;
@@ -310,6 +321,8 @@ export class OrderStation implements Station {
       this.hops.set(o.id, 0);
       this.app.tell(o);
     } else {
+      // He gives a little more away each time.
+      if (o.secret === 'unread') { this.chatter?.hush(); this.chatter?.speak(o, STRANGER.again); }
       const all = orderOf(o);
       this.app.select(all.find((x) => x === this.app.active) ?? all.find((x) => x.stage !== 'ready') ?? o);
       if (all.some((x) => x.stage === 'ready')) this.app.waitsFor(o);
@@ -397,6 +410,8 @@ export class OrderStation implements Station {
         const news = tale?.after(o);
         const needs = news ? chatter.speak(o, news) : chatter.ate(o, verdictOf(o).total);
         this.extra.set(o.id, needs && Math.max(0, gone + needs + 0.4 - LINGER));
+        // Once the old owner has had his say about the dog, there is something else he wants to tell you.
+        if (o.secret && tale?.ends.get('napkin') === 'right') this.telling = { o, in: needs || 1 };
       }
       chatter.update(dt, staying.map((o) => (o.stage === 'served' || (this.spots.get(o.id) ?? 1120) > 990 ? null : o)), (o) => this.hidden(o));
     }
@@ -420,6 +435,7 @@ export class OrderStation implements Station {
   draw(ctx: Ctx, scale: number): void {
     const { shift, clock } = this.app;
     backdrop(ctx, 'street', scale);
+    if (!this.app.fx.calm) streetAir(ctx, clock, roomNow());
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, 1010, COUNTER_Y); ctx.clip();
     festivalBehind(ctx, shift.festival, this.app.fx.calm ? 3 : clock);

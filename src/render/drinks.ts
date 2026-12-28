@@ -107,6 +107,8 @@ export const CUP = { x: 505, floor: 548, rim: 296, low: 68, high: 92 };
 export const cupY = (fill: number): number => CUP.floor - fill * (CUP.floor - CUP.rim);
 /** Half the width of the glass at a height. */
 export const halfAt = (y: number): number => CUP.low + ((CUP.floor - y) / (CUP.floor - CUP.rim)) * (CUP.high - CUP.low);
+/** The button at the end of the line, which stops the pour. */
+export const STOP = { x: CUP.x + halfAt(cupY(BALANCE.drinks.pour.line)) + 47, y: cupY(BALANCE.drinks.pour.line), r: 41 };
 
 /** The far side of the glass, then the near side with the light on it. Both are painted round the middle of the glass. */
 const SHAPE = `M${-CUP.high} -140L${-CUP.low} 118Q${-CUP.low + 2} 134 ${-CUP.low + 18} 134H${CUP.low - 18}Q${CUP.low - 2} 134 ${CUP.low} 118L${CUP.high} -140z`;
@@ -219,13 +221,33 @@ export function drawCup(ctx: Ctx, d: Drink, { glow = 0, sway = 0, drop = 1, fall
     ctx.restore();
   }
   if (bare) return;
-  // The line to stop at, with the same mark as on the fryers' bars: a check that lights up when it is time, and turns red after.
+  // The line to stop at runs right into its button, which stands up out of the counter while there is something to stop.
   const { line, full } = BALANCE.drinks.pour;
-  const y = cupY(line), w = halfAt(y), near = (cupY(line - full) - cupY(line + full)) / 2, spot = x + w + 24;
-  ctx.save(); ctx.globalAlpha = 0.4 + glow * 0.35; box(ctx, { x: x - w, y: y - near, w: w * 2, h: near * 2 }, 4, '#27c46b'); ctx.restore();
-  ellipse(ctx, spot, y, 34, 34, INK); ellipse(ctx, spot, y, 28, 28, isOver(d) ? ALERT : isRipe(d) ? '#2fc56d' : '#554dab');
-  ctx.beginPath(); ctx.moveTo(spot - 13, y + 1); ctx.lineTo(spot - 3, y + 11); ctx.lineTo(spot + 14, y - 10);
-  ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8.5; ctx.stroke();
+  const y = cupY(line), w = halfAt(y), near = (cupY(line - full) - cupY(line + full)) / 2;
+  const now = isRipe(d) && !isOver(d), up = d.flowing;
+  ctx.save(); ctx.globalAlpha = now ? 0.95 : 0.4 + glow * 0.35; box(ctx, { x: x - w, y: y - near, w: w * 2 + 14, h: near * 2 }, 4, '#27c46b'); ctx.restore();
+  drawStop(ctx, isOver(d) ? 'late' : now ? 'now' : 'wait', up, glow);
+}
+function drawStop(ctx: Ctx, is: 'wait' | 'now' | 'late', up: boolean, glow: number): void {
+  const { x, y, r } = STOP;
+  const color = is === 'late' ? ALERT : is === 'now' ? '#2fd873' : '#1c8f58';
+  const lift = up ? 9 : 0;
+  ctx.save();
+  // Nothing to stop, so it lies flat and dim.
+  if (!up && is === 'wait') ctx.globalAlpha *= 0.55;
+  ellipse(ctx, x, y + 4, r + 3, r + 3, INK);
+  ellipse(ctx, x, y + 4, r - 1, r - 1, mix(color, '#0c0a2a', 0.5));
+  if (up && is !== 'wait') { ctx.shadowColor = color; ctx.shadowBlur = 22 + glow * 26; }
+  ellipse(ctx, x, y - lift, r, r, INK);
+  ctx.shadowBlur = 0;
+  ellipse(ctx, x, y - lift, r - 5, r - 5, is === 'now' ? '#ffffff' : mix(color, '#ffffff', 0.45));
+  ellipse(ctx, x, y - lift, r - 9, r - 9, color);
+  ellipse(ctx, x, y - lift - (r - 9) * 0.5, (r - 9) * 0.66, (r - 9) * 0.3, 'rgba(255,255,255,.28)');
+  ctx.translate(x, y - lift);
+  ctx.beginPath();
+  if (is === 'late' && !up) { ctx.moveTo(-12, -12); ctx.lineTo(12, 12); ctx.moveTo(12, -12); ctx.lineTo(-12, 12); } else { ctx.moveTo(-16, 1); ctx.lineTo(-4, 13); ctx.lineTo(17, -12); }
+  ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 9.5; ctx.stroke();
+  ctx.restore();
 }
 /** The same cup at another place and size, by the middle of its base. */
 export const cupAt = (ctx: Ctx, d: Drink, x: number, y: number, scale: number, look: CupLook = {}): void =>

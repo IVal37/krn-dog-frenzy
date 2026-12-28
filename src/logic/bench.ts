@@ -8,7 +8,6 @@ export const isBoard = (at: string): at is BoardId => at === 'prep' || at === 'f
 
 /** Something has already been put on it since it got here. */
 export const begun = (o: Order): boolean => (o.stage === 'finish' ? o.dog.log.some((id) => o.dog.layers[id]?.some((v) => v > 0)) : !isEmpty(o.dog));
-export const FINISH_THIS = 'Finish this dog first';
 
 /**
  * The two boards, and the dog on each. The big ticket is always the one for the dog on the board. A fried dog only comes
@@ -35,16 +34,14 @@ export class Bench {
   /** The same at Fry, where one that hasn't been started can still go back in the oil. */
   get cooked(): Order[] { return this.locked ? this.rack : this.shift.at('finish'); }
 
-  /** Why a dog can't come onto the board just now, or null when it can. */
-  why(o: Order): string | null {
-    return o.stage === 'finish' && !this.has(o) && this.locked ? FINISH_THIS : null;
-  }
+  /** Whether a dog has to stay off the board for now. */
+  shut(o: Order): boolean { return o.stage === 'finish' && !this.has(o) && this.locked; }
 
-  /** Brings a dog onto its board in place of the one there. Says why not if it can't. */
-  put(o: Order): string | null {
-    const no = this.why(o);
-    if (!no && isBoard(o.stage)) this.on[o.stage] = o;
-    return no;
+  /** Brings a dog onto its board in place of the one there. False if it can't come yet. */
+  put(o: Order): boolean {
+    if (this.shut(o)) return false;
+    if (isBoard(o.stage)) this.on[o.stage] = o;
+    return true;
   }
 
   /**

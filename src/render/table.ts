@@ -35,6 +35,7 @@ export function drawMat(ctx: Ctx, r: Rect, section: SectionId): void {
 /** The table top, from the wall to the front edge. It runs the whole width of the stall, and on under the ticket. */
 const BACK = 224;
 const FRONT = 638;
+export const TABLE = { back: BACK, front: FRONT };
 
 /** A long steel table against the wall that `wall` paints. */
 export function drawTable(ctx: Ctx, wall: (ctx: Ctx) => void): void {

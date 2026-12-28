@@ -13,7 +13,8 @@ import { drawCarrier } from '../render/drops';
 import type { Landing } from '../render/drops';
 import { drawPicture, drawSymbol } from '../render/icons';
 import type { Cue } from '../render/pointers';
-import { backdrop } from '../render/scene';
+import { kitchenAir } from '../render/room';
+import { backdrop, roomNow } from '../render/scene';
 import { BINS, DONE, doneAt, doneLanding, drawAlert, drawBinArea, drawBar, drawDone, drawNumber, flashing, GREEN, STEEL_EDGE, steelTop } from './common';
 import type { FryAct } from './common';
 
@@ -125,7 +126,7 @@ export class FryStation implements Station {
       const to = shift.fryers.findIndex((f, i) => !f && (!moved || inside(p, fryerRect(i), 6)));
       if (!moved && o.stage === 'finish') return;
       if (to >= 0) this.dunk(o, to, moved ? -1 : shift.at('rack').indexOf(o));
-      else if (!moved || shift.fryers.some((f, i) => f && inside(p, fryerRect(i)))) { this.app.toast('No free fryer'); sound.no(); }
+      else if (!moved || shift.fryers.some((f, i) => f && inside(p, fryerRect(i)))) this.app.refuse();
     } else if (o.stage === 'frying') {
       if (!moved) {
         // A second tap while it is in the air would only turn it back.
@@ -191,6 +192,7 @@ export class FryStation implements Station {
   draw(ctx: Ctx, scale: number): void {
     const { shift } = this.app;
     backdrop(ctx, 'kitchen', scale);
+    if (!this.app.fx.calm) kitchenAir(ctx, this.app.clock, roomNow());
 
     box(ctx, RACK, 18, 'rgba(24,20,66,.92)', mix(INK, CREAM, 0.3), 2);
     drawPicture(ctx, 'prep', RACK.x + 78, RACK.y + 34, 0.95);
@@ -203,7 +205,11 @@ export class FryStation implements Station {
       drawNumber(ctx, this.app, o, RACK.x + 24, s.y - 22);
     });
 
+    // They are what is in the way when a dog can't go in.
+    ctx.save();
+    ctx.translate(this.app.sway, 0);
     for (let i = 0; i < BALANCE.fryers.max; i++) this.drawFryer(ctx, i);
+    ctx.restore();
 
     const pulling = !!this.carry?.moved && this.carry.o.stage === 'frying';
     drawDone(ctx, this.app, this.carry?.moved ? this.carry.o : null, pulling, pulling && inside(this.carry!.at, DONE, 10));

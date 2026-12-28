@@ -274,7 +274,9 @@ describe('days', () => {
       if (day % 5) {
         expect(gaps[1]).toBeLessThan(gaps[2]);
         expect(gaps[2]).toBeLessThan(gaps[3]);
-        expect(new Set(gaps.slice(3)).size).toBe(1);
+        expect(new Set(gaps.slice(3, 5)).size).toBeLessThanOrEqual(1);
+        // A little more room again from the sixth on.
+        gaps.slice(5).forEach((g, i) => expect(g - gaps[4]).toBeCloseTo([2, 3.5, 5][Math.min(i, 2)]));
       }
     }
   });

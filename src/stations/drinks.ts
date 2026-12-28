@@ -1,5 +1,4 @@
 import type { App, Station } from '../app';
-import { BALANCE } from '../data/balance';
 import { FLAVORS, partsOn, servesDrinks, TOPS } from '../data/drinks';
 import type { NewsSpot } from '../data/lessons';
 import { begun, isOver, isRipe, redo, tapFlavor, tapIce, tapTop } from '../logic/drinks';
@@ -8,12 +7,13 @@ import { leadOf } from '../logic/shift';
 import type { Order } from '../logic/shift';
 import { ALERT, box, clamp, ellipse, INK, inside, TEAL } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
-import { cupAt, cupY, CUP, drawFlavor, drawMachine, drawMade, drawSpout, drawTub } from '../render/drinks';
+import { cupAt, cupY, CUP, drawFlavor, drawMachine, drawMade, drawSpout, drawTub, STOP } from '../render/drinks';
 import type { Landing } from '../render/drops';
 import { drawPicture, drawSymbol } from '../render/icons';
 import { middle } from '../render/pointers';
 import type { Cue } from '../render/pointers';
-import { backdrop } from '../render/scene';
+import { kitchenAir } from '../render/room';
+import { backdrop, roomNow } from '../render/scene';
 import { drawMat } from '../render/table';
 import { BINS, drawBinArea, drawEmpty, drawNumber } from './common';
 import type { Bin } from './common';
@@ -26,6 +26,8 @@ const SPOUT: Point = { x: 580, y: 300 };
 /** The middle of the cup's base, and its size. */
 const FOOT: Point = { x: SPOUT.x, y: 600 };
 const SIZE = 0.93;
+/** The button at the green line. */
+const CHECK = { x: FOOT.x + (STOP.x - CUP.x) * SIZE, y: FOOT.y - (CUP.floor - STOP.y) * SIZE };
 /** Where a finished drink is picked up from. */
 export const SERVED: Landing = { at: { x: FOOT.x, y: FOOT.y - 118 }, scale: 3.4 };
 /** Both mats have their middle level with the middle of the cup. */
@@ -62,8 +64,8 @@ export function drinksArt(ctx: Ctx, day: number): (() => void)[] {
 }
 
 /**
- * Drinks, made in one big cup. Everything is a tap: a flavour starts and stops it, a scoop of topping or ice goes in, and
- * the same tap takes it out again. The big button under the ticket puts the lid on.
+ * Drinks, made in one big cup. Everything is a tap: a flavour starts it, and the check at the line stops it. So does a tap
+ * anywhere else but on the toppings and the ice. A scoop of those goes in, and the same tap takes it out again. The big button under the ticket puts the lid on.
  */
 export class DrinksStation implements Station {
   private tubs: Bin[] = [];
@@ -104,8 +106,6 @@ export class DrinksStation implements Station {
     this.app.fx.burst(FOOT.x, FOOT.y - 250, 12);
   }
 
-  private no(message: string): void { this.app.toast(message); this.app.sound.no(); }
-
   /** Another ticket brings another cup, and nothing runs into the one that is put aside. */
   private sync(): void {
     const id = this.order?.id ?? -1;
@@ -124,16 +124,24 @@ export class DrinksStation implements Station {
     const tub = this.tubs.find((b) => inside(p, b.r));
     const ice = inside(p, ICE);
     const cup = inside(p, this.cup);
-    const what = flavor?.id ?? tub?.id ?? (ice ? 'ice' : null);
-    if (!what && !cup) return;
     const { drink: d } = this;
-    if (!d) { this.no(this.app.active ? `${leadOf(this.app.active).who.name} didn’t ask for a drink` : 'Pick an order first'); return; }
-    if (what) {
-      const slip = this.tapped.what === what && this.app.clock - this.tapped.at < SLIP;
-      this.tapped = { what, at: this.app.clock };
-      if (slip) return;
-      if (d.score !== null) { this.no('Already made. Drag it to the trash to start over'); return; }
+    const what = flavor?.id ?? tub?.id ?? (ice ? 'ice' : cup ? 'cup' : '');
+    const slip = !!what && this.tapped.what === what && this.app.clock - this.tapped.at < SLIP;
+    if (what) this.tapped = { what, at: this.app.clock };
+    if (slip) return;
+    // It shuts off at the first touch, so that it stops right where the player meant it to.
+    if (d?.flowing && !tub && !ice) {
+      d.flowing = false;
+      this.app.sound.tap();
+      if (isRipe(d) && !isOver(d)) this.app.fx.burst(CHECK.x, CHECK.y, 10);
+      if (cup) this.held = { d, from: p, at: p, on: true, moved: false };
+      return;
     }
+    if (!what) return;
+    if (!d) { this.app.refuse(); return; }
+    if (cup && !flavor && !tub && !ice) { this.held = { d, from: p, at: p, on: false, moved: false }; this.app.sound.tap(); return; }
+    // With the lid on, it can only be handed over or thrown away.
+    if (d.score !== null) { this.app.refuse(); return; }
     if (flavor?.id) this.pour(d, flavor.id);
     else if (tub) {
       tapTop(d, tub.id);
@@ -143,19 +151,12 @@ export class DrinksStation implements Station {
       tapIce(d);
       this.since.fall = this.app.clock;
       if (d.ice) this.app.sound.clink(); else this.app.sound.pop();
-    } else {
-      // The tap shuts off at the first touch, so that it stops right where the player meant it to.
-      this.held = { d, from: p, at: p, on: d.flowing, moved: false };
-      d.flowing = false;
-      this.app.sound.tap();
     }
   }
 
   private pour(d: Drink, id: string): void {
     const did = tapFlavor(d, id);
-    if (did === 'other') this.no('One flavour per cup. Drag it to the trash to start over');
-    else if (did === 'full') this.no('It’s full');
-    else this.app.sound.tap();
+    if (did === 'other' || did === 'full') this.app.refuse(); else this.app.sound.tap();
   }
 
   move(p: Point): void {
@@ -195,7 +196,7 @@ export class DrinksStation implements Station {
     const tap = (r: Rect | undefined): Cue | null => (r ? { kind: 'tap', at: middle(r) } : null);
     const tank = this.flavors.find((f) => f.id === want.flavor)?.r;
     if ((d.flavor && d.flavor !== want.flavor) || (isOver(d) && !d.flowing)) return { kind: 'drag', from: { x: FOOT.x, y: FOOT.y - 110 }, to: middle(BIN) };
-    if (d.flowing) return isRipe(d) ? tap(tank) : null;
+    if (d.flowing) return isRipe(d) ? { kind: 'tap', at: CHECK } : null;
     if (!isRipe(d)) return tap(tank);
     if (d.top !== want.top) return tap(this.tubs.find((b) => b.id === (want.top ?? d.top))?.r);
     return d.ice !== want.ice ? tap(ICE) : null;
@@ -211,6 +212,7 @@ export class DrinksStation implements Station {
     const { calm } = app.fx;
     const wave = calm ? 0 : Math.sin(app.clock * 5);
     backdrop(ctx, 'table', scale);
+    if (!this.app.fx.calm) kitchenAir(ctx, this.app.clock, roomNow());
     drawBinArea(ctx, app, BIN, !!held?.moved);
     drawMachine(ctx, TANKS, STAND);
     for (const { id, r } of this.flavors) drawFlavor(ctx, r, id, !!d?.flowing && d.flavor === id);
@@ -229,14 +231,14 @@ export class DrinksStation implements Station {
 
     const away = !!held?.moved;
     drawSpout(ctx, SPOUT.x, SPOUT.y, d?.flowing ? { id: d.flavor!, to: FOOT.y - (CUP.floor - cupY(d.fill)) * SIZE } : null);
-    if (!d || !order) { drawEmpty(ctx, app.active, STAND.x + STAND.w / 2, FOOT.y - 120); return; }
+    if (!d || !order) { drawEmpty(ctx, app.active, STAND.x + STAND.w / 2 + app.sway, FOOT.y - 120); return; }
     if (away || (app.flying && leadOf(app.flying) === leadOf(order))) return;
     const lid = d.score === null ? 0 : this.far(this.since.lid, FALL);
-    cupAt(ctx, d, FOOT.x, FOOT.y, SIZE, { glow: 0.5 + wave / 2, sway: d.flowing ? wave * 2 : 0, drop: this.far(this.since.drop, FALL), fall: this.far(this.since.fall, FALL + 0.1), lid });
+    cupAt(ctx, d, FOOT.x + app.sway, FOOT.y, SIZE, { glow: 0.5 + wave / 2, sway: d.flowing ? wave * 2 : 0, drop: this.far(this.since.drop, FALL), fall: this.far(this.since.fall, FALL + 0.1), lid });
     drawNumber(ctx, app, order, STAND.x + 36, STAND.y + STAND.h - 36);
     if (d.score === null || lid < 1) return;
-    // Where the mark at the line was.
-    const at = { x: FOOT.x + 112 * SIZE, y: FOOT.y - (CUP.floor - cupY(BALANCE.drinks.pour.line)) * SIZE };
+    // Where the button at the line was.
+    const at = CHECK;
     if (d.score >= 70) drawPicture(ctx, 'check', at.x, at.y, 1.5);
     else { ellipse(ctx, at.x, at.y, 27, 27, INK); ellipse(ctx, at.x, at.y, 23, 23, ALERT); drawSymbol(ctx, 'close', at.x, at.y, 25, '#ffffff'); }
   }

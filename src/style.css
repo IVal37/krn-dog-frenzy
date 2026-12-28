@@ -162,6 +162,11 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .badge:empty { display: none; }
 .badge.alert { top: -12px; right: -9px; font: 700 26px/34px var(--body); min-width: 34px; border-radius: 17px; background: #e0202c; color: #fff; }
 .toast { position: absolute; left: 505px; top: 480px; transform: translate(-50%, 8px); padding: 11px 20px; border-radius: 12px; background: var(--cream); color: var(--ink); font-weight: 700; opacity: 0; transition: opacity .15s, transform .15s; white-space: nowrap; }
+/* Pictures of what is needed, in place of words. */
+.toast:has(.signs) { padding: 7px 16px; border-radius: 18px; }
+.signs { display: flex; align-items: center; gap: 12px; }
+.signs img, .signs canvas { display: block; width: 52px; height: 52px; object-fit: contain; }
+.signs b { font: 400 28px/1 var(--display); }
 /* Clear of what is being made at Extras. */
 .at-the-drinks .toast { left: 597px; top: 268px; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -569,6 +574,12 @@ button.next { width: 120px; height: 64px; margin-left: auto; }
 .help-score dd { font-weight: 700; }
 .shop-top { display: flex; justify-content: space-between; align-items: baseline; width: 100%; }
 .shop-top { align-items: center; }
+/* How far the old shop has come: a notch for each state it can be brought to. */
+.shop-sheet h2 { display: grid; gap: 5px; }
+.fixing { display: flex; gap: 4px; width: 104px; }
+.fixing i { flex: 1; height: 9px; border: 1.5px solid #6c66b8; border-radius: 5px; background: #0f0d38; overflow: hidden; }
+.fixing i.full { border-color: var(--amber); }
+.fixing b { display: block; height: 100%; background: var(--amber); transition: width .4s; }
 /* In the corner, beside the shop. */
 .leave { position: absolute; left: 34px; top: 46px; width: 64px; height: 60px; }
 .shop-top .cash { font: 400 35px/1 var(--display); }

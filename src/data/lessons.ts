@@ -74,7 +74,7 @@ export const NEWS: Record<NewsId, NewsStop> = {
   dusting: { at: 'dusting', title: 'Dusting', text: 'Tap it, then rub.', pictures: ['dust'], next: 'Got it' },
   topping: { at: 'topping', title: 'Toppings', text: 'Tap it, then hold and shake.', pictures: ['shake'], next: 'Got it' },
   special: { at: 'ticket', title: 'Your special', text: 'A ribbon means a bonus.', pictures: ['special'], next: 'Got it' },
-  drinks: { at: 'drink', title: 'Make a drink', text: 'Tap to pour. Tap again at the green line.', pictures: ['pour', 'ice'], next: 'Got it' },
+  drinks: { at: 'drink', title: 'Make a drink', text: 'Tap the check to stop.', pictures: ['pour', 'ice'], next: 'Got it' },
   tops: { at: 'tops', title: 'Drink toppings', text: 'Tap for a scoop.', pictures: ['scoop'], next: 'Got it' },
   wait: { at: 'drinks', title: 'They want a drink', text: 'Make it at Drinks.', pictures: ['together'], next: 'Got it' },
   party: { at: 'ticket', title: 'Two dogs', text: 'They go out together.', pictures: ['two'], next: 'Got it' },
@@ -125,7 +125,7 @@ export const HELP: Record<Exclude<HelpTab, 'scoring'>, { name: string; cards: { 
     name: 'Drinks',
     cards: [
       { picture: 'want', title: 'Some want a drink' },
-      { picture: 'pour', title: 'Tap again at the green line' },
+      { picture: 'pour', title: 'Tap the check to stop' },
       { picture: 'scoop', title: 'Tap for a scoop', text: 'Tap it again to take it out.' },
       { picture: 'ice', title: 'Ice, or no ice' },
       { picture: 'together', title: 'It all goes out at once' },

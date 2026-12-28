@@ -15,7 +15,7 @@ import { drawPan } from '../render/pan';
 import { drawCustomer } from '../render/customer';
 import { drawDog } from '../render/dog';
 import type { Drink } from '../logic/drinks';
-import { cupAt, CUP, cupY, drawFlavor, drawMade, drawSpout, drawTub } from '../render/drinks';
+import { cupAt, CUP, cupY, drawFlavor, drawMade, drawSpout, STOP, drawTub } from '../render/drinks';
 import { drawIcon, drawPile, drawShaker } from '../render/food';
 import { drawCue } from '../render/pointers';
 import type { Cue } from '../render/pointers';
@@ -281,10 +281,12 @@ const PICTURES: Record<Picture, (ctx: Ctx, flash: number, t: number) => Cue | nu
   pour(ctx, _, t) {
     const fill = Math.min(BALANCE.drinks.pour.line, 0.15 + ((t * 0.2) % 1));
     const flowing = fill < BALANCE.drinks.pour.line;
-    ctx.save(); ctx.scale(0.62, 0.62); drawFlavor(ctx, { x: 12, y: 44, w: 131, h: 144 }, 'strawberry_milk', flowing); ctx.restore();
-    ctx.save(); ctx.translate(156, 0); ctx.scale(0.44, 0.44); drawSpout(ctx, 0, 34, flowing ? { id: 'strawberry_milk', to: 316 - (CUP.floor - cupY(fill)) } : null); ctx.restore();
-    cupAt(ctx, { ...MILK, fill, flowing }, 156, 139, 0.44, { glow: 0.6 });
-    return { kind: 'tap', at: at(52, 82) };
+    ctx.save(); ctx.scale(0.57, 0.62); drawFlavor(ctx, { x: 12, y: 44, w: 131, h: 144 }, 'strawberry_milk', flowing); ctx.restore();
+    ctx.save(); ctx.translate(134, 0); ctx.scale(0.44, 0.44); drawSpout(ctx, 0, 34, flowing ? { id: 'strawberry_milk', to: 316 - (CUP.floor - cupY(fill)) } : null); ctx.restore();
+    cupAt(ctx, { ...MILK, fill, flowing }, 134, 139, 0.44, { glow: 0.6 });
+    // One tap to start it, and one on the check to stop it.
+    const { line, full } = BALANCE.drinks.pour;
+    return fill < 0.42 ? { kind: 'tap', at: at(45, 82) } : fill > line - full ? { kind: 'tap', at: at(134 + (STOP.x - CUP.x) * 0.44, 139 - (CUP.floor - STOP.y) * 0.44) } : null;
   },
   together(ctx, _, t) {
     drawCustomer(ctx, customer('minji').look, 170, 122, 0.42, 'happy');

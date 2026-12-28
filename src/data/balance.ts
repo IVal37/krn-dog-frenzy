@@ -86,7 +86,7 @@ export const BALANCE = {
    * What was done about the bribe is remembered: `friend` or `ally` and `foe` multiply somebody's tips for good, and `away` is
    * how many nights Viktor stays at home.
    */
-  stories: { back: 3, grace: 60, friend: 1.5, ally: 1.75, foe: 0.8, away: 4 },
+  stories: { back: 3, grace: 60, friend: 1.5, ally: 1.75, foe: 0.8, away: 4, photo: 1.1 },
   /** What earns a stamp in the book. */
   book: { good: 90, uses: 5, night: 85, special: 3 },
   /** The first day whose shop, the evening before it, has each part. */
@@ -123,6 +123,8 @@ export const BALANCE = {
     ],
     /** The second and third customers come sooner than the rest, so that the night gets going. Shares of the usual gap. */
     start: [0.3, 0.63],
+    /** Seconds on top of the gap before the sixth customer, the seventh, and everybody after that, so there is time to make something again. */
+    later: [2, 3.5, 5],
     /** Closers need both this day and this rank. */
     closerDay: 3,
     closerRank: 2,
