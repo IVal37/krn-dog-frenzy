@@ -48,7 +48,7 @@ import { clearPictures } from './render/icons';
 import type { PictureId } from './render/icons';
 import { festivalOver } from './render/festival';
 import { backdrop, clearBackdrops, dress } from './render/scene';
-import { warm } from './render/warm';
+import { idly, warm } from './render/warm';
 import { drinksArt, DrinksStation, SERVED } from './stations/drinks';
 import { FryStation } from './stations/fry';
 import { OrderStation } from './stations/order';
@@ -72,7 +72,8 @@ import { lightTour } from './ui/shoptour';
 import { Corner } from './alley/corner';
 import { Found } from './alley/found';
 import type { Scene } from './alley/scene';
-import { adopt, catsBefore, improve, strayDue, treat } from './logic/cats';
+import { NEONS } from './data/cats';
+import { adopt, catsBefore, improve, mend, neonDue, powerOf, strayDue, treat } from './logic/cats';
 import type { Song } from './music';
 
 
@@ -80,8 +81,10 @@ const STATION_NAMES: Record<StationId, string> = { order: 'Order', prep: 'Build'
 const MUTE_KEY = 'krn-dog-frenzy-muted';
 const MUSIC_KEY = 'krn-dog-frenzy-music';
 const HAND_KEY = 'krn-dog-frenzy-hand';
-/** Development only: ?rank=10 starts there without touching the real save, ?speed=4 runs faster, ?people=4 is a short night of about that many, and ?tales=bribe:burnt picks how stories ended. */
+/** Development only: ?rank=10 starts there without touching the real save, ?speed=4 runs faster, ?people=4 is a short night of about that many, ?alley=5 goes to the cats on the evening after day 5 (with &neon=all, sign, street or none), and ?tales=bribe:burnt picks how stories ended. */
 const dev = import.meta.env.DEV ? new URLSearchParams(location.search) : new URLSearchParams();
+/** Playing somewhere made up, so nothing is saved. */
+const pretend = dev.has('rank') || dev.has('alley');
 
 class Game implements App {
   shift!: Shift;
@@ -186,19 +189,22 @@ class Game implements App {
     this.title();
     void document.fonts.ready.then(clearBackdrops);
     void Promise.all([
-      document.fonts.load('400 40px "Black Han Sans"', 'KRN 원조 핫도그야시장냥'),
+      document.fonts.load('400 40px "Black Han Sans"', 'KRN 원조 핫도그야시장냥골목밀술라면약국노래방네온만두음식물임대'),
       document.fonts.load('700 18px "IBM Plex Sans KR"'),
-    ]).then(() => { clearBackdrops(); clearPictures(); }, () => {}).then(() => this.paintAhead());
+    ]).then(() => { clearBackdrops(); clearPictures(); }, () => {}).then(() => { this.paintAhead(); if (dev.get('alley')) this.evening(); });
     requestAnimationFrame((t) => { this.last = t; this.frame(t); });
   }
 
   private loadOrNew(): Save {
-    const rank = Number(dev.get('rank'));
+    const after = Number(dev.get('alley'));
+    const rank = Number(dev.get('rank')) || Math.min(BALANCE.rank.max, after && after + 1);
     if (rank) {
-      const day = Number(dev.get('day')) || rank;
+      const day = after ? after + 1 : Number(dev.get('day')) || rank;
       // Everyone who would have been by now, apart from anyone due tonight.
       const met = [...unlockedCustomers(rank - 1), ...GUESTS.filter((g) => g.day < day).map((g) => g.id), ...(rank >= BALANCE.day.secondCloserRank ? ['goh', 'ruby'] : [])];
       const save = { ...newSave(), rank, stars: Object.fromEntries(met.map((id) => [id, 3])), money: Number(dev.get('money')) || 0, day, tales: talesBefore(day, dev.get('tales')), cats: catsBefore(day) };
+      const neon = dev.get('neon');
+      if (neon && save.cats.home.length) save.cats.neon = NEONS.map((n) => n.id).filter((id) => neon === 'all' || neon.split(',').includes(id));
       settle(save);
       return save;
     }
@@ -208,7 +214,7 @@ class Game implements App {
     try { return loadSave(localStorage); } catch { return null; }
   }
   private persist(): boolean {
-    if (dev.get('rank')) return true;
+    if (pretend) return true;
     try { return writeSave(localStorage, this.save); } catch { return false; }
   }
 
@@ -228,7 +234,7 @@ class Game implements App {
     this.scene = null;
     this.quiet();
     // Without storage, the stall lasts as long as the page is open.
-    const saved = dev.get('rank') ? this.save : this.stored() ?? (this.save.day > 1 ? this.save : null);
+    const saved = pretend ? this.save : this.stored() ?? (this.save.day > 1 ? this.save : null);
     if (saved) dress(saved.wearing, saved.charms);
     this.tune(saved);
     this.show(titleScreen(saved, this.bests, {
@@ -283,7 +289,7 @@ class Game implements App {
     this.playing = false;
     this.quiet();
     const { report } = run;
-    const fresh = recordBest(this.bests, run.mode, report.score, { getItem: () => null, setItem: (k, v) => { if (!dev.get('rank')) localStorage.setItem(k, v); } });
+    const fresh = recordBest(this.bests, run.mode, report.score, { getItem: () => null, setItem: (k, v) => { if (!pretend) localStorage.setItem(k, v); } });
     if (fresh) this.sound.fanfare(); else this.sound.cash();
     this.show(overScreen(report, { score: this.bests[run.mode], fresh }, { again: () => this.startRun(run.mode), quit: () => this.title() }));
   }
@@ -335,17 +341,19 @@ class Game implements App {
       feed: () => corner.feed(),
       treat: (id) => { if (corner.busy) return; if (treat(save, id)) { this.sound.pop(); corner.cheer(id, 5); changed(); } else this.sound.no(); },
       improve: (id) => { if (corner.busy) return; if (improve(save, id)) { this.sound.cash(); corner.show(id); changed(); } else this.sound.no(); },
+      mend: (id) => { if (corner.busy) return; if (mend(save, id)) { this.sound.spark(); corner.spark(id); changed(); } else this.sound.no(); },
       next: () => { if (!corner.busy) this.shop(); },
       mute: () => this.mute(),
     });
     this.scene = corner;
     this.show(ui.el);
     this.refresh = ui.refresh;
-    if (save.seen.includes('alley')) return;
-    save.seen.push('alley');
+    const stops = [...(save.seen.includes('alley') ? [] : ui.tour), ...(neonDue(save) && !save.seen.includes('neon') ? ui.neon : [])];
+    if (!stops.length) return;
+    save.seen = [...new Set([...save.seen, 'alley' as const, ...(neonDue(save) ? ['neon' as const] : [])])];
     this.persist();
     corner.busy = true;
-    lightTour(ui.el, ui.tour, () => { corner.busy = false; });
+    lightTour(ui.el, stops, () => { corner.busy = false; });
   }
 
   private shop(): void {
@@ -435,6 +443,7 @@ class Game implements App {
     this.playing = false;
     this.quiet();
     const report = closeDay(this.shift);
+    this.paintAlley();
     const saved = this.persist();
     if (report.ranks.length) this.sound.fanfare(); else this.sound.cash();
     this.show(summaryScreen(report, this.save, saved, this.fx.calm, () => this.paper(report)), false);
@@ -553,6 +562,15 @@ class Game implements App {
   }
 
   /** Paints whatever tomorrow or today will show while nothing else is going on. */
+  private paintAlley(): void {
+    if (!this.save.cats.home.length && !strayDue(this.save)) return;
+    const c = document.createElement('canvas').getContext('2d')!;
+    c.canvas.width = c.canvas.height = 8;
+    // As it is, and as it would be with whatever can be mended tonight.
+    const now = powerOf(this.save), can = NEONS.filter((n) => neonDue(this.save) && !now[n.id] && this.save.money >= n.price);
+    idly([now, ...can.map((n) => ({ ...now, [n.id]: true }))].map((power) => () => backdrop(c, 'alley', this.scale, power)));
+  }
+
   private paintAhead(rank = this.save.rank, day = this.save.day): void { warm(rank, this.scale, (ctx) => [() => drawTray(ctx, rackTray), ...handoffArt(ctx), ...binArt(ctx), ...drinksArt(ctx, day)]); }
 
   private newsRects(at: NewsSpot): { left: number; top: number; right: number; bottom: number }[] {
@@ -689,7 +707,7 @@ class Game implements App {
     const { drink } = leadOf(o);
     const dishes = orderOf(o).map((x) => (x === o && this.station === 'finish' ? { o: x, from: ON_BOARD, plated: false } : { o: x, from: { at: counter, scale: 0.3 }, plated: true }));
     const cup = this.station === 'drinks' ? SERVED : { at: counter, scale: 0.6 };
-    this.handoff = new Handoff(o, dishes, drink && { made: drink, from: cup.at, scale: cup.scale }, this.hud.lift(orderOf(o)), this.run ? 1.6 : 1);
+    this.handoff = new Handoff(o, dishes, drink && { made: drink, from: cup.at, scale: cup.scale }, this.hud.lift(orderOf(o)), this.run ? 1.25 : 1);
   }
 
   /** The tray leaves, and the player gets on with the earliest order that has something left to do, or goes along with it. */
@@ -743,7 +761,7 @@ class Game implements App {
       this.letGo();
       cap(cup);
       this.drinks.close();
-      this.capped = { o, in: 0.95 };
+      this.capped = { o, in: 0.5 };
       return;
     }
     if (!this.live || !o || o.stage !== this.station || !this.bench.has(o) || this.flight || this.busy()) return;
@@ -836,7 +854,7 @@ class Game implements App {
     if (this.handoff?.gathering) return;
     const o = this.shift.at('ready').find((x) => isLead(x) && !this.shift.missing(x));
     if (!o) { this.sendIn = 0; return; }
-    if ((this.sendIn += dt) < 0.9) return;
+    if ((this.sendIn += dt) < 0.45) return;
     this.sendIn = 0;
     if (!this.fx.calm && this.capped && leadOf(this.capped.o) === o) { this.capped = null; this.handOver(o); return; }
     if (this.station !== 'order') { if (this.fx.calm) this.toast(`#${o.id} is on its way to ${o.who.name}`); else this.hud.hop('order'); }

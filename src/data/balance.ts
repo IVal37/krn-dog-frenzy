@@ -9,11 +9,11 @@ export const BALANCE = {
   spread: { low: 0.6, high: 1.4, rolled: 1.9 },
   fry: {
     target: { light: 15, golden: 20, extra: 25 } as Record<FryLevel, number>,
-    /** Every doneness bar is the same: raw, then a part this long centred on each target, then burnt up to `end`. */
+    /** Every doneness bar is the same: raw, then a part this long centred on each target, then burnt up to `end`. The green reaches a little into the parts beside it. */
     part: 5,
     end: 30,
     /** Seconds away from the target, either way: full marks, then nearly right, then raw or burnt. */
-    zones: { perfect: 2.5, near: 6, zero: 11 },
+    zones: { perfect: 3.25, near: 6, zero: 11 },
     closerZones: { perfect: 1.25, near: 4.5, zero: 9 },
     /** What is left of the score at the edge of nearly right. */
     nearScore: 70,
@@ -98,6 +98,8 @@ export const BALANCE = {
     day: 3, welcome: 2,
     love: { meal: 1, pet: 1, treat: 3 }, hearts: [1, 5, 11, 19, 30], help: 0.01,
     arrive: [0, 3, 6, 10],
+    /** Days from finding the first until the old neon can be mended. */
+    neon: 2,
     /** Dollars for a treat, and for a fish when there aren't enough. A night's average earns a fish for each mark it reaches. */
     treat: 4, fish: { price: 2, marks: [0, 65, 85] },
     /** Dollars that they find, on top of one for everything that has been improved. */
@@ -119,7 +121,7 @@ export const BALANCE = {
       { customers: 6, gap: 42 },
     ],
     /** The second and third customers come sooner than the rest, so that the night gets going. Shares of the usual gap. */
-    start: [0.26, 0.62],
+    start: [0.33, 0.69],
     /** Closers need both this day and this rank. */
     closerDay: 3,
     closerRank: 2,

@@ -25,7 +25,7 @@ export type Picture =
   | 'line' | 'shake' | 'dust'
   | 'want' | 'pour' | 'ice' | 'scoop' | 'together'
   | 'mix' | 'level' | 'special' | 'exact' | 'double' | 'triple' | 'two' | 'long' | 'stars'
-  | 'feed' | 'comfy';
+  | 'feed' | 'comfy' | 'neon';
 
 export interface Step { title: string; text?: string; picture?: Picture }
 /** In the order they are taught. The hand on the stage shows how, so the words only say what. */

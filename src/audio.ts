@@ -252,5 +252,7 @@ export class Sound {
   bell(): void { this.tone(1568, 0, 0.7, 'sine', 0.3); this.tone(2093, 0.02, 0.5, 'sine', 0.14); }
   cash(): void { [784, 988, 1319].forEach((f, i) => this.tone(f, i * 0.07, 0.3, 'triangle', 0.25)); this.hiss(0.12, 6000, 0.15); }
   sad(): void { this.tone(330, 0, 0.25, 'triangle', 0.22, 294); this.tone(247, 0.2, 0.4, 'triangle', 0.22, 196); }
+  /** An old sign catching: three soft ticks, then it hums and rings. */
+  spark(): void { [0, 0.34, 0.6].forEach((at, i) => this.tone(1500 + i * 180, at, 0.05, 'sine', 0.12)); this.tone(196, 0.95, 0.7, 'sine', 0.16); this.tone(988, 1.05, 0.5, 'sine', 0.16); this.tone(1319, 1.17, 0.7, 'sine', 0.14); }
   fanfare(): void { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.12, 0.45, 'triangle', 0.25)); }
 }

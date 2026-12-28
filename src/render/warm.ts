@@ -12,7 +12,6 @@ let turn = 0;
 
 /** Paints the stall's pictures, and any `more`, in spare moments, so that no station has to stop and paint them the first time it is opened. */
 export function warm(rank: number, scale: number, more: (ctx: Ctx) => (() => void)[] = () => []): void {
-  const mine = ++turn;
   const ctx: Ctx = document.createElement('canvas').getContext('2d')!;
   ctx.canvas.width = ctx.canvas.height = 8;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -27,6 +26,12 @@ export function warm(rank: number, scale: number, more: (ctx: Ctx) => (() => voi
   jobs.push(() => drawPlate(ctx, 0, 0), () => drawTray(ctx, { x: 0, y: 0, w: 198, h: 68 }), ...more(ctx));
   // Trays last, as they take longest and are needed latest.
   for (const c of ['batter', 'coating', 'dusting'] as const) for (const id of unlockedIn(rank, c)) if (id !== 'plain') jobs.push(() => drawPan(ctx, { x: 0, y: 0, w: HL * 2 + 104, h: 192 }, id));
+  idly(jobs);
+}
+
+/** Works through a list whenever nothing else is going on. A new list takes the place of the last one. */
+export function idly(jobs: (() => void)[]): void {
+  const mine = ++turn;
   const next = () => {
     if (mine !== turn) return;
     // One or two at a time, so nothing on screen stutters.

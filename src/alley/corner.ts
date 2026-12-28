@@ -1,8 +1,10 @@
-import type { CatId, ThingId } from '../data/cats';
-import { feed, isFed, mealFor, newcomer, openPresent, pet } from '../logic/cats';
+import type { CatId, NeonId, ThingId } from '../data/cats';
+import { feed, isFed, mealFor, newcomer, openPresent, pet, powerOf } from '../logic/cats';
 import type { Present } from '../logic/cats';
 import type { Save } from '../logic/save';
-import { drawBed, drawMeal, drawThing, GROUND, PLACES } from '../render/alley';
+import { drawBed, drawCare, drawMeal, drawThing, GROUND, PLACES } from '../render/alley';
+import { drawAir, lampAt } from '../render/backalley';
+import type { Power } from '../render/backalley';
 import { drawCat, drawHeart, tallCat } from '../render/cats';
 import type { Pose } from '../render/cats';
 import { clamp, ellipse } from '../render/draw';
@@ -18,11 +20,11 @@ interface Actor { id: CatId; x: number; y: number; to: Point | null; plan: Plan;
 
 const GIFT = { x: 566, y: 652 };
 /** Where they stand round the bowl, and which way they face. */
-const SEATS = [[-106, 4, false], [106, 4, true], [-88, -42, false], [88, -42, true]] as const;
-const WANDER: Point[] = [{ x: 250, y: 646 }, { x: 640, y: 610 }, { x: 824, y: 636 }, { x: 590, y: 560 }, { x: 390, y: 545 }, { x: 760, y: 668 }, { x: 838, y: 590 }, { x: 480, y: 668 }];
+const SEATS = [[-150, 4, false], [150, 4, true], [-122, -46, false], [122, -46, true]] as const;
+const WANDER: Point[] = [{ x: 250, y: 646 }, { x: 640, y: 610 }, { x: 824, y: 636 }, { x: 590, y: 560 }, { x: 370, y: 548 }, { x: 796, y: 672 }, { x: 838, y: 590 }, { x: 480, y: 668 }];
 const EAT = 3.6;
 /** They are a little bigger nearer the front. */
-const near = (y: number): number => 0.92 + ((y - 480) / 180) * 0.26;
+const near = (y: number): number => 1.06 + ((y - 480) / 180) * 0.32;
 
 /** The strays' corner of the alley, which the player visits every evening. */
 export class Corner implements Scene {
@@ -31,6 +33,9 @@ export class Corner implements Scene {
   private meal: number | null = null;
   private hearts: Hearts;
   /** Something is up in front, so nothing here can be touched. */
+  /** Seconds left of a sign catching, and what worked before it did. */
+  private sparks = 0;
+  private before: Power = { sign: false, street: false };
   busy = false;
   private comes: CatId | null = null;
 
@@ -38,7 +43,7 @@ export class Corner implements Scene {
     this.hearts = new Hearts(stage.fx.calm);
     const hungry = !isFed(save);
     this.actors = save.cats.home.map(({ id }, i) => {
-      const at = hungry && i < 2 ? { x: PLACES.bowl.x + (i ? 92 : -96), y: 632 } : WANDER[(i * 3 + save.day) % WANDER.length];
+      const at = hungry && i < 2 ? { x: PLACES.bowl.x + (i ? 112 : -114), y: 634 } : WANDER[(i * 3 + save.day) % WANDER.length];
       return { id, ...at, to: null, plan: 'rest', pose: i % 3 === 2 ? 'loaf' : 'sit', flip: false, left: 5 + i * 2.5, happy: 0, seed: i * 1.7 };
     });
   }
@@ -66,12 +71,14 @@ export class Corner implements Scene {
   }
   /** Something has just been bought. */
   show(id: ThingId): void { const { x, y } = PLACES[id]; this.stage.fx.burst(x, y - (id === 'light' ? 0 : 44), 26); }
+  /** Something that was broken has just been switched back on, which takes it a moment. */
+  spark(id: NeonId): void { this.before = { ...powerOf(this.save), [id]: false }; this.sparks = this.stage.fx.calm ? 0 : 1.25; const [x, y] = id === 'sign' ? [764, 170] : [836, 330]; this.stage.fx.burst(x, y, 30); }
   /** Somebody new has been given a name. */
   welcome(id: CatId): void { this.comes = null; this.busy = false; const a = this.actors.find((x) => x.id === id)!; a.plan = 'rest'; a.left = 4; this.cheer(id, 5); }
 
   private top(a: Actor): number { return this.lift(a) - tallCat(a.id, a.pose) * near(a.y); }
   /** Where its feet are, when it is up on something. */
-  private lift(a: Actor): number { return a.plan === 'toy' && !a.to && this.save.cats.things.toy === 3 ? a.y - 84 : a.plan === 'bed' && !a.to ? a.y - 26 : a.y; }
+  private lift(a: Actor): number { return a.plan === 'toy' && !a.to && this.save.cats.things.toy === 3 ? a.y - 93 : a.plan === 'bed' && !a.to ? a.y - 30 : a.y; }
 
   down(p: Point): void {
     if (this.busy) return;
@@ -112,7 +119,7 @@ export class Corner implements Scene {
     const r = Math.random();
     if (r < 0.34 && free('bed')) { a.plan = 'bed'; a.to = { x: bed.x, y: bed.y }; a.left = 12 + Math.random() * 8; return; }
     if (r < 0.66 && things.toy && free('toy')) { a.plan = 'toy'; a.to = { x: toy.x + [0, -62, -52, 60][things.toy], y: toy.y + 3 }; a.left = 6 + Math.random() * 5; return; }
-    const spots = WANDER.filter((w) => this.actors.every((x) => x === a || Math.hypot((x.to ?? x).x - w.x, (x.to ?? x).y - w.y) > 105));
+    const spots = WANDER.filter((w) => this.actors.every((x) => x === a || Math.hypot((x.to ?? x).x - w.x, (x.to ?? x).y - w.y) > 118));
     a.plan = 'rest';
     a.to = spots[Math.floor(Math.random() * spots.length)] ?? null;
     a.left = 5 + Math.random() * 6;
@@ -129,6 +136,7 @@ export class Corner implements Scene {
   private pitch(id: CatId): number { return { ginger: 1.2, smoke: 0.88, soot: 1.35, mochi: 1.08 }[id]; }
 
   update(dt: number): void {
+    this.sparks = Math.max(0, this.sparks - dt);
     this.hearts.update(dt);
     const { calm } = this.stage.fx;
     const next = newcomer(this.save);
@@ -167,24 +175,30 @@ export class Corner implements Scene {
     const { fx } = this.stage;
     const clock = fx.calm ? 0 : this.stage.clock;
     const { things, present } = this.save.cats;
-    backdrop(ctx, 'alley', scale);
+    // It catches a few times before it stays on.
+    const s = this.sparks, off = s > 1.1 || (s > 0.8 && s < 0.98) || (s > 0.46 && s < 0.7) || (s > 0.2 && s < 0.26);
+    const power = off ? this.before : powerOf(this.save);
+    backdrop(ctx, 'alley', scale, power);
+    drawAir(ctx, clock, power);
     const { bed, toy, bowl, light } = PLACES;
     drawThing(ctx, 'light', things.light, light.x, light.y, light.scale);
     if (things.light) {
       const warm = ctx.createRadialGradient(light.x, GROUND + 90, 10, light.x, GROUND + 90, 220 + things.light * 90);
       warm.addColorStop(0, `rgba(255,${things.light === 3 ? '150,190' : '190,120'},${0.13 + things.light * 0.06})`); warm.addColorStop(1, 'rgba(255,170,120,0)');
-      ctx.fillStyle = warm; ctx.fillRect(0, 200, 1280, 520);
+      ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = warm; ctx.fillRect(0, 0, 1280, 720); ctx.restore();
     }
     const show = (a: Actor, x = a.x, y = this.lift(a), s = near(a.y), shadow = this.lift(a) === a.y) => {
       const t = clock + a.seed;
       const face = a.happy > 0 ? 'happy' : (this.canFeed && !a.to && a.plan === 'rest') || a.plan === 'arrive' ? 'wide' : 'calm';
-      drawCat(ctx, a.id, x, y, a.pose, t, { scale: s, flip: a.flip, face, blink: t % 3.7 < 0.13, shadow });
+      drawCat(ctx, a.id, x, y, a.pose, t, { scale: s, flip: a.flip, face, blink: !fx.calm && t % 3.7 < 0.13, shadow, lit: 0.25 + 0.75 * lampAt(x, y), wet: shadow ? 0.2 : 0 });
     };
     const inBed = this.actors.find((a) => a.plan === 'bed' && !a.to);
     const list: { y: number; draw(): void }[] = [
       { y: bed.y, draw: () => drawBed(ctx, things.bed, bed.x, bed.y, bed.scale, inBed && ((x, y, s) => show(inBed, x, y, s, false))) },
       { y: toy.y, draw: () => drawThing(ctx, 'toy', things.toy, toy.x, toy.y, toy.scale) },
       { y: bowl.y, draw: () => { drawThing(ctx, 'bowl', things.bowl, bowl.x, bowl.y, bowl.scale); if (this.meal !== null) drawMeal(ctx, things.bowl, clamp(1 - this.meal / EAT, 0, 1)); } },
+      { y: 634, draw: () => drawCare(ctx, 'water', 730, 634, 1.05) },
+      { y: 644, draw: () => drawCare(ctx, 'milk', 672, 644, 1.2) },
       ...this.actors.filter((a) => a !== inBed).map((a) => ({ y: a.y, draw: () => show(a) })),
     ];
     if (present) list.push({ y: GIFT.y, draw: () => {

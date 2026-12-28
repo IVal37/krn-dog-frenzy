@@ -1,8 +1,8 @@
 import { BALANCE } from '../data/balance';
 import { BOOSTS } from '../data/boosts';
 import type { BoostId } from '../data/boosts';
-import { CATS, STEPS_UP, thing, THINGS } from '../data/cats';
-import type { CatId, HelpId, ThingId } from '../data/cats';
+import { CATS, NEONS, STEPS_UP, thing, THINGS } from '../data/cats';
+import type { CatId, HelpId, NeonId, ThingId } from '../data/cats';
 import { PLUSHIES } from '../data/decor';
 import { boostState, pay } from './progress';
 import type { Save } from './save';
@@ -13,6 +13,10 @@ export interface Cats {
   home: Resident[];
   /** How far each thing has been improved. */
   things: Record<ThingId, number>;
+  /** The lights that work again. */
+  neon: NeonId[];
+  /** The day the first one was found. */
+  since: number;
   fish: number;
   /** The day they were last fed for. Eating the evening before means a present the evening after. */
   fed: number;
@@ -22,14 +26,14 @@ export interface Cats {
   /** The day the player last said not tonight. */
   later: number;
 }
-export const newCats = (): Cats => ({ home: [], things: { bowl: 0, bed: 0, toy: 0, light: 0 }, fish: 0, fed: 0, present: false, brought: 0, later: 0 });
+export const newCats = (): Cats => ({ home: [], things: { bowl: 0, bed: 0, toy: 0, light: 0 }, neon: [], since: 0, fish: 0, fed: 0, present: false, brought: 0, later: 0 });
 
 const B = BALANCE.cats;
 
 /** Whether the first stray is waiting to be found this evening. */
 export const strayDue = ({ cats, day }: Save): boolean => !cats.home.length && day > B.day && cats.later < day;
 
-export const comfort = ({ cats }: Save): number => Object.values(cats.things).reduce((a, b) => a + b, 0);
+export const comfort = ({ cats }: Save): number => Object.values(cats.things).reduce((a, b) => a + b, cats.neon.length);
 /** The next cat, and how comfy it has to be before they come. */
 export function nextCat({ cats }: Save): { id: CatId; at: number } | null {
   const n = cats.home.length;
@@ -45,7 +49,7 @@ export const cleanName = (name: string): string => [...name.replace(/\s+/g, ' ')
 export function adopt(save: Save, id: CatId, name: string): void {
   const { cats } = save;
   if (cats.home.some((c) => c.id === id)) return;
-  if (!cats.home.length) cats.fish += B.welcome;
+  if (!cats.home.length) { cats.fish += B.welcome; cats.since = save.day; }
   cats.home.push({ id, name, love: 1, petted: save.day, treated: 0 });
 }
 
@@ -101,6 +105,17 @@ export function improve(save: Save, id: ThingId): boolean {
   return true;
 }
 
+/** Whether the old neon can be mended yet. */
+export const neonDue = ({ cats, day }: Save): boolean => cats.home.length > 0 && day >= cats.since + B.neon;
+export function mend(save: Save, id: NeonId): boolean {
+  const { neon } = save.cats;
+  if (!neonDue(save) || neon.includes(id) || !pay(save, NEONS.find((n) => n.id === id)!.price)) return false;
+  neon.push(id);
+  return true;
+}
+/** Which of the alley's lights work. */
+export const powerOf = ({ cats }: Save): Record<NeonId, boolean> => ({ sign: cats.neon.includes('sign'), street: cats.neon.includes('street') });
+
 /** Fish for a night's work, by how good it was. */
 export const fishFor = (average: number): number => B.fish.marks.filter((n) => average >= n).length;
 /** Settles up with the cats as a day ends. Returns the fish earned. */
@@ -151,7 +166,8 @@ export function parseCats(v: unknown): Cats {
     return r ? [{ id, name: (typeof r.name === 'string' && cleanName(r.name)) || names[0], love: count(r.love), petted: count(r.petted), treated: count(r.treated) }] : [];
   });
   const things = Object.fromEntries(THINGS.map(({ id }) => [id, count(c.things?.[id], STEPS_UP)])) as Cats['things'];
-  return { home, things, fish: count(c.fish), fed: count(c.fed), present: c.present === true && home.length > 0, brought: count(c.brought), later: count(c.later) };
+  const neon = NEONS.map((n) => n.id).filter((id) => Array.isArray(c.neon) && c.neon.includes(id));
+  return { home, things, neon, since: count(c.since), fish: count(c.fish), fed: count(c.fed), present: c.present === true && home.length > 0, brought: count(c.brought), later: count(c.later) };
 }
 
 /** The alley as it would usually be by a day, for starting there in development. */
@@ -160,7 +176,9 @@ export function catsBefore(day: number): Cats {
   const nights = day - B.day - 1;
   if (nights < 1) return cats;
   for (let i = 0; i < Math.min(12, Math.floor(nights * 0.7)); i++) cats.things[THINGS[i % 4].id]++;
-  const comfy = Object.values(cats.things).reduce((a, b) => a + b, 0);
+  cats.neon = NEONS.filter((_, i) => nights >= 9 + i * 10).map((n) => n.id);
+  cats.since = B.day + 1;
+  const comfy = Object.values(cats.things).reduce((a, b) => a + b, cats.neon.length);
   cats.home = CATS.filter((_, i) => comfy >= B.arrive[i]).map((c, i) => ({ id: c.id, name: c.names[0], love: Math.max(1, (nights - i * 3) * 2), petted: 0, treated: 0 }));
   return { ...cats, fish: 3, present: true, fed: day - 1, brought: nights - 1 };
 }

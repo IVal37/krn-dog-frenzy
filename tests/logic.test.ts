@@ -87,9 +87,9 @@ describe('scoring', () => {
       return fryScore(dog, 'golden', closer);
     };
     // Golden aims for 20 seconds.
-    expect([at(20), at(22.5), at(17.5)]).toEqual([100, 100, 100]);
-    expect(at(22.6)).toBeLessThan(100);
-    expect(at(24)).toBeCloseTo(87.1, 1);
+    expect([at(20), at(23.25), at(16.75)]).toEqual([100, 100, 100]);
+    expect(at(23.4)).toBeLessThan(100);
+    expect(at(24)).toBeCloseTo(91.8, 1);
     expect([at(26), at(14)]).toEqual([70, 70]);
     expect(at(28.5)).toBeCloseTo(35);
     expect([at(31), at(9), at(0)]).toEqual([0, 0, 0]);
@@ -113,14 +113,15 @@ describe('scoring', () => {
     }
   });
 
-  it('gives each level its own part of the bar, with the whole green window inside it', () => {
+  it('gives each level its own part of the bar, with a green window that is wide for everyone but the closers', () => {
     const { target, part, end, zones } = BALANCE.fry;
     expect([target.golden - target.light, target.extra - target.golden]).toEqual([part, part]);
-    expect(zones.perfect * 2).toBeLessThanOrEqual(part);
-    expect(target.extra + part / 2).toBeLessThan(end);
+    expect(zones.perfect * 2).toBeLessThan(part * 1.5);
+    expect(target.extra + zones.perfect).toBeLessThan(end);
+    expect(BALANCE.fry.closerZones.perfect * 2).toBeLessThan(zones.perfect);
     const dog = perfect({ ...ticket, fry: 'light' });
     expect(fryScore(dog, 'light')).toBe(100);
-    expect(fryScore(dog, 'golden')).toBeLessThan(80);
+    expect(fryScore(dog, 'golden')).toBeLessThan(82);
     expect(fryScore(dog, 'extra')).toBeLessThan(fryScore(dog, 'golden'));
   });
 
@@ -567,7 +568,7 @@ describe('progress and saves', () => {
   });
 
   it('sells upgrades only when affordable and available', () => {
-    const save = { ...newSave(), money: 100 };
+    const save = { ...newSave(), money: 140 };
     expect(buy(save, 'fryer4')).toBe(false);
     expect(buy(save, 'fryer3')).toBe(true);
     expect(buy(save, 'fryer3')).toBe(false);

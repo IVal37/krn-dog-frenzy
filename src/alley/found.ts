@@ -1,5 +1,6 @@
 import { FOUND } from '../data/cats';
-import { drawRain, drawThing } from '../render/alley';
+import { drawCare, drawRain, drawThing } from '../render/alley';
+import { drawAir } from '../render/backalley';
 import { drawCat, drawHeart } from '../render/cats';
 import { drawDog } from '../render/dog';
 import { clamp, ease, ellipse, H, noise, W } from '../render/draw';
@@ -14,6 +15,7 @@ import type { Scene, Stage } from './scene';
 export type Beat = 'noise' | 'eyes' | 'seen' | 'eats' | 'ate' | 'name';
 const NEXT: Partial<Record<Beat, Beat>> = { noise: 'eyes', eyes: 'seen', ate: 'name' };
 
+const DEAD = { sign: false, street: false };
 const BOX = { x: 640, y: 540, scale: 1.7 };
 /** Seconds to put the dog down, and to eat it. */
 const REACH = 0.7;
@@ -66,10 +68,12 @@ export class Found implements Scene {
     const { beat, t } = this;
     const { calm } = this.stage.fx;
     const clock = calm ? 0 : this.stage.clock;
-    backdrop(ctx, 'alley', scale);
+    // Nothing out here has worked for years.
+    backdrop(ctx, 'alley', scale, DEAD);
+    drawAir(ctx, clock, DEAD);
     // Everything but the box is in the dark, until somebody is warm and fed.
     const dark = ctx.createRadialGradient(BOX.x, BOX.y - 60, 90, BOX.x, BOX.y - 60, 560);
-    dark.addColorStop(0, 'rgba(8,6,34,0)'); dark.addColorStop(1, `rgba(8,6,34,${0.35 + this.rain * 0.5})`);
+    dark.addColorStop(0, 'rgba(8,6,34,0)'); dark.addColorStop(1, `rgba(8,6,34,${0.1 + this.rain * 0.36})`);
     ctx.fillStyle = dark; ctx.fillRect(0, 0, W, H);
 
     const out = beat === 'eats' || beat === 'ate' || beat === 'name';
@@ -79,13 +83,13 @@ export class Found implements Scene {
     const cold = beat === 'seen' && !calm ? Math.sin(clock * 38) * 1.3 : 0;
     if (beat === 'eyes') {
       // Two eyes in the dark of the box.
-      const shut = clock % 2.6 < 0.14;
+      const shut = !calm && clock % 2.6 < 0.14;
       ellipse(ctx, x, y - 74, 74, 15, '#241336');
       for (const d of [-1, 1]) if (!shut) { ellipse(ctx, x + d * 19, y - 75, 11, 10, '#8fe06a'); ellipse(ctx, x + d * 19, y - 75, 5, 8.5, '#140f2e'); ellipse(ctx, x + d * 19 + 3, y - 79, 2.6, 2.6, '#fff'); }
     } else if (beat === 'seen') {
       const up = calm ? 1 : clamp(t / 0.3, 0, 1);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, y - 60); ctx.clip();
-      drawCat(ctx, 'ginger', x + cold, y - 24 + (1 - up) * 90, 'sit', clock, { scale: 1.75, face: 'wide', blink: clock % 3.4 < 0.13, shadow: false });
+      drawCat(ctx, 'ginger', x + cold, y - 24 + (1 - up) * 90, 'sit', clock, { scale: 1.75, face: 'wide', blink: !calm && clock % 3.4 < 0.13, shadow: false });
       ctx.restore();
       for (let i = 0; i < 5; i++) { const k = (clock * 0.9 + noise(i + 60)) % 1; ellipse(ctx, x - 62 + i * 31, y - 190 + k * 100, 2.6, 5, `rgba(178,205,255,${0.85 * (1 - k)})`); }
     } else if (beat === 'eats') {
@@ -97,6 +101,8 @@ export class Found implements Scene {
       ctx.restore();
     } else if (out) {
       drawCat(ctx, 'ginger', x - 90, y + 14, 'sit', clock, { scale: 1.85, face: 'happy' });
+      // Somebody is looking after it now.
+      drawCare(ctx, 'water', x + 72, y + 14, 1.3); drawCare(ctx, 'milk', x + 14, y + 24, 1.3);
     }
     this.hearts.draw((hx, hy, s, a) => drawHeart(ctx, hx - 90, hy - 30, s * 1.4, a));
     drawRain(ctx, clock, this.rain);

@@ -2,14 +2,15 @@ import { Found } from '../alley/found';
 import type { Beat } from '../alley/found';
 import { BALANCE } from '../data/balance';
 import { boost } from '../data/boosts';
-import { cat, FOUND, HELPS, JOINS, OWN_NAME, STEPS_UP, THINGS } from '../data/cats';
-import type { CatId, ThingId } from '../data/cats';
+import { cat, FOUND, HELPS, JOINS, NEONS, OWN_NAME, STEPS_UP, THINGS } from '../data/cats';
+import type { CatId, NeonId, ThingId } from '../data/cats';
 import { decor } from '../data/decor';
 import type { TourStop } from './shoptour';
-import { canTreat, cleanName, comfort, heartsOf, helpOf, isFed, LONGEST_NAME, mealFor, nextCat, nextStep } from '../logic/cats';
+import { canTreat, cleanName, comfort, heartsOf, helpOf, isFed, LONGEST_NAME, mealFor, neonDue, nextCat, nextStep } from '../logic/cats';
 import type { Present, Resident } from '../logic/cats';
 import type { Save } from '../logic/save';
 import { drawThing } from '../render/alley';
+import { drawRepair } from '../render/backalley';
 import { drawCatFace } from '../render/cats';
 import type { Face } from '../render/cats';
 import { drawBuddy } from '../render/decor';
@@ -18,7 +19,7 @@ import { h, money } from './h';
 import { dogPicture, sketch } from './pictures';
 import { GUIDED } from '../data/lessons';
 
-const face = (id: CatId, size: number, look: Face = 'calm') => sketch(size, size, (ctx) => drawCatFace(ctx, id, size / 2, size * 0.6, size / 84, look));
+const face = (id: CatId, size: number, look: Face = 'calm') => sketch(size, size, (ctx) => drawCatFace(ctx, id, size / 2, size * 0.6, size / 97, look));
 
 /** Three names to pick from, and room to type another. */
 function names(id: CatId, pick: (name: string) => void): HTMLElement {
@@ -58,10 +59,10 @@ const FIT: Record<ThingId, [scale: number, x: number, foot: number][]> = {
 };
 const thingPicture = (id: ThingId, step: number) => sketch(124, 82, (ctx) => { const [s, x, foot] = FIT[id][step]; drawThing(ctx, id, step, x, foot, s); });
 
-export interface CornerActions { feed(): void; treat(id: CatId): void; improve(id: ThingId): void; next(): void; mute(): void }
+export interface CornerActions { feed(): void; treat(id: CatId): void; improve(id: ThingId): void; mend(id: NeonId): void; next(): void; mute(): void }
 
 /** Beside the alley: what there is to spend, who lives there, and what could be nicer for them. */
-export function cornerScreen(save: Save, muted: () => boolean, on: CornerActions): { el: HTMLElement; refresh(): void; tour: TourStop[] } {
+export function cornerScreen(save: Save, muted: () => boolean, on: CornerActions): { el: HTMLElement; refresh(): void; tour: TourStop[]; neon: TourStop[] } {
   const purse = h('div', { class: 'purse' });
   const cats = h('ul', { class: 'cats', 'aria-label': 'Your cats' });
   const things = h('div', { class: 'things' });
@@ -93,7 +94,12 @@ export function cornerScreen(save: Save, muted: () => boolean, on: CornerActions
       const now = steps[has]; const name = step?.name ?? (typeof now === 'string' ? now : now.name);
       return h('button', { class: `tile ${state}`, onclick: () => { if (step) on.improve(id); }, title: name, 'aria-label': step ? `${name}, ${money(step.price)}` : `${name}. The best there is` },
         thingPicture(id, step ? has + 1 : has), h('span', { class: 'price' }, step ? `$${step.price}` : picture('check', 26)), pips(has));
+    }), ...(neonDue(save) ? NEONS : []).map(({ id, name, price }) => {
+      const has = save.cats.neon.includes(id);
+      return h('button', { class: `tile neon ${has ? 'owned' : save.money < price ? 'short' : 'can'}`, onclick: () => { if (!has) on.mend(id); }, title: name, 'aria-label': has ? `${name}. It works` : `${name}, ${money(price)}` },
+        sketch(124, 82, (ctx) => drawRepair(ctx, id, 62, id === 'sign' ? 40 : 38, id === 'sign' ? 0.62 : 0.8)), h('span', { class: 'price' }, has ? picture('check', 26) : `$${price}`));
     }));
+    things.classList.toggle('six', neonDue(save));
     const meal = mealFor(save);
     const fed = isFed(save);
     foot.replaceChildren(
@@ -109,6 +115,7 @@ export function cornerScreen(save: Save, muted: () => boolean, on: CornerActions
   const spot = (el: HTMLElement) => () => [el.getBoundingClientRect()];
   return {
     el: h('section', { class: 'corner' }, quiet, panel), refresh,
+    neon: [{ place: 'corner', title: 'The old neon', text: 'Get it working again and the alley comes alive.', pictures: ['neon'], next: 'Got it', parts: () => [...things.querySelectorAll('.neon')].map((el) => el.getBoundingClientRect()) }],
     tour: [
       { place: 'corner', title: 'Feed them', text: 'They bring you a present tomorrow.', pictures: ['feed'], next: 'Next', parts: spot(foot) },
       { place: 'corner', title: 'Make it comfy', text: 'More cats move in, and each one helps the stall.', pictures: ['comfy'], next: 'Got it', parts: spot(things) },

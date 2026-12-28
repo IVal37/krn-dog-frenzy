@@ -22,6 +22,7 @@ import type { Cue } from '../render/pointers';
 import { drawBar, drawSpreadMap, flashing } from '../stations/common';
 import { drawPicture, drawSymbol } from '../render/icons';
 import { drawThing } from '../render/alley';
+import { drawRepair } from '../render/backalley';
 import { drawCat, drawHeart } from '../render/cats';
 import { h } from './h';
 
@@ -104,6 +105,11 @@ const PICTURES: Record<Picture, (ctx: Ctx, flash: number, t: number) => Cue | nu
     drawThing(ctx, 'bed', n, 74, 132, 0.62);
     if (n > 1) drawCat(ctx, 'smoke', 172, 136, 'sit', t, { scale: 0.72, face: 'happy' });
     if (n > 1) drawHeart(ctx, 172, 30, 1.7);
+    return null;
+  },
+  neon(ctx, _, t) {
+    const k = t % 3.6, on = k > 1.6 || (k > 1.1 && k < 1.2) || (k > 1.36 && k < 1.44);
+    drawRepair(ctx, 'sign', 100, 76, 0.92, !on);
     return null;
   },
   take(ctx) {

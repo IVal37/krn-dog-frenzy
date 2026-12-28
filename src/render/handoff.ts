@@ -9,9 +9,11 @@ import type { Landing } from './drops';
 
 /** Seconds for everything to come together, to sit there for a moment, to fly off, and to land. */
 const GATHER = 0.6;
-const HOLD = 0.2;
-const FLY = 0.55;
-const LAND = 0.18;
+const HOLD = 0.1;
+const FLY = 0.5;
+const LAND = 0.16;
+/** All of it goes this much faster than that, so that nobody is kept waiting. */
+const HURRY = 2;
 /** Where it all comes together, and the tray it goes on. */
 const MIDDLE: Point = { x: 590, y: 420 };
 const TRAY = { x: -186, y: -74, w: 372, h: 148 };
@@ -52,7 +54,7 @@ export class Handoff {
   /** Moves on, and says what happened just now: everything is on the tray, or it has arrived. */
   update(dt: number): 'joined' | 'landed' | null {
     const before = this.t;
-    this.t += dt * this.pace;
+    this.t += dt * HURRY * this.pace;
     if (!this.to) this.t = Math.min(this.t, GATHER + HOLD);
     const passed = (at: number) => before < at && this.t >= at;
     const now = passed(GATHER) ? 'joined' : passed(GATHER + HOLD + FLY) ? 'landed' : null;

@@ -28,6 +28,7 @@ While running `npm run dev`, add these to the address to test later parts of the
 - `?rank=16&money=200` starts at that rank with that much money.
 - `?rank=5&day=5` picks the day too. Festivals fall on days 5, 10, 15 and 20. The first stray turns up on the night of day 3, so `?rank=4&day=4` and Continue goes straight to it.
 - `?rank=10&day=8` brings Luna Vox and the first drink, `?rank=12&day=12` Chef Bok and the first side, `?rank=15&day=18` Captain Pyo and the first two-dog order, and `?rank=20&day=22` Titan Baek and the first XL dog. Each comes last that night. `?rank=20&day=28` has every step. Twist nights start on day 7, on two of the four nights between festivals.
+- `?alley=4&money=60` goes straight to the cats on the evening after that day. The old neon can be mended from `?alley=5`, and `&neon=all`, `street`, `sign` or `none` picks what already works.
 - `?rank=1` replays day 1 with the tutorial.
 - `?speed=4` runs the day four times faster, and `?people=4` makes it a short one.
 - `?rank=14&day=14&tales=parcel:minji,bribe:burnt` picks how the stories have ended.

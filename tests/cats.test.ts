@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/data/balance';
-import { CATS, HELPS, STEPS_UP, THINGS } from '../src/data/cats';
+import { CATS, HELPS, NEONS, STEPS_UP, THINGS } from '../src/data/cats';
 import { DECOR, PLUSHIES } from '../src/data/decor';
-import { adopt, canTreat, catsBefore, catsOvernight, cleanName, comfort, feed, fishFor, heartsOf, helpFrom, improve, isFed, mealFor, newcomer, nextCat, nextStep, openPresent, pet, presentOf, strayDue, treat } from '../src/logic/cats';
+import { adopt, canTreat, catsBefore, catsOvernight, cleanName, comfort, feed, fishFor, heartsOf, helpFrom, improve, isFed, mealFor, mend, neonDue, newcomer, nextCat, nextStep, openPresent, pet, presentOf, strayDue, treat } from '../src/logic/cats';
 import { hasBoost, perksFor } from '../src/logic/perks';
 import { newSave, parseSave } from '../src/logic/save';
 import type { Save } from '../src/logic/save';
@@ -121,12 +121,28 @@ describe('the strays', () => {
     expect([fish, s.cats.fish, s.cats.present]).toEqual([1, BALANCE.cats.welcome, true]);
   });
 
+  it('can have the old neon mended a couple of days after the first is found', () => {
+    const s = withCat(4, { money: 800 });
+    expect([4, 5, 6, 7].map((day) => neonDue({ ...s, day }))).toEqual([false, false, true, true]);
+    expect([neonDue(on(9)), mend(s, 'sign')]).toEqual([false, false]);
+    s.day = 6;
+    expect([mend(s, 'sign'), mend(s, 'sign'), s.cats.neon, s.money, comfort(s)]).toEqual([true, false, ['sign'], 800 - NEONS.find((n) => n.id === 'sign')!.price, 1]);
+    expect(mend(s, 'street')).toBe(true);
+    s.money = 0; s.cats.neon = [];
+    expect([mend(s, 'street'), s.cats.neon]).toEqual([false, []]);
+    // A cat from before there was any neon to mend has waited long enough.
+    const old = parseSave(JSON.stringify({ ...s, cats: { ...s.cats, neon: undefined, since: undefined } }))!;
+    expect([old.cats.neon, neonDue(old)]).toEqual([[], true]);
+  });
+
   it('are saved, and nonsense is dropped', () => {
-    const s = withCat(5);
+    const s = withCat(6);
+    s.day = 8;
     improve(s, 'toy');
+    mend(s, 'street');
     expect(parseSave(JSON.stringify(s))!.cats).toEqual(s.cats);
-    const bad = parseSave(JSON.stringify({ ...s, cats: { home: [{ id: 'dog' }, { id: 'soot', name: 4, love: 'x' }, null], things: { bed: 99, bowl: -1, sofa: 2 }, fish: 'many', present: 1 } }))!.cats;
-    expect(bad).toMatchObject({ home: [{ id: 'soot', name: 'Gimbap', love: 0 }], things: { bowl: 0, bed: STEPS_UP, toy: 0, light: 0 }, fish: 0, present: false });
+    const bad = parseSave(JSON.stringify({ ...s, cats: { home: [{ id: 'dog' }, { id: 'soot', name: 4, love: 'x' }, null], things: { bed: 99, bowl: -1, sofa: 2 }, neon: ['disco', 'sign', 'sign'], fish: 'many', present: 1 } }))!.cats;
+    expect(bad).toMatchObject({ home: [{ id: 'soot', name: 'Gimbap', love: 0 }], things: { bowl: 0, bed: STEPS_UP, toy: 0, light: 0 }, neon: ['sign'], fish: 0, present: false });
     expect(Object.keys(bad.things)).toHaveLength(4);
   });
 

@@ -630,6 +630,10 @@ button.next { width: 120px; height: 64px; margin-left: auto; }
 .things .tile { height: 124px; padding: 3px; gap: 0; border-radius: 14px; }
 .things .price { height: 28px; min-width: 66px; font-size: 19px; }
 .things .tile.short canvas { opacity: .6; }
+.things.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.things.six .tile { min-width: 0; }
+.things.six canvas { width: 84px !important; height: 56px !important; }
+.things.six .pips { right: 5px; top: 5px; }
 .pips { position: absolute; right: 8px; top: 8px; display: grid; gap: 4px; }
 .pips b { width: 9px; height: 9px; border-radius: 50%; background: #0c0a2c; border: 1.5px solid #6c66b8; }
 .pips .on { background: var(--amber); border-color: var(--amber); }

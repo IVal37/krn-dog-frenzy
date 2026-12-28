@@ -3,7 +3,8 @@ import { drawCharms } from './charms';
 import { COUNTER_TOP, drawAwning, drawBuddy, drawCounter, drawLights, oldSign, signBulbs, signColor, signCrown } from './decor';
 import { box, H, neon, noise, PINK, TEAL, W } from './draw';
 import type { Ctx } from './draw';
-import { drawAlley } from './alley';
+import { drawBackAlley } from './backalley';
+import type { Power } from './backalley';
 import { drawTable } from './table';
 
 export const COUNTER_Y = COUNTER_TOP;
@@ -19,17 +20,19 @@ export function dress(look: StallLook, charms: string[]): void {
 const cache = new Map<string, HTMLCanvasElement>();
 let cachedScale = 0;
 
-export function backdrop(ctx: Ctx, name: 'street' | 'kitchen' | 'table' | 'alley', scale: number): void {
+export function backdrop(ctx: Ctx, name: 'street' | 'kitchen' | 'table' | 'alley', scale: number, power?: Power): void {
   if (scale !== cachedScale) { cache.clear(); cachedScale = scale; }
-  let canvas = cache.get(name);
+  // The alley is kept once for each set of lights that work.
+  const key = power ? `${name}${power.sign}${power.street}` : name;
+  let canvas = cache.get(key);
   if (!canvas) {
     canvas = document.createElement('canvas');
     canvas.width = Math.ceil(W * scale);
     canvas.height = Math.ceil(H * scale);
     const c = canvas.getContext('2d')!;
     c.scale(scale, scale);
-    if (name === 'street') drawStall(c, worn.look, worn.charms); else if (name === 'table') drawTable(c, tiles); else if (name === 'alley') drawAlley(c); else kitchen(c);
-    cache.set(name, canvas);
+    if (name === 'street') drawStall(c, worn.look, worn.charms); else if (name === 'table') drawTable(c, tiles); else if (name === 'alley') drawBackAlley(c, power); else kitchen(c);
+    cache.set(key, canvas);
   }
   ctx.drawImage(canvas, 0, 0, W, H);
 }

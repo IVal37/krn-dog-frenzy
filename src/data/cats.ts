@@ -25,9 +25,15 @@ export const THINGS: { id: ThingId; steps: [string, ...{ name: string; price: nu
   { id: 'bowl', steps: ['Noodle cup', { name: 'Clay bowl', price: 12 }, { name: 'Fish bowl', price: 35 }, { name: 'Golden bowl', price: 80 }] },
   { id: 'bed', steps: ['Cardboard box', { name: 'Blanket', price: 15 }, { name: 'Cushion basket', price: 45 }, { name: 'Little hanok', price: 100 }] },
   { id: 'toy', steps: ['Nothing to play with', { name: 'Ball of yarn', price: 10 }, { name: 'Scratching post', price: 35 }, { name: 'Corn dog tower', price: 90 }] },
-  { id: 'light', steps: ['Dark wall', { name: 'Paper lantern', price: 15 }, { name: 'Lantern string', price: 45 }, { name: 'Neon cat', price: 95 }] },
+  { id: 'light', steps: ['Dark wall', { name: 'Paper lantern', price: 15 }, { name: 'Lantern string', price: 45 }, { name: 'Neon fish', price: 95 }] },
 ];
 export const STEPS_UP = 3;
+/** What can be got working again in the alley itself, once somebody has lived there for a couple of days. */
+export type NeonId = 'sign' | 'street';
+export const NEONS: { id: NeonId; name: string; price: number }[] = [
+  { id: 'street', name: 'Neon lights', price: 300 },
+  { id: 'sign', name: 'Power the cat sign', price: 500 },
+];
 export const thing = (id: ThingId) => THINGS.find((t) => t.id === id)!;
 export const cat = (id: CatId): Cat => CATS.find((c) => c.id === id)!;
 

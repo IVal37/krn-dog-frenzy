@@ -78,9 +78,9 @@ describe('perks', () => {
 
 describe('decorations', () => {
   it('are bought once, go up straight away and can be swapped', () => {
-    const s = save({ money: 70 });
+    const s = save({ money: 110 });
     expect(buyDecor(s, 'awning_teal')).toBe(true);
-    expect([s.money, s.wearing.awning]).toEqual([30, 'awning_teal']);
+    expect([s.money, s.wearing.awning]).toEqual([40, 'awning_teal']);
     expect([buyDecor(s, 'awning_teal'), buyDecor(s, 'awning_hanok'), buyDecor(s, 'plush_bear'), buyDecor(s, 'nope')]).toEqual([false, false, false, false]);
     expect(buyDecor(s, 'awning_pink')).toBe(true);
     wear(s, 'awning', 'awning_teal');
