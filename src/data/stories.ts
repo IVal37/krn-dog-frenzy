@@ -36,29 +36,49 @@ export const HUMS: Record<string, string> = {
   bex: 'Whoever owns that box has good taste. Or bees.',
   omar: 'Don’t look at me. I only dig things up.',
 };
-/** What somebody says when they are given it. */
+/** What somebody else says when they are given it. The right person has a cutscene, in `cutscenes.ts`. */
 export const THANKS: Record<string, string[]> = {
-  dae: ['My beat box! I’ve looked everywhere for it.', 'You’re a good listener too, you know.'],
   minji: ['For me? It isn’t even my birthday!'],
   lucia: ['A box that keeps time! I’ll dance to it.'],
   jun: ['Finders keepers!'],
 };
 export const ANYBODY = ['For me? Well, if you’re sure…'];
-export const NOT_MINE = 'That isn’t mine.';
+/** What people say when they are held out something that isn't for them, which points to whoever it is for. */
+export const HINTS: Record<StoryId, { own: Record<string, string>; any: string[] }> = {
+  parcel: {
+    own: {
+      minji: 'Not mine! The boy with the headphones, maybe?',
+      lucia: 'I wish! That’s headphones boy’s kind of beat.',
+      jun: 'Not mine. Headphones guy hums that all day!',
+      bex: 'Nope. Try the guy in the teal headphones.',
+      omar: 'I’d only bury it. Who’s always got headphones on?',
+      kofi: 'Wrong headphones! Mine are gold. His are teal.',
+    },
+    any: ['Not mine. Isn’t there a boy who lives in headphones?', 'No, but I’ve seen who hums that. Big headphones.', 'Not me. Who never takes his headphones off?'],
+  },
+  napkin: {
+    own: { omar: 'I only dug it up! Some old man drew it, I’d say.', harabeoji: 'I’m old, but not that old. Try the green hat.' },
+    any: ['Not mine. Doesn’t somebody just ask for “the usual”?', 'I can’t draw. Wasn’t there an old man in a green hat?', 'Not my order. Somebody with a long white beard?'],
+  },
+  bribe: {
+    own: { ruby: 'Put that away, darling! It’s about Viktor.' },
+    any: ['Not mine! Isn’t that Ruby’s seal? Ask Viktor.', 'Money? I wish. Show the man in the pinstripes.', 'Not for me. Viktor would want to know about that.'],
+  },
+};
+/** `n` is anything that differs between customers, so that they don't all say the same. */
+export const hintFrom = (id: StoryId, who: string, n: number): string => HINTS[id].own[who] ?? HINTS[id].any[n % HINTS[id].any.length];
 
 /** Whoever used to run the stall, and what they always had. It can be made from the day the napkin turns up. */
 export const USUAL: Ticket = { top: 'mozzarella', bottom: 'sausage', batter: 'classic', coating: 'potato', fry: 'golden', finish: ['sugar', 'mustard', 'parmesan'] };
 export const STRANGER = {
   order: 'The usual, please.',
   hint: ['You don’t know it? I drew it for somebody once.', 'On a napkin, I think.'],
-  shown: ['Well, well. You kept it.'],
   right: ['That’s it. That’s exactly how I used to make them.', 'This was my stall, you know.'],
   wrong: ['Close. But that isn’t the usual.', 'I’ll try you again another night.'],
 };
 export const VIKTOR = {
   burnt: ['Charcoal. It takes me back to my second wedding.'],
   fair: ['Not burnt! Ruby owes me ten dollars.', 'You keep it.'],
-  told: ['She paid you to burn it? How very like her.', 'I’ll be keeping this. Thank you.'],
 };
 
 /** How each story can end, for the paper: dollars and stars that came of it, and who is in the photograph. */

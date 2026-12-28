@@ -135,12 +135,11 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
     cash.textContent = money(save.money);
     const { people, closer, critic } = crowdFor(save);
     crowd.setAttribute('aria-label', `${people} customers tonight${critic ? ', one a critic' : ''}${closer ? ', the last one a closer' : ''}`);
-    crowd.classList.toggle('many', people > 6);
-    crowd.replaceChildren(...Array.from({ length: people }, (_, i) => {
-      const last = closer && i === people - 1;
-      const star = critic && i === (closer ? people - 2 : people - 1);
-      return h('i', { class: last || star ? 'closer' : '' }, last && picture('crown', 24), star && picture('pen', 24), picture('person', 38));
-    }));
+    // How many, and then who comes last, by name.
+    // The card beside this one shows a critic, or a closer who is news.
+    const shown = star && !fest && !twist;
+    crowd.replaceChildren(h('span', {}, picture('person', 38), h('b', {}, String(people)), h('small', {}, 'coming')),
+      ...(closer && last && !shown ? [h('span', { class: 'last' }, portrait(last.who.look), h('div', {}, h('small', {}, picture('crown', 22), 'Closer'), h('b', {}, last.who.name)))] : []));
   };
 
   // Each tab fills the body and returns how to repaint it.

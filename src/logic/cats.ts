@@ -34,12 +34,12 @@ const B = BALANCE.cats;
 export const strayDue = ({ cats, day }: Save): boolean => !cats.home.length && day > B.day && cats.later < day;
 
 export const comfort = ({ cats }: Save): number => Object.values(cats.things).reduce((a, b) => a + b, cats.neon.length);
-/** The next cat, and how comfy it has to be before they come. */
-export function nextCat({ cats }: Save): { id: CatId; at: number } | null {
+/** The next cat, and which things still have to be improved before they come. The second comes for the first set, and so on. */
+export function nextCat({ cats }: Save): { id: CatId; wants: ThingId[] } | null {
   const n = cats.home.length;
-  return n && n < CATS.length ? { id: CATS[n].id, at: B.arrive[n] } : null;
+  return n && n < CATS.length ? { id: CATS[n].id, wants: THINGS.map((t) => t.id).filter((id) => cats.things[id] < n) } : null;
 }
-export const newcomer = (save: Save): CatId | null => { const next = nextCat(save); return next && comfort(save) >= next.at ? next.id : null; };
+export const newcomer = (save: Save): CatId | null => { const next = nextCat(save); return next && !next.wants.length ? next.id : null; };
 
 export const LONGEST_NAME = 12;
 /** A typed name without stray spaces, and short enough to fit beside the cat. */
@@ -175,10 +175,10 @@ export function catsBefore(day: number): Cats {
   const cats = newCats();
   const nights = day - B.day - 1;
   if (nights < 1) return cats;
-  for (let i = 0; i < Math.min(12, Math.floor(nights * 0.7)); i++) cats.things[THINGS[i % 4].id]++;
+  for (let i = 0; i < Math.min(THINGS.length * STEPS_UP, Math.floor(nights * 0.5)); i++) cats.things[THINGS[i % 4].id]++;
   cats.neon = NEONS.filter((_, i) => nights >= 9 + i * 10).map((n) => n.id);
   cats.since = B.day + 1;
-  const comfy = Object.values(cats.things).reduce((a, b) => a + b, cats.neon.length);
-  cats.home = CATS.filter((_, i) => comfy >= B.arrive[i]).map((c, i) => ({ id: c.id, name: c.names[0], love: Math.max(1, (nights - i * 3) * 2), petted: 0, treated: 0 }));
+  const sets = Math.min(...Object.values(cats.things));
+  cats.home = CATS.filter((_, i) => sets >= i).map((c, i) => ({ id: c.id, name: c.names[0], love: Math.max(1, (nights - i * 3) * 2), petted: 0, treated: 0 }));
   return { ...cats, fish: 3, present: true, fed: day - 1, brought: nights - 1 };
 }

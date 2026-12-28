@@ -18,6 +18,7 @@ npm run build    # make a version to put online, in dist/
 - `src/data/decor.ts`, `boosts.ts`, `festivals.ts` and `gifts.ts` hold the names, prices and wording for the evening shop.
 - `src/data/cats.ts` holds the strays in the alley and what can be bought for them. The rules are in `src/logic/cats.ts`, and `src/alley/` draws the scenes.
 - `src/data/stories.ts` holds the stories. Every story needs an ending in `ENDINGS`, which earns its stamp, and something lasting in `rewardsOf` that can't be had any other way.
+- `src/data/cutscenes.ts` holds the short scenes that play when somebody gets what was meant for them. The stall is paused while one plays. To add one, write its shots there and call `app.cutscene`. Hints from the wrong customers are `HINTS` in `stories.ts`.
 - `src/data/nights.ts`, `recipes.ts`, `extras.ts` and `book.ts` hold the twist nights, the specials, the drinks and sides, and the pages of the stamp book.
 - `src/data/guests.ts` holds the four closers who each introduce something new to order, and when they come.
 - `src/data/` also holds ingredients, customers, the unlock order and shop upgrades.

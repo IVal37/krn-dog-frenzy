@@ -144,6 +144,9 @@ export class Chatter {
     return lines.reduce((sum, l) => sum + Chatter.lasts(l), 0);
   }
 
+  /** Whatever was being said no longer makes sense. */
+  hush(): void { if (this.talk) this.stop(BALANCE.chatter.first); }
+
   /** A customer has just finished giving their order. */
   ordered(o: Order): void { if (this.plan(o) === 'order') this.tell(o, 'order'); }
 

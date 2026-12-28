@@ -30,6 +30,7 @@ import { drawNapkin } from './napkin';
 import { customer } from '../data/customers';
 import { STRANGER, USUAL } from '../data/stories';
 import type { StoryId } from '../data/stories';
+import type { CutsceneId } from '../data/cutscenes';
 import { hummer } from '../logic/tale';
 import { drawKeepsake, drawNote } from '../render/keepsake';
 
@@ -86,7 +87,7 @@ export class OrderStation implements Station {
   private kept = new Map<StoryId, Point>();
   private lifted: StoryId | null = null;
   /** Something on its way to a customer. */
-  private given: { id: StoryId; o: Order; from: Point; t: number } | null = null;
+  private given: { id: StoryId; o: Order; from: Point; t: number; scene?: CutsceneId } | null = null;
   /** Seconds that the pointing hand has been showing that these can be picked up. */
   private hinted = 0;
 
@@ -115,13 +116,13 @@ export class OrderStation implements Station {
     this.lifted = null;
     const o = this.at(p);
     if (!o) return false;
-    const { took, lines } = app.shift.tale!.give(lifted, o);
+    const { took, lines, scene } = app.shift.tale!.give(lifted, o);
     if (took) {
-      this.given = { id: lifted, o, from: this.kept.get(lifted)!, t: 0 };
+      this.given = { id: lifted, o, from: this.kept.get(lifted)!, t: 0, scene };
       this.kept.delete(lifted);
       app.sound.pop();
-    } else app.sound.no();
-    if (o !== this.talking) this.chatter?.speak(o, lines);
+    } else app.sound.tap();
+    if (lines.length && o !== this.talking) this.chatter?.speak(o, lines);
     return true;
   }
 
@@ -141,8 +142,9 @@ export class OrderStation implements Station {
     }
     if (!given || (given.t += dt) < GIVE) return;
     this.given = null;
-    this.app.fx.burst(this.spots.get(given.o.id) ?? 0, 400, 14);
-    if (this.app.shift.tale?.ends.get('parcel') === 'dae' && given.id === 'parcel') this.app.sound.cash();
+    const thanks = () => this.app.fx.burst(this.spots.get(given.o.id) ?? 0, 400, 14);
+    if (given.scene) this.chatter?.hush();
+    if (given.scene) this.app.cutscene(given.scene, thanks); else thanks();
   }
 
   /** The pointing hand shows that something new can be picked up, until it has been, or for a little while. */

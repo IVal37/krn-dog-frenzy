@@ -88,7 +88,7 @@ export function drawCustomer(ctx: Ctx, l: Look, x: number, y: number, scale: num
   ctx.translate(x, y);
   ctx.scale(scale * wide(l), scale * l.size);
   const now = ctx.getTransform();
-  const need = Math.min(3, Math.max(0.5, Math.ceil(Math.hypot(now.c, now.d) * 2) / 2));
+  const need = Math.min(4, Math.max(0.5, Math.ceil(Math.hypot(now.c, now.d) * 2) / 2));
   let p = kept.get(l);
   if (!p || p.res < need) { p = paint(l, need); kept.set(l, p); }
   put(ctx, p.under);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/data/balance';
 import { customer } from '../src/data/customers';
 import { festivalOn } from '../src/data/festivals';
-import { AFTERWARDS, ANYBODY, endingOf, ENDINGS, endingSlot, rewardsOf, HUMS, STORIES, STRANGER, THANKS, USUAL, VIKTOR } from '../src/data/stories';
+import { AFTERWARDS, ANYBODY, endingOf, ENDINGS, endingSlot, HINTS, rewardsOf, HUMS, STORIES, STRANGER, THANKS, USUAL, VIKTOR } from '../src/data/stories';
 import { unlockedItems } from '../src/data/unlocks';
 import { newsFor } from '../src/logic/news';
 import { unlockedCustomers } from '../src/logic/progress';
@@ -12,6 +12,8 @@ import type { Save } from '../src/logic/save';
 import { closeDay, crowdFor, planDay, Shift } from '../src/logic/shift';
 import type { Order } from '../src/logic/shift';
 import { stamped } from '../src/logic/book';
+import { CUTSCENES } from '../src/data/cutscenes';
+import type { Cutscene } from '../src/data/cutscenes';
 import { decor } from '../src/data/decor';
 import { RECIPES } from '../src/data/recipes';
 import { recipeTicket } from '../src/logic/tickets';
@@ -71,18 +73,21 @@ describe('stories', () => {
   });
 
   it('all have endings, lines short enough to read, and people who exist', () => {
-    const said = [...STORIES.flatMap((s) => s.lines), ...Object.values(HUMS), ...Object.values(THANKS).flat(), ...ANYBODY, STRANGER.order, ...[STRANGER.hint, STRANGER.shown, STRANGER.right, STRANGER.wrong].flat(), ...Object.values(VIKTOR).flat(), ...Object.values(AFTERWARDS).flat()];
+    const cuts = Object.values(CUTSCENES) as Cutscene[];
+    for (const c of cuts) expect(customer(c.who).id).toBe(c.who);
+    for (const { own } of Object.values(HINTS)) for (const id of Object.keys(own)) expect(customer(id).id).toBe(id);
+    const said = [...cuts.flatMap((c) => c.shots.flatMap((s) => s.say ?? [])), ...Object.values(HINTS).flatMap((h) => [...Object.values(h.own), ...h.any]), ...STORIES.flatMap((s) => s.lines), ...Object.values(HUMS), ...Object.values(THANKS).flat(), ...ANYBODY, STRANGER.order, ...[STRANGER.hint, STRANGER.right, STRANGER.wrong].flat(), ...Object.values(VIKTOR).flat(), ...Object.values(AFTERWARDS).flat()];
     for (const line of said) expect(line.length, line).toBeLessThanOrEqual(60);
     for (const e of [endingOf('parcel', 'dae', 'Dae'), endingOf('parcel', 'jun', 'Jun'), endingOf('napkin', 'right', ''), endingOf('napkin', 'wrong', ''), ...['burnt', 'fair', 'told'].map((at) => endingOf('bribe', at, ''))]) for (const id of e.who) expect(customer(id).id).toBe(id);
     // Omar comes at rank 4, and by then everything on the napkin can be made.
     for (const id of itemsOn(USUAL)) expect(unlockedItems(4).has(id), id).toBe(true);
   });
 
-  it('give the parcel to whoever is handed it', () => {
+  it('give the parcel to Dae, or to anybody else who is asked twice', () => {
     const save = on(4, 4);
     const shift = open(save);
     expect(shift.tale!.items).toEqual(['parcel']);
-    expect(shift.tale!.give('parcel', who(shift, 'dae')).took).toBe(true);
+    expect(shift.tale!.give('parcel', who(shift, 'dae'))).toEqual({ took: true, lines: [], scene: 'parcel' });
     expect(shift.tale!.items).toEqual([]);
     const { paper, tips } = closeDay(shift);
     expect(paper.map((p) => p.pay)).toEqual([15]);
@@ -91,7 +96,11 @@ describe('stories', () => {
 
     const other = on(4, 4);
     const wrong = open(other);
-    wrong.tale!.give('parcel', who(wrong, 'minji'));
+    // The first time, they say whose it might be.
+    expect(wrong.tale!.give('parcel', who(wrong, 'minji'))).toEqual({ took: false, lines: [HINTS.parcel.own.minji] });
+    expect(wrong.tale!.give('parcel', who(wrong, 'lucia')).took).toBe(false);
+    expect(wrong.tale!.items).toEqual(['parcel']);
+    expect(wrong.tale!.give('parcel', who(wrong, 'minji'))).toEqual({ took: true, lines: THANKS.minji });
     expect(closeDay(wrong).paper[0].text).toContain('Minji');
     expect(other.money).toBe(0);
   });

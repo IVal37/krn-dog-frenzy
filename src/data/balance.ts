@@ -94,12 +94,11 @@ export const BALANCE = {
   charmsShown: 8,
   /**
    * The strays. The first is found on the night of this `day`. `love` is what each kindness is worth, and `hearts` how much
-   * a cat needs for each heart. Every heart is worth `help`. Cats come once this many things have been improved in `arrive`.
+   * a cat needs for each heart. Every heart is worth `help`. Another cat comes for each whole set of things in the alley.
    */
   cats: {
     day: 3, welcome: 2,
     love: { meal: 1, pet: 1, treat: 3 }, hearts: [1, 5, 11, 19, 30], help: 0.01,
-    arrive: [0, 3, 6, 10],
     /** Days from finding the first until the old neon can be mended. */
     neon: 2,
     /** Dollars for a treat, and for a fish when there aren't enough. A night's average earns a fish for each mark it reaches. */

@@ -6,7 +6,7 @@ import { cat, FOUND, HELPS, JOINS, NEONS, OWN_NAME, STEPS_UP, THINGS } from '../
 import type { CatId, NeonId, ThingId } from '../data/cats';
 import { decor } from '../data/decor';
 import type { TourStop } from './shoptour';
-import { canTreat, cleanName, comfort, heartsOf, helpOf, isFed, LONGEST_NAME, mealFor, neonDue, nextCat, nextStep } from '../logic/cats';
+import { canTreat, cleanName, heartsOf, helpOf, isFed, LONGEST_NAME, mealFor, neonDue, nextCat, nextStep } from '../logic/cats';
 import type { Present, Resident } from '../logic/cats';
 import type { Save } from '../logic/save';
 import { drawThing } from '../render/alley';
@@ -52,10 +52,10 @@ export function foundScreen(on: { next(): void; share(): void; later(): void; na
 const pips = (n: number) => h('i', { class: 'pips' }, ...Array.from({ length: STEPS_UP }, (_, i) => h('b', { class: i < n ? 'on' : '' })));
 /** Everything drawn to fit a tile: the size and the place that each step of it needs. */
 const FIT: Record<ThingId, [scale: number, x: number, foot: number][]> = {
-  bowl: [[1, 60, 64], [1.15, 62, 64], [1.05, 62, 66], [0.95, 62, 70]],
-  bed: [[0.6, 62, 66], [0.62, 62, 68], [0.66, 62, 66], [0.6, 62, 74]],
-  toy: [[1, 62, 60], [0.95, 44, 66], [0.62, 60, 76], [0.42, 62, 78]],
-  light: [[1, 62, 40], [0.92, 170, 54], [0.38, 62, 42], [0.4, 60, 36]],
+  bowl: [[1, 60, 64], [1.15, 62, 64], [1.05, 62, 66], [0.95, 62, 70], [0.68, 58, 72], [0.68, 62, 72]],
+  bed: [[0.6, 62, 66], [0.62, 62, 68], [0.66, 62, 66], [0.6, 62, 74], [0.6, 62, 74], [0.6, 62, 76]],
+  toy: [[1, 62, 60], [0.95, 44, 66], [0.62, 60, 76], [0.42, 62, 78], [0.54, 52, 78], [0.5, 62, 78]],
+  light: [[1, 62, 40], [0.92, 170, 54], [0.38, 62, 42], [0.4, 60, 36], [0.44, 62, 36], [0.36, 56, 40]],
 };
 const thingPicture = (id: ThingId, step: number) => sketch(124, 82, (ctx) => { const [s, x, foot] = FIT[id][step]; drawThing(ctx, id, step, x, foot, s); });
 
@@ -84,16 +84,16 @@ export function cornerScreen(save: Save, muted: () => boolean, on: CornerActions
   const refresh = () => {
     purse.replaceChildren(h('span', {}, picture('coin', 34), money(save.money)), h('span', { title: 'Good nights earn you fish' }, picture('fish', 36), String(save.cats.fish)));
     const next = nextCat(save);
-    const now = comfort(save);
-    cats.replaceChildren(...save.cats.home.map(row), ...(next ? [h('li', { class: 'cat coming', 'aria-label': `Another cat comes once the alley is comfy enough: ${now} of ${next.at}` },
-      face(next.id, 56), h('div', { class: 'to-come' }, h('div', { class: 'meter' }, h('b', { style: `width:${Math.min(100, (now / next.at) * 100)}%` })), pawRow(now, next.at)))] : []));
+    const now = THINGS.length - (next?.wants.length ?? 0);
+    cats.replaceChildren(...save.cats.home.map(row), ...(next ? [h('li', { class: 'cat coming', 'aria-label': `Another cat comes once all four things have been improved: ${now} of ${THINGS.length}` },
+      face(next.id, 56), h('div', { class: 'to-come' }, h('div', { class: 'meter' }, h('b', { style: `width:${Math.min(100, (now / THINGS.length) * 100)}%` })), pawRow(now, THINGS.length)))] : []));
     things.replaceChildren(...THINGS.map(({ id, steps }) => {
       const step = nextStep(save, id);
       const has = save.cats.things[id];
       const state = !step ? 'owned' : save.money < step.price ? 'short' : 'can';
       const now = steps[has]; const name = step?.name ?? (typeof now === 'string' ? now : now.name);
       return h('button', { class: `tile ${state}`, onclick: () => { if (step) on.improve(id); }, title: name, 'aria-label': step ? `${name}, ${money(step.price)}` : `${name}. The best there is` },
-        thingPicture(id, step ? has + 1 : has), h('span', { class: 'price' }, step ? `$${step.price}` : picture('check', 26)), pips(has));
+        thingPicture(id, step ? has + 1 : has), next?.wants.includes(id) && picture('paw', 20, 'wants'), h('span', { class: 'price' }, step ? `$${step.price}` : picture('check', 26)), pips(has));
     }), ...(neonDue(save) ? NEONS : []).map(({ id, name, price }) => {
       const has = save.cats.neon.includes(id);
       return h('button', { class: `tile neon ${has ? 'owned' : save.money < price ? 'short' : 'can'}`, onclick: () => { if (!has) on.mend(id); }, title: name, 'aria-label': has ? `${name}. It works` : `${name}, ${money(price)}` },
@@ -118,7 +118,7 @@ export function cornerScreen(save: Save, muted: () => boolean, on: CornerActions
     neon: [{ place: 'corner', title: 'The old neon', text: 'Get it working again and the alley comes alive.', pictures: ['neon'], next: 'Got it', parts: () => [...things.querySelectorAll('.neon')].map((el) => el.getBoundingClientRect()) }],
     tour: [
       { place: 'corner', title: 'Feed them', text: 'They bring you a present tomorrow.', pictures: ['feed'], next: 'Next', parts: spot(foot) },
-      { place: 'corner', title: 'Make it comfy', text: 'More cats move in, and each one helps the stall.', pictures: ['comfy'], next: 'Got it', parts: spot(things) },
+      { place: 'corner', title: 'Make it comfy', text: 'Upgrade all four and another cat moves in.', pictures: ['comfy'], next: 'Got it', parts: spot(things) },
     ],
   };
 }

@@ -63,6 +63,11 @@ import { homeOf, Hud } from './ui/hud';
 import type { Slip } from './ui/hud';
 import { helloScreen, HAND_MODES, paperScreen, pauseScreen, summaryScreen, titleScreen } from './ui/screens';
 import type { HandMode } from './ui/screens';
+import { cutsceneScreen } from './cutscene/screen';
+import { customer } from './data/customers';
+import { CUTSCENES } from './data/cutscenes';
+import type { CutsceneId } from './data/cutscenes';
+import { voiceOf } from './render/customer';
 import { cornerScreen, foundScreen, joinsCard, presentCard } from './ui/alley';
 import { bookScreen } from './ui/book';
 import { h } from './ui/h';
@@ -544,6 +549,23 @@ class Game implements App {
     this.back = () => this.resume();
     this.show(screen, true);
     lightTour(screen, due.map((id) => { const { at, ...stop } = NEWS[id]; return { ...stop, place: at, parts: () => this.newsRects(at) }; }), () => this.resume(), true);
+  }
+
+  /** A few seconds of story. The stall is paused, so nothing burns and nobody gets impatient. */
+  cutscene(id: CutsceneId, then: () => void): void {
+    if (!this.live) return;
+    this.letGo();
+    this.paused = true;
+    this.quiet();
+    const { who, prop } = CUTSCENES[id];
+    const end = () => { this.resume(); then(); };
+    this.back = end;
+    this.show(cutsceneScreen(id, { scale: Math.min(2, this.scale), calm: this.fx.calm, end, cut: ({ view, mood, say, open }) => {
+      if (view === 'prop') { this.sound.pop(); this.sound.chime(); }
+      if (view === 'both' && prop === 'parcel') this.sound.boxHum();
+      if (open) this.sound.cash(); else if (mood === 'wow') this.sound.pop();
+      if (say) this.sound.mumble(voiceOf(customer(who).look));
+    } }), true);
   }
 
   /** What is different tonight, the first time it comes round. */

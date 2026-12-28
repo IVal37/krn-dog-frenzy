@@ -74,16 +74,23 @@ describe('the strays', () => {
   });
 
   it('are joined by more as the alley gets comfier', () => {
-    const s = withCat();
+    const s = withCat(5, { money: 5000 });
     const seen: number[] = [];
     for (let i = 0; i < STEPS_UP; i++) for (const { id } of THINGS) {
       expect(improve(s, id)).toBe(true);
       const next = newcomer(s);
       if (next) { seen.push(comfort(s)); adopt(s, next, 'X'); }
     }
-    expect(seen).toEqual(BALANCE.cats.arrive.slice(1));
+    expect(seen).toEqual([4, 8, 12]);
     expect([s.cats.home.length, nextCat(s), nextStep(s, 'bed'), improve(s, 'bed')]).toEqual([CATS.length, null, null, false]);
-    expect(1000 - s.money).toBe(THINGS.flatMap((t) => t.steps.slice(1)).reduce((sum, x) => sum + (x as { price: number }).price, 0));
+    expect(5000 - s.money).toBe(THINGS.flatMap((t) => t.steps.slice(1)).reduce((sum, x) => sum + (x as { price: number }).price, 0));
+    // A set is the same step of all four, and each costs a lot more than the one before.
+    const sets = Array.from({ length: STEPS_UP }, (_, i) => THINGS.reduce((sum, t) => sum + (t.steps[i + 1] as { price: number }).price, 0));
+    expect(sets).toEqual([85, 275, 475, 1000, 1500]);
+    // Four steps of the same thing are no set.
+    const lopsided = withCat(5, { money: 5000 });
+    for (let i = 0; i < 4; i++) improve(lopsided, 'bowl');
+    expect([newcomer(lopsided), nextCat(lopsided)!.wants]).toEqual([null, ['bed', 'toy', 'light']]);
     const poor = withCat(5, { money: 1 });
     expect(improve(poor, 'bowl')).toBe(false);
     expect(comfort(poor)).toBe(0);
@@ -155,8 +162,7 @@ describe('the strays', () => {
 
   it('are all there, each with its own way of helping', () => {
     expect(new Set(CATS.map((c) => c.help)).size).toBe(Object.keys(HELPS).length);
-    expect(BALANCE.cats.arrive).toHaveLength(CATS.length);
-    expect(Math.max(...BALANCE.cats.arrive)).toBeLessThanOrEqual(THINGS.length * STEPS_UP);
+    expect(CATS.length - 1).toBeLessThanOrEqual(STEPS_UP);
     for (const c of CATS) expect(new Set(c.names).size).toBe(3);
     for (const { steps } of THINGS) expect(steps).toHaveLength(STEPS_UP + 1);
     expect(DECOR.filter((d) => d.price === undefined && !d.page && !d.story && !PLUSHIES.includes(d.id))).toEqual([]);

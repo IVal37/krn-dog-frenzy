@@ -24,6 +24,11 @@ export const money = (n: number): string => `$${n.toFixed(2)}`;
 export const levels = (ordered: FryLevel): HTMLElement => h('i', { class: 'levels', 'aria-hidden': 'true' },
   ...FRY_LEVELS.map(({ id, color }) => h('b', { class: id === ordered ? 'on' : '', style: `background:${color}` })));
 
+/** What a score out of 100 is called: the letter, and how well it stands out. */
+export type Grade = 'S' | 'A' | 'B' | 'C' | 'D';
+export const gradeOf = (score: number): Grade => (score >= 95 ? 'S' : score >= 85 ? 'A' : score >= 70 ? 'B' : score >= 50 ? 'C' : 'D');
+export const gradeMark = (score: number): HTMLElement => { const g = gradeOf(score); return h('span', { class: `grade ${g.toLowerCase()}`, 'aria-label': `Grade ${g}` }, g); };
+
 /** A percentage as a picture, a name and a bar. Amber and pink mark the parts that need work. */
 export function statBar(icon: PictureId, name: string, value: number): HTMLElement {
   const v = Math.round(value);

@@ -1,4 +1,5 @@
 import type { Sound } from './audio';
+import type { CutsceneId } from './data/cutscenes';
 import type { StepId } from './data/lessons';
 import type { Bench } from './logic/bench';
 import type { Order, Shift } from './logic/shift';
@@ -49,6 +50,8 @@ export interface App {
   readonly teaching: StepId | null;
   /** Says what a customer whose dog is done is still waiting for. */
   waitsFor(o: Order): void;
+  /** Stops everything for a few seconds of story, and then carries on from exactly where it was. */
+  cutscene(id: CutsceneId, then: () => void): void;
   toast(message: string): void;
   /** False, with a message to the player, when the tutorial wants something else first. */
   guard(act: Act): boolean;

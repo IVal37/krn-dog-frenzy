@@ -18,13 +18,14 @@ import { drawCustomer, heightOf } from '../render/customer';
 import type { Mood } from '../render/customer';
 import { iconUrl } from '../render/food';
 import { picture, symbol } from '../render/icons';
-import type { SymbolId } from '../render/icons';
+import type { PictureId, SymbolId } from '../render/icons';
 import { decor } from '../data/decor';
 import { page } from '../data/book';
 import { RECIPES } from '../data/recipes';
 import { recipeTicket } from '../logic/tickets';
 import { entryName, entryPicture, inkStamp } from './book';
-import { h, levels, money, statBar } from './h';
+import type { Grade } from './h';
+import { gradeMark, gradeOf, h, levels, money } from './h';
 import { moving } from './motion';
 import { modeButtons, modeNotes } from './modes';
 import { dogPicture } from './pictures';
@@ -172,28 +173,59 @@ export function summaryScreen(r: DayReport, save: Save, saved: boolean, calm: bo
   const shared = r.recipe ? [h('div', { class: 'unlock recipe' },
     h('span', {}, portrait(customer(r.recipe).look), customer(r.recipe).name), h('i', {}, symbol('arrow', 26)),
     h('span', {}, dogPicture(recipeTicket(r.recipe), 140, 60), RECIPES[r.recipe].name, h('small', {}, 'New recipe')))] : [];
-  return h('section', { class: 'screen dim' }, h('div', { class: 'sheet wide day-end' },
-    h('h2', {}, `Day ${r.day}`),
-    h('div', { class: 'results' },
-      h('div', { class: 'takings' },
-        countUp(r.tips, calm),
-        h('p', { class: 'till', 'aria-label': `${money(save.money)} in total` }, picture('coin', 30), money(save.money)),
-        r.fish > 0 && h('p', { class: 'catch-fish', 'aria-label': `${r.fish} fish for the cats` }, picture('fish', 34), `+${r.fish}`)),
-      h('div', { class: 'stats' },
-        statBar('star', 'Overall', r.average), statBar('even', 'Spread', r.spread), statBar('flame', 'Frying', r.fry),
-        statBar('clock', 'Speed', r.speed), statBar('check', 'Right items', r.clean))),
-    h('div', { class: 'rank', role: 'group', 'aria-label': top ? 'Top rank' : `Rank ${save.rank}, ${Math.ceil(need - save.points)} points to rank ${save.rank + 1}` },
-      h('span', { class: `medal${r.ranks.length ? ' up' : ''}` }, picture('star', 62), h('b', {}, String(save.rank))),
-      h('div', { class: 'meter' }, h('b', { style: `width:${share}%` })),
-      top ? picture('crown', 44) : h('span', { class: 'medal next' }, picture('star', 62), h('b', {}, String(save.rank + 1)))),
-    stamps,
-    h('div', { class: 'unlocks' }, ...unlockCards(r.ranks), ...shared, ...(r.ranks.length + r.gifts.length + shared.length > 3 ? [giftBasket(r.gifts)] : giftCards(r.gifts)),
-      h('button', { class: 'main icon next', onclick: next, 'aria-label': 'Next', title: 'Next' }, symbol('arrow', 40))),
+  const cards = unlockCards(r.ranks);
+  const gifts = r.ranks.length + r.gifts.length + shared.length > 3 ? [giftBasket(r.gifts)] : giftCards(r.gifts);
+  const notes = [
     ...modeNotes(r.ranks),
     ...FRY_LEVELS.filter(({ id }) => r.ranks.includes(BALANCE.ticket.fryRank[id])).map(({ id, name }) =>
       h('p', { class: 'note' }, levels(id), `From tomorrow some customers want their dog ${name.toLowerCase()}. The green window moves to match.`)),
     firstCloser && h('p', { class: 'note' }, picture('crown', 34), 'From tomorrow, a closer ends each day.'),
     firstRecipe && h('p', { class: 'note' }, picture('specials', 34), `${customer(r.recipe!).name} shared their favourite. Buy the Specials board in the shop to put it on the menu.`),
     ...r.pages.map((id) => h('p', { class: 'note' }, picture('book', 34), `The ${page(id).name} page is full! You won the ${decor(page(id).prize)!.name.toLowerCase()}. Put it up under Decorate.`)),
-    !saved && h('p', { class: 'note' }, 'Your browser is blocking saved data, so progress will be lost when you close this tab.')));
+  ].filter(Boolean) as Node[];
+  const go = (on: () => void) => h('button', { class: 'main icon next', onclick: on, 'aria-label': 'Next', title: 'Next' }, symbol('arrow', 40));
+  const rankRow = () => h('div', { class: 'rank', role: 'group', 'aria-label': top ? 'Top rank' : `Rank ${save.rank}, ${Math.ceil(need - save.points)} points to rank ${save.rank + 1}` },
+    h('span', { class: `medal${r.ranks.length ? ' up' : ''}` }, picture('star', 62), h('b', {}, String(save.rank))),
+    h('div', { class: 'meter' }, h('b', { style: `width:${share}%` })),
+    top ? picture('crown', 44) : h('span', { class: 'medal next' }, picture('star', 62), h('b', {}, String(save.rank + 1))));
+  const screen = h('section', { class: 'screen dim' });
+  // What the night has brought is on a page of its own, if it brought anything.
+  const news = () => screen.replaceChildren(h('div', { class: 'sheet wide day-end day-news' },
+    h('h2', {}, 'New tonight'), stamps, h('div', { class: 'unlocks' }, ...cards, ...shared, ...gifts, go(next)), ...notes));
+  const more = stamps || cards.length || shared.length || r.gifts.length || notes.length;
+  const onward = () => go(more ? news : next);
+  const till = () => h('p', { class: 'till', 'aria-label': `${money(save.money)} in total` }, picture('coin', 30), money(save.money));
+  const show = (sheet: HTMLElement, focus: string) => { screen.replaceChildren(sheet); sheet.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true }); };
+  // How it went at a glance: the grade, the money and the rank. Everything else is there for whoever asks.
+  const glance = (first: boolean) => h('div', { class: `sheet day-end day-glance${first ? ' first' : ''}` },
+    h('h2', {}, `Day ${r.day}`),
+    h('div', { class: 'overall', role: 'group', 'aria-label': `Overall score ${r.average} out of 100` }, gradeMark(r.average), h('b', {}, VERDICT[gradeOf(r.average)])),
+    countUp(r.tips, calm || !first),
+    rankRow(),
+    h('footer', {}, h('button', { class: 'more', onclick: () => show(details(), '.back') }, 'Details'), onward()),
+    !saved && h('p', { class: 'note' }, 'Your browser is blocking saved data, so progress will be lost when you close this tab.'));
+  const details = () => h('div', { class: 'sheet wide day-end day-score' },
+    h('header', {}, h('button', { class: 'icon back', onclick: () => show(glance(false), '.more'), 'aria-label': 'Back', title: 'Back' }, symbol('arrow', 34)), h('h2', {}, `Day ${r.day}`),
+      h('div', { class: 'takings' }, countUp(r.tips, true), till(),
+        r.fish > 0 && h('p', { class: 'catch-fish', 'aria-label': `${r.fish} fish for the cats` }, picture('fish', 34), `+${r.fish}`))),
+    h('div', { class: 'marks' },
+      h('div', { class: 'overall', role: 'group', 'aria-label': `Overall score ${r.average} out of 100` }, h('small', {}, 'Overall'), gradeMark(r.average), h('b', {}, `${r.average}%`)),
+      h('ul', {}, ...([['clock', 'Speed', r.speed], ['check', 'Right items', r.clean], ['even', 'Spread', r.spread], ['flame', 'Frying', r.fry], ...(r.drinks === null ? [] : [['drinks', 'Drinks', r.drinks]])] as [PictureId, string, number][]).map(([icon, name, score], i) =>
+        h('li', { 'aria-label': `${name}, ${score} out of 100`, style: `--i:${i}` }, picture(icon, 38), h('span', {}, name), h('div', { class: 'meter' }, h('b', { class: tone(score), style: `width:${score}%` })), h('em', {}, `${score}%`), gradeMark(score))))),
+    served(r),
+    h('footer', {}, rankRow(), onward()));
+  screen.append(glance(true));
+  return screen;
+}
+const VERDICT: Record<Grade, string> = { S: 'Amazing night!', A: 'Great night!', B: 'Good night', C: 'Not bad', D: 'Rough night' };
+const tone = (score: number): string => `tone ${gradeOf(score).toLowerCase()}`;
+
+/** Everybody who was served, with what they thought of it and what they paid. The closer comes last, under a crown. */
+function served({ orders }: DayReport): HTMLElement {
+  return h('div', { class: `served${orders.length > 9 ? ' many' : ''}` },
+    h('h3', {}, picture('person', 32), `${orders.length} served`),
+    h('ul', {}, ...orders.map((o, i) => h('li', { class: o.closer ? 'closer' : o.critic ? 'critic' : '', style: `--i:${i}`, 'aria-label': `${o.name}${o.closer ? ', the closer' : o.critic ? ', the critic' : ''}: ${o.score} percent, ${money(o.tip)} tip${o.starChange > 0 ? ', a new star' : ''}` },
+      (o.closer || o.critic) && h('i', {}, picture(o.closer ? 'crown' : 'pen', 24), o.closer ? 'Closer' : 'Critic'),
+      portrait(o.look, o.score >= 80 ? 'glad' : o.score >= 50 ? 'calm' : 'sad'),
+      h('span', {}, o.name), h('b', { class: tone(o.score) }, `${o.score}%`), h('em', {}, money(o.tip), o.starChange > 0 && h('u', {}, picture('star', 20), '+1'))))));
 }

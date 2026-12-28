@@ -2,7 +2,7 @@ import type { CatId, NeonId, ThingId } from '../data/cats';
 import { feed, isFed, mealFor, newcomer, openPresent, pet, powerOf } from '../logic/cats';
 import type { Present } from '../logic/cats';
 import type { Save } from '../logic/save';
-import { drawBed, drawCare, drawMeal, drawThing, GROUND, PLACES } from '../render/alley';
+import { drawBed, drawCare, drawMeal, drawThing, GROUND, PERCH, PLACES } from '../render/alley';
 import { drawAir, lampAt } from '../render/backalley';
 import type { Power } from '../render/backalley';
 import { drawCat, drawHeart, tallCat } from '../render/cats';
@@ -78,7 +78,7 @@ export class Corner implements Scene {
 
   private top(a: Actor): number { return this.lift(a) - tallCat(a.id, a.pose) * near(a.y); }
   /** Where its feet are, when it is up on something. */
-  private lift(a: Actor): number { return a.plan === 'toy' && !a.to && this.save.cats.things.toy === 3 ? a.y - 93 : a.plan === 'bed' && !a.to ? a.y - 30 : a.y; }
+  private lift(a: Actor): number { return a.plan === 'toy' && !a.to ? a.y - PERCH[this.save.cats.things.toy].up : a.plan === 'bed' && !a.to ? a.y - [30, 30, 30, 30, 52, 50][this.save.cats.things.bed] : a.y; }
 
   down(p: Point): void {
     if (this.busy) return;
@@ -118,7 +118,7 @@ export class Corner implements Scene {
     const free = (plan: Plan) => !this.actors.some((x) => x !== a && x.plan === plan);
     const r = Math.random();
     if (r < 0.34 && free('bed')) { a.plan = 'bed'; a.to = { x: bed.x, y: bed.y }; a.left = 12 + Math.random() * 8; return; }
-    if (r < 0.66 && things.toy && free('toy')) { a.plan = 'toy'; a.to = { x: toy.x + [0, -62, -52, 60][things.toy], y: toy.y + 3 }; a.left = 6 + Math.random() * 5; return; }
+    if (r < 0.66 && things.toy && free('toy')) { a.plan = 'toy'; a.to = { x: toy.x + PERCH[things.toy].dx, y: toy.y + 3 }; a.left = 6 + Math.random() * 5; return; }
     const spots = WANDER.filter((w) => this.actors.every((x) => x === a || Math.hypot((x.to ?? x).x - w.x, (x.to ?? x).y - w.y) > 118));
     a.plan = 'rest';
     a.to = spots[Math.floor(Math.random() * spots.length)] ?? null;
@@ -129,7 +129,7 @@ export class Corner implements Scene {
     const { calm } = this.stage.fx;
     if (a.plan === 'eat') { a.pose = 'eat'; a.flip = SEATS[this.actors.indexOf(a)][2]; }
     else if (a.plan === 'bed') { a.pose = this.save.cats.things.bed === 3 ? 'loaf' : 'sleep'; a.flip = false; }
-    else if (a.plan === 'toy') { a.pose = toy === 3 || calm ? 'sit' : 'play'; a.flip = toy === 3; }
+    else if (a.plan === 'toy') { const { up, dx } = PERCH[toy]; a.pose = up || calm ? 'sit' : 'play'; a.flip = up > 0 && dx > -50; }
     else if (a.plan === 'arrive') { a.pose = 'sit'; this.busy = true; this.stage.sound.mew(this.pitch(a.id)); this.on.joins(a.id); }
     else a.pose = Math.random() < 0.4 ? 'loaf' : 'sit';
   }
@@ -183,8 +183,8 @@ export class Corner implements Scene {
     const { bed, toy, bowl, light } = PLACES;
     drawThing(ctx, 'light', things.light, light.x, light.y, light.scale);
     if (things.light) {
-      const warm = ctx.createRadialGradient(light.x, GROUND + 90, 10, light.x, GROUND + 90, 220 + things.light * 90);
-      warm.addColorStop(0, `rgba(255,${things.light === 3 ? '150,190' : '190,120'},${0.13 + things.light * 0.06})`); warm.addColorStop(1, 'rgba(255,170,120,0)');
+      const warm = ctx.createRadialGradient(light.x, GROUND + 90, 10, light.x, GROUND + 90, 220 + Math.min(4, things.light) * 90);
+      warm.addColorStop(0, `rgba(255,${['190,120', '190,120', '190,120', '150,190', '210,130', '140,90'][things.light]},${0.13 + Math.min(4, things.light) * 0.06})`); warm.addColorStop(1, 'rgba(255,170,120,0)');
       ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = warm; ctx.fillRect(0, 0, 1280, 720); ctx.restore();
     }
     const show = (a: Actor, x = a.x, y = this.lift(a), s = near(a.y), shadow = this.lift(a) === a.y) => {

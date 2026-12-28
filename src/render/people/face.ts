@@ -5,7 +5,7 @@ import { edge, part, path, strokes } from './brush';
 import { drawLucha } from './costumes';
 
 /** Everyone faces a little to the left, so the far eye is at -34 and the near one at 6. */
-export type Mood = 'calm' | 'waiting' | 'happy' | 'sad';
+export type Mood = 'calm' | 'waiting' | 'happy' | 'sad' | 'wow' | 'glad';
 
 /** Half width of the skull and of the jaw, and how low the chin is. */
 const SHAPES: Record<FaceShape, { w: number; j: number; c: number }> = {
@@ -104,8 +104,8 @@ export function drawMustache(ctx: Ctx, l: Look): void {
   }
 }
 
-interface Face { inner: number; outer: number; lid: number; /** Raises the near brow. */ lift: number; mouth: Mouth; arcs?: boolean; gaze: number }
-type Mouth = 'grin' | 'smile' | 'small' | 'flat' | 'frown' | 'smirk' | 'purse' | 'grit' | 'wail';
+interface Face { inner: number; outer: number; lid: number; /** Raises the near brow. */ lift: number; mouth: Mouth; arcs?: boolean; gaze: number; /** How much bigger the eyes are. */ wide?: number }
+type Mouth = 'grin' | 'smile' | 'small' | 'flat' | 'frown' | 'smirk' | 'purse' | 'grit' | 'wail' | 'gasp';
 
 const REST: Record<Temper, Face> = {
   sunny: { inner: -2, outer: 0, lid: 0, lift: 0, mouth: 'smile', gaze: 0 },
@@ -122,6 +122,9 @@ function faceFor(temper: Temper, mood: Mood): Face {
   const rest = REST[temper];
   const cross = temper === 'grumpy' || temper === 'snooty' || temper === 'sly';
   if (mood === 'happy') return cross ? { ...rest, inner: rest.inner * 0.5, lid: 0.22, mouth: 'grin', gaze: 0 } : { inner: -5, outer: -3, lid: 0, lift: 0, mouth: 'grin', arcs: true, gaze: 0 };
+  // Whatever they are usually like.
+  if (mood === 'glad') return { inner: -6, outer: -3, lid: 0, lift: 0, mouth: 'grin', arcs: true, gaze: 0 };
+  if (mood === 'wow') return { inner: -9, outer: -7, lid: -1, lift: 0, mouth: 'gasp', gaze: -0.5, wide: 1.24 };
   if (mood === 'sad') return cross ? { inner: 9, outer: -4, lid: 0.2, lift: 0, mouth: 'grit', gaze: 1 } : { inner: -10, outer: 5, lid: 0.12, lift: 0, mouth: 'wail', gaze: 3 };
   if (mood === 'waiting') return temper === 'gloomy' || temper === 'shy' ? { ...rest, inner: -9, mouth: 'wail' } : { ...rest, inner: 6, outer: -1, lift: 0, lid: rest.lid + 0.08, mouth: temper === 'grumpy' ? 'grit' : 'flat' };
   return rest;
@@ -137,8 +140,9 @@ const NEAR = 6;
 function drawEye(ctx: Ctx, l: Look, near: boolean, f: Face, blink: boolean): void {
   const kind = EYES[l.eyes];
   const x = near ? NEAR : FAR;
-  const rx = kind.rx * (near ? 1 : 0.82);
-  const { ry } = kind;
+  const { wide = 1 } = f;
+  const rx = kind.rx * (near ? 1 : 0.82) * Math.sqrt(wide);
+  const ry = Math.max(kind.ry, wide > 1 ? 11.5 : 0) * wide;
   const line = mix(l.skin, '#160a22', 0.86);
   const out = near ? 1 : -1;
   if (l.eyes === 'baggy') strokes(ctx, mix(l.skin, '#5a2060', 0.42), 3, [[x - rx * 0.8, ry + 4, x, ry + 9, x + rx * 0.8, ry + 3]]);
@@ -147,7 +151,7 @@ function drawEye(ctx: Ctx, l: Look, near: boolean, f: Face, blink: boolean): voi
     if (l.eyes === 'lashes') strokes(ctx, line, 3, [[x + out * rx, f.arcs ? 4 : 2, x + out * (rx + 3), 2, x + out * (rx + 5), -3]]);
     return;
   }
-  const lid = Math.min(0.62, kind.lid + f.lid);
+  const lid = Math.max(0, Math.min(0.62, kind.lid + f.lid));
   const ly = -ry + 2 * ry * lid;
   ctx.save();
   ctx.beginPath(); ctx.ellipse(x, 0, rx, ry, 0, 0, 7);
@@ -214,6 +218,10 @@ function drawMouth(ctx: Ctx, l: Look, kind: Mouth, chew: number | null): void {
     if (kind === 'grin') { ctx.fillStyle = '#fffaf0'; ctx.fillRect(x - 20, y - 10, 42, 10); ellipse(ctx, x + 2, y + 12, 9, 6, '#e0596e'); }
     ctx.restore();
     ctx.strokeStyle = lined ? lip : line; ctx.lineWidth = lined ? 5 : 3.5; ctx.lineJoin = 'round'; ctx.stroke(open);
+    return;
+  }
+  if (kind === 'gasp') {
+    ellipse(ctx, x, y + 3, 12.5, 14, lined ? lip : line); ellipse(ctx, x, y + 3, 9, 10.5, dark); ellipse(ctx, x, y + 9, 6, 4, '#e0596e');
     return;
   }
   if (kind === 'grit') {

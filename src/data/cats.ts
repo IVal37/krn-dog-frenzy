@@ -1,6 +1,6 @@
 import type { PictureId } from '../render/icons';
 
-/** The strays that live beside the stall, in the order they turn up. The first is found one night, and the rest come once it is comfy enough. */
+/** The strays that live beside the stall, in the order they turn up. The first is found one night, and each of the rest comes for another whole set of four things. */
 export type CatId = 'ginger' | 'smoke' | 'soot' | 'mochi';
 /** What having a cat about does for the stall. It does more the fonder of you it gets. */
 export type HelpId = 'wait' | 'tip' | 'green' | 'points';
@@ -19,15 +19,16 @@ export const HELPS: Record<HelpId, { picture: PictureId; name: string }> = {
   points: { picture: 'star', name: 'More rank points' },
 };
 
-/** What can be made nicer for them, one step at a time. The first of each is what was lying about, and is free. */
+/** What can be made nicer for them, one step at a time. The first of each is what was lying about, and is free.
+ * The same step of all four is a set. The sets come to $85, $275, $475, $1000 and $1500, and each of the first three brings a cat. */
 export type ThingId = 'bowl' | 'bed' | 'toy' | 'light';
 export const THINGS: { id: ThingId; steps: [string, ...{ name: string; price: number }[]] }[] = [
-  { id: 'bowl', steps: ['Noodle cup', { name: 'Clay bowl', price: 12 }, { name: 'Fish bowl', price: 35 }, { name: 'Golden bowl', price: 80 }] },
-  { id: 'bed', steps: ['Cardboard box', { name: 'Blanket', price: 15 }, { name: 'Cushion basket', price: 45 }, { name: 'Little hanok', price: 100 }] },
-  { id: 'toy', steps: ['Nothing to play with', { name: 'Ball of yarn', price: 10 }, { name: 'Scratching post', price: 35 }, { name: 'Corn dog tower', price: 90 }] },
-  { id: 'light', steps: ['Dark wall', { name: 'Paper lantern', price: 15 }, { name: 'Lantern string', price: 45 }, { name: 'Neon fish', price: 95 }] },
+  { id: 'bowl', steps: ['Noodle cup', { name: 'Clay bowl', price: 10 }, { name: 'Fish bowl', price: 50 }, { name: 'Golden bowl', price: 95 }, { name: 'Sushi boat', price: 200 }, { name: 'Royal table', price: 300 }] },
+  { id: 'bed', steps: ['Cardboard box', { name: 'Blanket', price: 25 }, { name: 'Cushion basket', price: 75 }, { name: 'Little hanok', price: 130 }, { name: 'Velvet sofa', price: 270 }, { name: 'Moon bed', price: 410 }] },
+  { id: 'toy', steps: ['Nothing to play with', { name: 'Ball of yarn', price: 20 }, { name: 'Scratching post', price: 65 }, { name: 'Corn dog tower', price: 115 }, { name: 'Cat arcade', price: 235 }, { name: 'Bubble tea tower', price: 350 }] },
+  { id: 'light', steps: ['Dark wall', { name: 'Paper lantern', price: 30 }, { name: 'Lantern string', price: 85 }, { name: 'Neon fish', price: 135 }, { name: 'Neon moon', price: 295 }, { name: 'Dragon lantern', price: 440 }] },
 ];
-export const STEPS_UP = 3;
+export const STEPS_UP = 5;
 /** What can be got working again in the alley itself, once somebody has lived there for a couple of days. */
 export type NeonId = 'sign' | 'street';
 export const NEONS: { id: NeonId; name: string; price: number }[] = [

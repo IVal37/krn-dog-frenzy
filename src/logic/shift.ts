@@ -1,3 +1,4 @@
+import type { Look } from '../data/looks';
 import { BALANCE } from '../data/balance';
 import { CLOSERS, CRITIC, customer, STRANGER } from '../data/customers';
 import type { Customer } from '../data/customers';
@@ -477,7 +478,8 @@ export class Shift {
 
 export interface DayReport {
   day: number;
-  orders: { name: string; closer: boolean; score: number; tip: number; stars: number; starChange: number }[];
+  /** Everybody who was served, in the order they were. `total` and the rest are out of 100. */
+  orders: { name: string; look: Look; closer: boolean; critic: boolean; score: number; tip: number; stars: number; starChange: number }[];
   tips: number;
   points: number;
   average: number;
@@ -486,6 +488,8 @@ export interface DayReport {
   fry: number;
   speed: number;
   clean: number;
+  /** The same for the drinks, or null if nobody had one. */
+  drinks: number | null;
   ranks: number[];
   /** Customers who gave a charm. */
   gifts: string[];
@@ -531,7 +535,7 @@ export function closeDay(shift: Shift): DayReport {
     if (!recipe && !o.critic && r.total >= BALANCE.special.offerAt && isRegular(save, o.who.id) && !save.recipes.includes(o.who.id) && canMake(o.who.id, save.rank)) recipe = o.who.id;
     r.starChange = o.critic || o.secret ? 0 : updateStars(save, o.who.id, r.total);
     return {
-      name: o.who.name, closer: o.closer, score: r.total, tip: r.tip,
+      name: o.who.name, look: o.who.look, closer: o.closer, critic: o.critic, score: r.total, tip: r.tip,
       stars: save.stars[o.who.id] ?? 0, starChange: r.starChange,
     };
   });
@@ -539,6 +543,7 @@ export function closeDay(shift: Shift): DayReport {
   points = Math.round(points);
   const mean = (of: (r: Result) => number) =>
     served.length ? Math.round(served.reduce((sum, o) => sum + of(o.result!), 0) / served.length) : 0;
+  const poured = served.flatMap((o) => o.drink?.score ?? []);
   const night = shift.festival ?? shift.twist;
   if (night && served.length) book.nights[night] = Math.max(book.nights[night] ?? 0, mean((r) => r.total));
   if (recipe) save.recipes.push(recipe);
@@ -548,6 +553,7 @@ export function closeDay(shift: Shift): DayReport {
     average: mean((r) => r.total),
     spread: mean((r) => r.spread), fry: mean((r) => r.fry), speed: mean((r) => r.speed),
     clean: mean((r) => (r.mistakes.length ? 0 : 100)),
+    drinks: poured.length ? Math.round(poured.reduce((a, b) => a + b, 0) / poured.length) : null,
     ranks: addPoints(save, points),
     gifts: collectGifts(save),
     recipe, paper, fish: catsOvernight(save, mean((r) => r.total)), ...stampAll(save),

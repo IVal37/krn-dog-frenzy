@@ -1,8 +1,9 @@
 import { BALANCE } from '../data/balance';
 import { festivalOn } from '../data/festivals';
 import { twistOn } from '../data/nights';
-import { AFTERWARDS, ANYBODY, endingOf, HUMS, NOT_MINE, OWNER, STORIES, STRANGER, THANKS, VIKTOR } from '../data/stories';
+import { AFTERWARDS, ANYBODY, endingOf, hintFrom, HUMS, OWNER, STORIES, STRANGER, THANKS, VIKTOR } from '../data/stories';
 import type { Ending, Story, StoryId } from '../data/stories';
+import type { CutsceneId } from '../data/cutscenes';
 import type { Save } from './save';
 import { decor } from '../data/decor';
 import { closerOn } from './shift';
@@ -72,6 +73,8 @@ export class Tale {
   /** How anything ended tonight. */
   readonly ends = new Map<StoryId, string>();
   private began: StoryId | null = null;
+  /** Who has said that the parcel isn't theirs. */
+  private refused = new Set<string>();
 
   constructor(private save: Save) {
     this.opening = talesOn(save).opens;
@@ -91,30 +94,32 @@ export class Tale {
     this.items = this.items.filter((x) => x !== id);
   }
 
-  /** Hands something on the counter to a customer. Returns whether they took it, and what they say. */
-  give(id: StoryId, o: Order): { took: boolean; lines: string[] } {
-    const no = { took: false, lines: [NOT_MINE] };
+  /** Holds something from the counter out to a customer. Returns whether they took it, and what they say or the cutscene that it starts. */
+  give(id: StoryId, o: Order): { took: boolean; lines: string[]; scene?: CutsceneId } {
+    const no = { took: false, lines: [hintFrom(id, o.who.id, o.id)] };
     if (!this.items.includes(id)) return no;
     if (id === 'napkin') {
       if (!o.secret) return no;
       o.secret = 'read';
       this.items = this.items.filter((x) => x !== id);
-      return { took: true, lines: STRANGER.shown };
+      return { took: true, lines: [], scene: 'napkin' };
     }
     if (id === 'bribe') {
       if (o.who.id !== 'viktor') return no;
       this.end(id, 'told');
-      return { took: true, lines: VIKTOR.told };
+      return { took: true, lines: [], scene: 'bribe' };
     }
-    // Anybody will take a parcel that is held out to them, unless they are too grand for it.
+    if (o.who.id === OWNER) { this.end(id, OWNER); return { took: true, lines: [], scene: 'parcel' }; }
+    // Anybody else says whose it might be, but gives in if they are asked twice, unless they are too grand for it.
     if (o.exact || o.secret) return no;
+    if (!this.refused.has(o.who.id)) { this.refused.add(o.who.id); return no; }
     this.end(id, o.who.id);
     return { took: true, lines: THANKS[o.who.id] ?? ANYBODY };
   }
 
   /** What somebody says about it all, once they have ordered. */
   ordered(o: Order): string[] | null {
-    if (o.secret) return STRANGER.hint;
+    if (o.secret) return o.secret === 'unread' ? STRANGER.hint : null;
     const hum = this.items.includes('parcel') && !o.exact ? HUMS[o.who.id] : undefined;
     if (hum) return [hum];
     const later = this.afterwards(o.who.id);
