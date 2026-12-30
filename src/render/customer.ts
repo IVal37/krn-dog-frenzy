@@ -4,7 +4,7 @@ import type { Ctx } from './draw';
 import { drawBody, drawNeck, drawNeckwear } from './people/clothes';
 import { drawFace, drawHead, drawMustache, MOUTH_X, mouthY, shapeOf } from './people/face';
 import type { Mood } from './people/face';
-import { covers, crownOf, hairBack, hairFront } from './people/hair';
+import { clipSides, covers, crownOf, drawSides, hairBack, hairFront, hasSides } from './people/hair';
 import { drawFaceExtras, drawHat, drawSpecs } from './people/hats';
 
 export type { Mood };
@@ -73,7 +73,15 @@ function paint(l: Look, res: number): Painted {
   const o = over[1];
   inHead(o, () => {
     drawMustache(o, l);
-    fitted(o, () => belowHat(o, () => hairFront(o, l)));
+    if (l.sides === 'normal' || !hasSides(l.style)) fitted(o, () => belowHat(o, () => hairFront(o, l)));
+    else {
+      // On a sheet of its own, so that nothing but hair is cut.
+      const [cut, d] = layer(res);
+      inHead(d, () => fitted(d, () => belowHat(d, () => { hairFront(d, l); clipSides(d, l); })));
+      if (l.sides !== 'fade') belowHat(o, () => drawSides(o, l));
+      o.save(); o.translate(0, -headY(l)); put(o, cut); o.restore();
+      if (l.sides === 'fade') belowHat(o, () => drawSides(o, l));
+    }
     drawFaceExtras(o, l);
     drawSpecs(o, l);
     fitted(o, () => drawHat(o, l));

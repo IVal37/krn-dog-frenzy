@@ -1,8 +1,9 @@
 import type { Hat, Look } from '../../data/looks';
-import { mix } from '../draw';
+import { ellipse, mix, noise } from '../draw';
 import type { Ctx } from '../draw';
-import { fluffy, part, path, strokes } from './brush';
+import { edge, fluffy, part, path, strokes } from './brush';
 import { bunsBack, bunsFront } from './costumes';
+import { headPath, shapeOf } from './face';
 
 /** Hair is drawn for a skull 51 wide and stretched to fit. */
 const CROWN = (p: Path2D, top = 82): void => { p.moveTo(-50, -14); p.bezierCurveTo(-60, -top + 4, 62, -top - 2, 59, 0); p.quadraticCurveTo(59, 20, 50, 30); p.quadraticCurveTo(45, 18, 47, 2); p.quadraticCurveTo(39, -9, 32, 4); };
@@ -160,6 +161,34 @@ export function hairFront(ctx: Ctx, l: Look): void {
       strokes(ctx, dark, 2.6, [[-30, -36, -26, -52, -12, -60], [-8, -36, -2, -52, 10, -60], [14, -34, 24, -48, 34, -52], [48, -20, 52, -8, 52, 8]]);
       strokes(ctx, light, 3.4, [[-34, -50, -18, -66, 4, -66]]);
   }
+}
+
+/** Whether there is anything to clip round the ears. */
+export const hasSides = (style: Look['style']): boolean => !['bald', 'balding', 'pigtails', 'locs', 'spacebuns'].includes(style);
+
+/** Takes off the hair round the near ear, which is all there is on `ctx`, and gives what is left an edge. */
+export function clipSides(ctx: Ctx, l: Look): void {
+  const line = 'M27-21Q36-32 47-30Q58-31 70-66L130-120';
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out'; ctx.fill(new Path2D(`${line}V240H27z`));
+  ctx.globalCompositeOperation = 'source-atop'; ctx.strokeStyle = edge(l.hair); ctx.lineWidth = 8; ctx.stroke(new Path2D(`${line}M27-21V240`));
+  ctx.restore();
+}
+/** What is left of it there, on the skin. A fade also goes over the edge of the hair above it. */
+export function drawSides(ctx: Ctx, l: Look): void {
+  const fade = l.sides === 'fade', c = mix(l.hair, l.skin, l.sides === 'shaved' ? 0.2 : 0.12);
+  ctx.save(); ctx.clip(headPath(l, -1.6)); ctx.scale(shapeOf(l).w / 51, 1);
+  // In front of the ear, over it, and down behind it.
+  ctx.clip(new Path2D(`M27${fade ? '-33Q36-44 47-42' : '-21Q36-32 47-30'}L110-60V34H50Q45 18 47 2Q39-9 32 4L28 3z`));
+  const g = ctx.createLinearGradient(0, -36, 0, 12), hex = (a: number) => c + Math.round(a * 255).toString(16).padStart(2, '0');
+  if (fade) { g.addColorStop(0, hex(0)); g.addColorStop(0.12, hex(1)); g.addColorStop(0.34, hex(0.9)); g.addColorStop(0.68, hex(0.4)); g.addColorStop(1, hex(0.04)); }
+  else for (const k of [0, 1]) g.addColorStop(k, hex(l.sides === 'shaved' ? 0.3 : 0.86));
+  ctx.fillStyle = g; ctx.fillRect(20, -60, 80, 110);
+  // Every hair of it.
+  const dot = l.sides === 'shaved' ? mix(l.hair, l.skin, 0.3) : mix(l.hair, '#1c0f2b', 0.45);
+  ctx.globalAlpha = l.sides === 'buzzed' ? 0.6 : 0.42;
+  for (let i = 0; i < 11; i++) for (let k = 0; k < 14; k++) { const y = -32 + k * 4; if (fade && y > -4) continue; ellipse(ctx, 26 + i * 3.4 + (k % 2) * 1.7 + noise(i * 7 + k), y + noise(i + k * 5), 0.8, 1.1, dot); }
+  ctx.restore();
 }
 
 /** Hats that sit down over the crown, so hair only shows below them. */

@@ -15,6 +15,7 @@ import type { Save } from '../logic/save';
 import type { DayReport } from '../logic/shift';
 import { drawCharm } from '../render/charms';
 import { drawCustomer, heightOf } from '../render/customer';
+import { MIRROR } from '../data/closet';
 import { myLook } from '../render/me';
 import type { Mood } from '../render/customer';
 import { iconUrl } from '../render/food';
@@ -111,7 +112,7 @@ export function titleScreen(save: Save | null, bests: Bests, on: { fresh(): void
     h('div', { class: 'row' },
       save && h('button', { class: 'main', onclick: on.resume, 'aria-label': `Continue: day ${save.day}, rank ${save.rank}` },
         symbol('play', 30), `Day ${save.day}`, picture('star', 30), String(save.rank)),
-      save?.me && myButton(on.change),
+      MIRROR && save?.me && myButton(on.change),
       start),
     modeButtons(save?.rank ?? 1, bests, save?.seen ?? [], on.mode));
 }

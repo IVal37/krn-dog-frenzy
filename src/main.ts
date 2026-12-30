@@ -1,3 +1,4 @@
+import { MIRROR } from './data/closet';
 import { newMe } from './logic/me';
 import type { Me } from './logic/me';
 import { myLook, setMe } from './render/me';
@@ -275,7 +276,10 @@ class Game implements App {
     this.tune(saved);
     this.show(titleScreen(saved, this.bests, {
       // Nothing is lost until they have made somebody new.
-      fresh: () => this.mirror(newMe(), [], (me) => { this.save = { ...newSave(), me }; this.tune(this.save); this.persist(); this.intro(() => this.startDay()); }, () => this.title()),
+      fresh: () => {
+        const begin = (me: Me | null) => { this.save = { ...newSave(), me }; this.tune(this.save); this.persist(); this.intro(() => this.startDay()); };
+        if (MIRROR) this.mirror(newMe(), [], begin, () => this.title()); else begin(null);
+      },
       change: () => this.mirror(saved!.me!, saved!.closet, (me) => { this.save = saved!; this.save.me = me; this.persist(); this.title(); }, () => this.title()),
       // Saves from before the stamp book may have earned some already.
       resume: () => {
@@ -283,7 +287,7 @@ class Game implements App {
         stampAll(this.save);
         const go = () => { if (strayDue(this.save)) this.evening(); else this.shop(); };
         // Somebody from before there was a mirror gets to look in it once.
-        if (this.save.me) go(); else this.mirror(newMe(), this.save.closet, (me) => { this.save.me = me; this.persist(); go(); });
+        if (!MIRROR || this.save.me) go(); else this.mirror(newMe(), this.save.closet, (me) => { this.save.me = me; this.persist(); go(); });
       },
       mode: (id) => this.pickMode(id),
     }));

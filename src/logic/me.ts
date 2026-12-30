@@ -1,4 +1,4 @@
-import { BEARDS, BROWS, BUILDS, EYES, FACES, garment, GARMENTS, HAIRS, MARKS, MOUTHS, NOSES, SKINS, SLOTS, STYLES } from '../data/closet';
+import { BEARDS, BROWS, BUILDS, EYES, FACES, garment, GARMENTS, HAIRS, MARKS, MOUTHS, NOSES, SIDES, SKINS, SLOTS, STYLES } from '../data/closet';
 import type { Garment, Mark, MouthId, SlotId } from '../data/closet';
 import { look } from '../data/looks';
 import type { Extra, Look } from '../data/looks';
@@ -7,10 +7,10 @@ import type { Rng } from './tickets';
 /** `color` is which of its colours it is in. */
 export interface Worn { id: string; color: number }
 /** Whoever runs the stall, as the player made them. */
-export interface Me extends Pick<Look, 'skin' | 'face' | 'build' | 'eyes' | 'brows' | 'nose' | 'style' | 'hair' | 'beard'> { mouth: MouthId; marks: Mark[]; wears: Partial<Record<SlotId, Worn>> }
+export interface Me extends Pick<Look, 'skin' | 'face' | 'build' | 'eyes' | 'brows' | 'nose' | 'style' | 'sides' | 'hair' | 'beard'> { mouth: MouthId; marks: Mark[]; wears: Partial<Record<SlotId, Worn>> }
 
 export const newMe = (): Me => ({
-  skin: SKINS[1], face: 'oval', build: 'average', eyes: 'round', brows: 'thin', nose: 'button', style: 'messy', hair: HAIRS[1], beard: 'none', mouth: 'plain', marks: [],
+  skin: SKINS[1], face: 'oval', build: 'average', eyes: 'round', brows: 'thin', nose: 'button', style: 'messy', sides: 'normal', hair: HAIRS[1], beard: 'none', mouth: 'plain', marks: [],
   wears: { top: { id: 'apron', color: 0 } },
 });
 
@@ -43,7 +43,7 @@ export function parseMe(v: unknown, closet: readonly string[]): Me | null {
   }
   return {
     skin: one(d.skin, SKINS, plain.skin), face: one(d.face, FACES, plain.face), build: one(d.build, BUILDS, plain.build), eyes: one(d.eyes, EYES, plain.eyes), brows: one(d.brows, BROWS, plain.brows),
-    nose: one(d.nose, NOSES, plain.nose), style: one(d.style, STYLES, plain.style), hair: one(d.hair, HAIRS, plain.hair), beard: one(d.beard, BEARDS, plain.beard), mouth: one(d.mouth, Object.keys(MOUTHS) as MouthId[], plain.mouth),
+    nose: one(d.nose, NOSES, plain.nose), style: one(d.style, STYLES, plain.style), sides: one(d.sides, SIDES, plain.sides), hair: one(d.hair, HAIRS, plain.hair), beard: one(d.beard, BEARDS, plain.beard), mouth: one(d.mouth, Object.keys(MOUTHS) as MouthId[], plain.mouth),
     marks: MARKS.filter((m) => Array.isArray(d.marks) && d.marks.includes(m)), wears,
   };
 }
@@ -54,7 +54,7 @@ export function anybody(closet: readonly string[], rng: Rng = Math.random): Me {
   const wears: Me['wears'] = {};
   for (const { id, must } of SLOTS) { const all = wardrobe(closet, id); if (all.length && (must || rng() < 0.3)) { const g = pick(all); wears[id] = { id: g.id, color: Math.floor(rng() * (g.colors?.length ?? 1)) }; } }
   return {
-    skin: pick(SKINS), face: pick(FACES), build: pick(BUILDS), eyes: pick(EYES), brows: pick(BROWS), nose: pick(NOSES), style: pick(STYLES), hair: pick(HAIRS),
+    skin: pick(SKINS), face: pick(FACES), build: pick(BUILDS), eyes: pick(EYES), brows: pick(BROWS), nose: pick(NOSES), style: pick(STYLES), sides: rng() < 0.5 ? 'normal' : pick(SIDES), hair: pick(HAIRS),
     beard: rng() < 0.7 ? 'none' : pick(BEARDS), mouth: rng() < 0.5 ? 'plain' : pick(Object.keys(MOUTHS) as MouthId[]), marks: MARKS.filter(() => rng() < 0.15), wears,
   };
 }

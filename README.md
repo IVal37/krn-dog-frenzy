@@ -21,6 +21,7 @@ npm run build    # make a version to put online, in dist/
 - `src/data/stories.ts` holds the stories. Every story needs an ending in `ENDINGS`, which earns its stamp, and something lasting in `rewardsOf` that can't be had any other way.
 - `src/data/cutscenes.ts` holds the short scenes that play when somebody gets what was meant for them. The stall is paused while one plays. To add one, write its shots there and call `app.cutscene`. Hints from the wrong customers are `HINTS` in `stories.ts`.
 - The shop starts worn out and is put right as things are bought or won for it. `src/data/fixup.ts` holds its states, how many things each takes, and what turns up in it. `src/logic/fixup.ts` works out which it is in, and `src/render/room.ts` paints it, for the counter and the kitchen. The story of whoever had it before starts with the `intro` cutscene and ends with `whole` on night 30, once he and his old partner have made up (`half`) and the street is saved (`street`).
+- `MIRROR` in `src/data/closet.ts` can turn off players making their own character, along with the cutscene shots that they are in.
 - `src/data/closet.ts` holds what whoever runs the stall can look like, and their clothes. Every piece goes in one of the `SLOTS` (tops, hats, glasses, earrings and neck). To add one, add a line to `GARMENTS`. Everybody has the ones marked `start`, and the rest are worn by whoever has their id in `closet` in the save. `src/ui/creator.ts` is the mirror where they are chosen, and `src/render/me.ts` has the look that cutscenes draw.
 - `src/data/nights.ts`, `recipes.ts`, `extras.ts` and `book.ts` hold the twist nights, the specials, the drinks and sides, and the pages of the stamp book.
 - `src/data/tracks.ts` lists the recordings that can be picked in the pause menu, with who made each and which customer gives it to the player at four stars. They are all in the public domain (CC0), from opengameart.org, and their files are in `src/tracks/`. To drop one, delete its line and its file.
@@ -35,7 +36,7 @@ While running `npm run dev`, add these to the address to test later parts of the
 - `?rank=10&day=8` brings Luna Vox and the first drink, `?rank=12&day=12` Chef Bok and the first topping, `?rank=19&day=19` Captain Pyo and the first two-dog order, and `?rank=21&day=21` Titan Baek and the first XL dog. Each comes last that night. `?rank=20&day=28` has every step.
 - `?alley=4&money=60` goes straight to the cats on the evening after that day. The old neon can be mended from `?alley=5`, and `&neon=all`, `street`, `sign` or `none` picks what already works.
 - `?rank=9&day=9&people=2&stars=4` is a short night that ends with somebody giving a tape, as everybody is one good dog from five stars. `&songs=all` has every tape.
-- `?rank=1` replays day 1 with the tutorial. With `&look=new`, New game or Continue goes to the mirror first, as it does for anybody who hasn't made their character.
+- `?rank=1` replays day 1 with the tutorial. With `&look=new`, and `MIRROR` on, New game or Continue goes to the mirror first, as it does for anybody who hasn't made their character.
 - `?speed=4` runs the day four times faster, and `?people=4` makes it a short one.
 - `?rank=15&day=15&tales=parcel:minji,bribe:burnt` picks how the stories have ended.
 - `?rank=12&day=12&fix=0` to `&fix=4` shows the shop in each of its states.

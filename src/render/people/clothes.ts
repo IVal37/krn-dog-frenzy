@@ -249,6 +249,22 @@ export function drawNeckwear(ctx: Ctx, l: Look): void {
     for (const [c, w] of [['#7a4a12', 6.5], ['#ffd257', 3.6]] as const) strokes(ctx, c, w, [[-22, -106, -6, -56, 25, -106]]);
     ellipse(ctx, -1, -78, 8, 8, '#7a4a12'); ellipse(ctx, -1, -78, 5.8, 5.8, '#ffd257');
   }
+  // A heavy chain, each link lying over the one before.
+  for (const [id, metal, edge, glint] of [['silverchain', '#c3cbe0', '#3c3c5e', '#ffffff'], ['goldchain', '#f7b62c', '#6e3f0e', '#fff3b0']] as const) if (has(id)) {
+    const links = 13;
+    for (let i = 0; i <= links; i++) {
+      const k = (i / links) * 2 - 1, lie = Math.sign(k) * Math.abs(k) ** 1.15;
+      ctx.save(); ctx.translate(2.5 + Math.sin(lie * 1.5) * 24, -111 + Math.cos(lie * 1.5) * 31); ctx.rotate(-lie * 1.42 + 0.5);
+      for (const [c, a, b] of [[edge, 6.6, 5.1], [metal, 5, 3.5], [edge, 2.5, 0.9]] as const) { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, 0, a, b, 0, 0, 7); ctx.fill(); }
+      ctx.strokeStyle = glint; ctx.lineWidth = 1.3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.ellipse(0, 0, 3.8, 2.3, 0, 3.5, 5.2); ctx.stroke(); ctx.restore();
+    }
+  }
+  if (has('necklace')) {
+    const round = new Path2D('M-18-111Q-10-91 2-87Q15-91 23-111');
+    for (const [c, w] of [['#7a4a12', 4], ['#ffd257', 2]] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(round); }
+    const heart = (k: number) => new Path2D(`M2 ${-83 + 11 * k}C${2 - 15 * k} ${-83 + k} ${2 - 10 * k} ${-83 - 10 * k} 2 ${-83 - 3.5 * k}C${2 + 10 * k} ${-83 - 10 * k} ${2 + 15 * k} ${-83 + k} 2 ${-83 + 11 * k}z`);
+    ctx.fillStyle = '#6a1f4a'; ctx.fill(heart(1.16)); ctx.fillStyle = '#ff5fa2'; ctx.fill(heart(0.84)); ellipse(ctx, -1.8, -85.4, 1.7, 1.7, '#ffe0ee');
+  }
   if (has('camera')) {
     strokes(ctx, '#2a2140', 6, [[-24, -108, -30, -70, -24, -44], [26, -108, 26, -70, 12, -44]]);
     part(ctx, path((p) => { p.roundRect(-34, -48, 54, 36, 7); p.roundRect(-20, -56, 22, 10, 3); }), '#3b3654');

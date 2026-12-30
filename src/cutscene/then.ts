@@ -1,3 +1,4 @@
+import { MIRROR } from '../data/closet';
 import { STRANGER } from '../data/customers';
 import type { Moment } from '../data/cutscenes';
 import type { Look } from '../data/looks';
@@ -9,6 +10,7 @@ import type { Ctx } from '../render/draw';
 import { drawDog } from '../render/dog';
 import { madeDog } from '../render/made';
 import { down, mass, shadow, sheet, texture } from '../render/paint';
+import { drawKeepsake } from '../render/keepsake';
 import { drawHat } from '../render/room';
 import { drawNapkin } from '../stations/napkin';
 import { lightUp, once, out } from './home';
@@ -68,14 +70,16 @@ function firstSign(ctx: Ctx, k: number): void {
 
 /** Him, him when he was old, or the critic. */
 type Back = 'young' | 'old' | 'critic';
-/** Somebody from behind, about 200 tall, standing on x, y. `stride` is how far through a step they are. */
-function fromBehind(ctx: Ctx, x: number, y: number, s: number, who: Back, { stride = 0, reach = 0, lean = 0 } = {}): void {
+/** Somebody from behind, about 200 tall, standing on x, y. `stride` is how far through a step they are, and `kneel` how far down on their knees, with a hand on `touch`. */
+function fromBehind(ctx: Ctx, x: number, y: number, s: number, who: Back, { stride = 0, reach = 0, lean = 0, kneel = 0, touch }: { stride?: number; reach?: number; lean?: number; kneel?: number; touch?: [x: number, y: number] } = {}): void {
   const old = who === 'old', critic = who === 'critic', skin = critic ? '#f1cfae' : '#d9a47c';
   const coat = critic ? '#4d1f3d' : old ? '#5b4a3a' : '#5f7d62', hair = critic ? '#15151d' : old ? '#e9e6ef' : '#3d2b30', step = Math.sin(stride) * 13;
   shadow(ctx, x, y + 2, 46 * s, 9 * s, 0.6);
   at(ctx, x, y, s, lean, () => {
-    for (const k of [-1, 1]) { rod(ctx, `M${k * 11}-66L${k * 13 + step * k}-6`, '#2c2540', 17, INK); form(ctx, rr(k * 13 + step * k - 12, -12, 24, 12, 5), '#241c30', { line: 1.4 }); }
-    for (const k of [-1, 1]) { const up = k > 0 ? reach : 0; rod(ctx, `M${k * 28}-128Q${k * (42 + up * 8)} ${-100 - up * 40} ${k * (36 + up * 14) - step * 0.4 * k} ${-72 - up * 138}`, mix(coat, '#1d1530', 0.18), 17, INK); ellipse(ctx, k * (36 + up * 14) - step * 0.4 * k, -68 - up * 146, 8, 8, skin); }
+    if (kneel > 0.5) for (const k of [-1, 1]) { rod(ctx, `M${k * 12}-34Q${k * 34}-26 ${k * 25}-9`, '#2c2540', 22, INK); form(ctx, oval(k * 20, -5, 13, 8), '#241c30', { line: 1.4 }); }
+    else for (const k of [-1, 1]) { rod(ctx, `M${k * 11}-66L${k * 13 + step * k}-6`, '#2c2540', 17, INK); form(ctx, rr(k * 13 + step * k - 12, -12, 24, 12, 5), '#241c30', { line: 1.4 }); }
+    ctx.translate(0, kneel * 44);
+    for (const k of [-1, 1]) { if (k > 0 && touch) { const [hx, hy] = [touch[0], touch[1] - kneel * 44]; rod(ctx, `M27-126Q${hx * 0.62 + 14} ${hy * 0.5 - 74} ${hx} ${hy}`, mix(coat, '#1d1530', 0.18), 17, INK); ellipse(ctx, hx + 4, hy + 3, 9, 8, skin); continue; } const up = k > 0 ? reach : 0; rod(ctx, `M${k * 28}-128Q${k * (42 + up * 8)} ${-100 - up * 40} ${k * (36 + up * 14) - step * 0.4 * k} ${-72 - up * 138}`, mix(coat, '#1d1530', 0.18), 17, INK); ellipse(ctx, k * (36 + up * 14) - step * 0.4 * k, -68 - up * 146, 8, 8, skin); }
     form(ctx, 'M-30-138Q0-154 30-138L38-54Q0-42-38-54z', coat, { line: 2 });
     rod(ctx, 'M0-140V-52', 'rgba(20,10,30,.3)', 2);
     form(ctx, rr(-11, -152, 22, 20, 5), skin, { line: 1.6 });
@@ -223,6 +227,52 @@ function watching(ctx: Ctx, t: number, shop: () => void): void {
   if (since < 0.14 && season) { ctx.fillStyle = `rgba(20,14,48,${0.5 * (1 - since / 0.14)})`; ctx.fillRect(0, 0, W, H); }
 }
 
+const SILL = 446, PANES = { x: 912, y: 150, w: 196, h: 196 };
+/** Somebody's front door from outside, in the middle of the night, with a hole where the window is. */
+const doorstep = (scale: number): HTMLCanvasElement => once('doorstep', scale, (d) => {
+  for (let r = 0; r < 25; r++) for (let i = -1; i < 26; i++) { const n = noise(r * 23 + i * 5); d.fillStyle = '#5a3f4e'; d.fillRect(i * 52 + (r % 2) * 26, r * 19, 52, 19); d.fillStyle = n > 0.84 ? '#b98a86' : n < 0.18 ? '#7d5a68' : '#97707a'; d.fillRect(i * 52 + (r % 2) * 26 + 1, r * 19 + 1, 49, 17); d.fillStyle = 'rgba(255,232,224,.14)'; d.fillRect(i * 52 + (r % 2) * 26 + 1, r * 19 + 1, 49, 3); }
+  // The door, which is the same one as from inside.
+  mass(d, rr(478, 34, 344, SILL - 30, 4), '#7a4a34', 2);
+  mass(d, rr(500, 56, 300, SILL - 56, 0), '#b87444', 2, () => { for (let i = 0; i < 14; i++) { const x = 504 + noise(i) * 290; rod(d, `M${x} 50C${x + 7} 160 ${x - 7} 300 ${x + 3} ${SILL}`, i % 2 ? 'rgba(60,24,20,.34)' : 'rgba(255,220,170,.16)', 1.6); } });
+  for (const x of [524, 660]) for (const [y, h] of [[84, 132], [240, 166]]) mass(d, rr(x, y, 116, h, 5), '#a5643a', 1.6);
+  mass(d, oval(778, 262, 12), '#e2b04e', 0.8);
+  mass(d, rr(836, 176, 44, 34, 4), '#f4ead6', 1); text(d, '24', 858, 194, 22, '#4a2a3a', { font: DISPLAY });
+  mass(d, rr(PANES.x - 16, PANES.y - 16, PANES.w + 32, PANES.h + 32, 5), '#b87444', 1.6); mass(d, rr(PANES.x - 28, PANES.y + PANES.h + 14, PANES.w + 56, 16, 4), '#a5643a', 1.2);
+  // Paving, a mat and a plant.
+  for (let i = 0; i < 6; i++) { const y = SILL + i * i * 8 + i * 6; d.fillStyle = mix('#6c6684', '#7f7898', noise(i + 40)); d.fillRect(0, y, W, 330); d.fillStyle = 'rgba(30,16,44,.55)'; d.fillRect(0, y, W, 2.4); for (let k = 0; k < 9; k++) rod(d, `M${640 + (k - 4 + (i % 2) * 0.5) * (150 + i * 34)} ${y}L${640 + (k - 4 + (i % 2) * 0.5) * (162 + i * 40)} ${y + 20 + i * 16}`, 'rgba(30,16,44,.4)', 2); }
+  mass(d, `M514 ${SILL + 12}H786L820 ${SILL + 84}H480z`, '#4a6a7c', 1.6, () => { d.strokeStyle = 'rgba(230,240,255,.3)'; d.lineWidth = 5; d.stroke(new Path2D(`M526 ${SILL + 21}H774L800 ${SILL + 74}H500z`)); });
+  for (let i = 0; i < 11; i++) ellipse(d, 1010 + (noise(i + 4) - 0.5) * 96, 420 - noise(i + 30) * 52, 17, 14, i % 3 ? '#5f9a5a' : '#ff8fb4');
+  mass(d, 'M970 432H1050L1040 494H980z', '#c9694a', 1.2);
+  // The lamp beside it.
+  mass(d, rr(408, 150, 34, 12, 3), '#3a2a4a', 1); mass(d, 'M404 162H446L438 212H412z', '#ffe2a0', 1.4); mass(d, rr(410, 210, 30, 8, 3), '#3a2a4a', 1);
+  texture(d, 0, 0, W, H, 0.3, 1);
+  lightUp(d, '#4c4886', [[425, 210, 420, 400, '255,200,130', 1], [640, 470, 460, 210, '255,190,130', 0.5], [1180, 100, 380, 420, '130,130,220', 0.35]]);
+  d.clearRect(PANES.x, PANES.y, PANES.w, PANES.h);
+});
+
+/** Down on his knees, though they aren't what they were, he slips it under the door. A light comes on, and off he goes. */
+function giving(ctx: Ctx, t: number, scale: number): void {
+  const k = clamp((t - 0.7) / 1.2, 0, 1), push = k * k * (3 - 2 * k), up = clamp((t - 2.15) / 0.5, 0, 1), lit = clamp((t - 2.95) / 0.15, 0, 1), gone = Math.max(0, t - 3.45);
+  ctx.fillStyle = mix('#1c1a48', '#ffc46a', lit); ctx.fillRect(PANES.x, PANES.y, PANES.w, PANES.h);
+  for (const [x, s] of [[PANES.x, 1], [PANES.x + PANES.w, -1]]) { ctx.fillStyle = mix('#3a2a5e', '#e8716a', lit); ctx.fill(new Path2D(`M${x} ${PANES.y}h${s * 84}Q${x + s * 66} ${PANES.y + 110} ${x + s * 34} ${PANES.y + PANES.h}H${x}z`)); }
+  for (const p of [rr(PANES.x + PANES.w / 2 - 5, PANES.y, 10, PANES.h, 0), rr(PANES.x, PANES.y + 92, PANES.w, 10, 0)]) mass(ctx, p, '#b87444', 1);
+  ctx.drawImage(doorstep(scale), 0, 0, W, H);
+  halo(ctx, 425, 188, 150, '255,214,140');
+  ctx.fillStyle = mix('#1a1030', '#ffe6a8', lit); ctx.fillRect(500, SILL - 5, 300, 8);
+  if (lit) {
+    ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = lit; halo(ctx, PANES.x + PANES.w / 2, PANES.y + PANES.h / 2, 260, '255,180,90');
+    ctx.fillStyle = down(ctx, SILL, SILL + 120, 'rgba(255,200,110,.6)', 'rgba(255,200,110,0)'); ctx.fill(new Path2D(`M500 ${SILL}H800L870 ${SILL + 120}H430z`)); ctx.restore();
+  }
+  // Under it goes.
+  const x = 684, y = SILL + 66 - push * 98;
+  if (push < 1) {
+    ctx.save(); ctx.beginPath(); ctx.rect(0, SILL, W, H); ctx.clip();
+    shadow(ctx, x, y + 20, 50, 8, 0.6); at(ctx, x, y, 1.35, -0.04, () => { ctx.scale(1, 0.72); drawKeepsake(ctx, 'shop', 0, 0, 1.3); }); ctx.restore();
+  }
+  const s = 1.85, mx = 510, my = 604, back = clamp((t - 1.85) / 0.3, 0, 1), hand = Math.max(SILL + 10, y + 24);
+  fromBehind(ctx, mx - gone * 150, my, s, 'old', { kneel: 1 - up, lean: gone ? -0.07 : 0.13 * (1 - up), stride: gone * 6, ...(up ? {} : { touch: [(x - 34 - mx) / s - back * 34, (hand - my) / s + back * 14] as [number, number] }) });
+}
+
 /** Drawing what he always has, late one night, for somebody else to make. */
 function sketching(ctx: Ctx, t: number, scale: number): void {
   ctx.drawImage(once('desk', scale, (d) => {
@@ -248,9 +298,9 @@ function sketching(ctx: Ctx, t: number, scale: number): void {
 
 /** Draws a memory. They are warmer than now, and darker round the edges. */
 export function drawThen(ctx: Ctx, moment: Moment, t: number, calm: boolean, scale: number, shop: () => void): void {
-  const still = { sketch: 3.2, busy: 0.4, sign: 2.2, tired: 0.4, critic: 2.9, leaving: 2.6, watching: 0.4, chosen: 2.6 }[moment], at = calm ? still : t;
+  const still = { sketch: 3.2, busy: 0.4, sign: 2.2, tired: 0.4, critic: 2.9, leaving: 2.6, watching: 0.4, chosen: MIRROR ? 2.6 : 1.15 }[moment], at = calm ? still : t;
   if (moment === 'sketch') sketching(ctx, at, scale); else if (moment === 'busy') busy(ctx, at, scale); else if (moment === 'sign') hanging(ctx, at, scale); else if (moment === 'tired') tired(ctx, at, scale); else if (moment === 'critic') tired(ctx, at, scale, true);
-  else if (moment === 'leaving') leaving(ctx, at, scale); else if (moment === 'chosen') drawOpening(ctx, at, calm, scale, true); else watching(ctx, at, shop);
+  else if (moment === 'leaving') leaving(ctx, at, scale); else if (moment === 'chosen') { if (MIRROR) drawOpening(ctx, at, calm, scale, true); else giving(ctx, at, scale); } else watching(ctx, at, shop);
   ctx.save();
   if (!['watching', 'leaving', 'tired', 'critic'].includes(moment)) { ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = 'rgba(255,190,110,.4)'; ctx.fillRect(-40, -40, W + 80, H + 80); ctx.globalCompositeOperation = 'source-over'; }
   const g = ctx.createRadialGradient(W / 2, 330, 380, W / 2, 330, 800); g.addColorStop(0, 'rgba(26,10,40,0)'); g.addColorStop(1, 'rgba(26,10,40,.82)'); ctx.fillStyle = g; ctx.fillRect(-40, -40, W + 80, H + 80);

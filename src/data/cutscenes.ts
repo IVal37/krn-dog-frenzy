@@ -1,11 +1,12 @@
 import type { Mood } from '../render/customer';
+import { MIRROR } from './closet';
 import { MOON } from './customers';
 import type { StoryId } from './stories';
 import { TAPES, track } from './tracks';
 import type { TrackId } from './tracks';
 import { REVIEW } from './stories';
 
-/** The napkin being drawn, a busy night, the sign going up, when it got too much for him, the critic who left without a word, the last night, the years after it, and the night that somebody new opened his envelope. */
+/** The napkin being drawn, a busy night, the sign going up, when it got too much for him, the critic who left without a word, the last night, the years after it, and the night that somebody new got his envelope. */
 export type Moment = 'sketch' | 'busy' | 'sign' | 'tired' | 'critic' | 'leaving' | 'watching' | 'chosen';
 /** A state of the shop for a shot of it: as it was found, as it is once swept, as it was before the last repair, and as it is now. */
 export type RoomId = 'found' | 'worn' | 'before' | 'now';
@@ -68,6 +69,9 @@ const KEYS: Shot[] = [
   { view: 'then', moment: 'chosen', mood: 'glad', say: 'She needed somebody new. That’s why I gave her to you.', by: MOON, lasts: 4.8 },
   { view: 'both', mood: 'glad', say: 'When she’s finished, I’d like to take a picture.', open: true, by: MOON },
 ];
+
+/** The shots to play. Without a character of their own, the player is only heard. */
+export const shotsOf = ({ shots }: Cutscene): Shot[] => (MIRROR ? shots : shots.filter((s) => s.view !== 'you').map(({ you: _, on: __, ...s }) => s));
 
 /** To add one, write its shots here and call `app.cutscene` with its name. */
 export const CUTSCENES = {

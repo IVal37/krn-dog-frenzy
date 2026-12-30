@@ -1,5 +1,5 @@
-import { BEARDS, BROWS, BUILDS, EYES, FACES, garment, HAIRS, MARKS, MOUTHS, NOSES, SKINS, SLOTS, STYLES } from '../data/closet';
-import type { MouthId, SlotId } from '../data/closet';
+import { BEARDS, BUILDS, EYES, FACES, garment, HAIRS, SIDES, SKINS, SLOTS, STYLES } from '../data/closet';
+import type { SlotId } from '../data/closet';
 import { anybody, lookOf, wardrobe } from '../logic/me';
 import type { Me } from '../logic/me';
 import { at, halo, rod, rr } from '../render/art';
@@ -9,11 +9,12 @@ import { AMBER, ellipse, INK, noise, PINK, TEAL } from '../render/draw';
 import type { Ctx } from '../render/draw';
 import { down, mass, shadow } from '../render/paint';
 import { symbol } from '../render/icons';
+import { hasSides } from '../render/people/hair';
 import { h } from './h';
 
 /** What a small picture of an option shows, in the units that people are drawn in. */
 type Crop = [x: number, y: number, size: number];
-const HEAD: Crop = [2, -182, 214], CLOSE: Crop = [-10, -168, 112], CHEST: Crop = [0, -72, 176], WHOLE: Crop = [0, -124, 268];
+const HEAD: Crop = [2, -182, 214], CLOSE: Crop = [-10, -168, 112], CHEST: Crop = [0, -72, 176], NECK: Crop = [0, -84, 132], SIDE: Crop = [30, -188, 116], WHOLE: Crop = [0, -124, 268];
 const SIZE = 112, PLATE = ['#3a3480', '#262058'];
 
 interface Option { name: string; on: boolean; pick(): void; me: Me; crop: Crop }
@@ -86,13 +87,14 @@ export function creatorScreen(start: Me, closet: readonly string[], calm: boolea
     all.map((v) => ({ name: `${name}: ${String(v).replace('shortcurls', 'short curls')}`, on: me[key] === v, pick: () => set({ [key]: v } as Partial<Me>), me: { ...from(), [key]: v }, crop }));
   const swatches = (key: 'skin' | 'hair', all: string[], name: string): Row => ({ name, colors: all.map((color, i) => ({ color, name: `${name} ${i + 1}`, on: () => me[key] === color, pick: () => set({ [key]: color }) })) });
 
+  // Noses, brows, mouths and marks are in the closet as well, but there would be too much to choose from.
+  const CLOTHES = 'Clothes';
   const TABS: { name: string; rows(): Row[] }[] = [
-    { name: 'Body', rows: () => [swatches('skin', SKINS, 'Skin'), { name: 'Face', options: each('face', FACES, 'Face', HEAD, bare) }, { name: 'Build', options: each('build', BUILDS, 'Build', WHOLE) },
-      { name: 'Marks', options: () => MARKS.map((m) => { const has = me.marks.includes(m), marks = has ? me.marks.filter((x) => x !== m) : [...me.marks, m]; return { name: m, on: has, pick: () => set({ marks }), me: { ...plain(), marks: [m] }, crop: CLOSE }; }) }] },
-    { name: 'Face', rows: () => [{ name: 'Eyes', options: each('eyes', EYES, 'Eyes', CLOSE, plain) }, { name: 'Brows', options: each('brows', BROWS, 'Brows', CLOSE, plain) }, { name: 'Nose', options: each('nose', NOSES, 'Nose', CLOSE, plain) }, { name: 'Mouth', options: each('mouth', Object.keys(MOUTHS) as MouthId[], 'Mouth', CLOSE, plain) }] },
-    { name: 'Hair', rows: () => [swatches('hair', HAIRS, 'Hair color'), { name: 'Hair', options: each('style', STYLES, 'Hair', HEAD, bare) }, { name: 'Beard', options: each('beard', BEARDS, 'Beard', HEAD, bare) }] },
-    { name: 'Clothes', rows: () => {
-      const { must } = SLOTS.find((s) => s.id === slot)!, crop = slot === 'top' ? CHEST : slot === 'neck' ? WHOLE : HEAD;
+    { name: 'Body', rows: () => [swatches('skin', SKINS, 'Skin'), { name: 'Build', options: each('build', BUILDS, 'Build', WHOLE) }, { name: 'Face', options: each('face', FACES, 'Face', HEAD, bare) },
+      { name: 'Eyes', options: each('eyes', EYES, 'Eyes', CLOSE, plain) }] },
+    { name: 'Hair', rows: () => [swatches('hair', HAIRS, 'Hair color'), { name: 'Hair', options: each('style', STYLES, 'Hair', HEAD, bare) }, ...(hasSides(me.style) ? [{ name: 'Sides', options: each('sides', SIDES, 'Sides', SIDE, bare) }] : []), { name: 'Beard', options: each('beard', BEARDS, 'Beard', HEAD, bare) }] },
+    { name: CLOTHES, rows: () => {
+      const { must } = SLOTS.find((s) => s.id === slot)!, crop = slot === 'top' ? CHEST : slot === 'neck' ? NECK : HEAD;
       const now = me.wears[slot], colors = now && garment(now.id)?.colors;
       return [
         { name: SLOTS.find((s) => s.id === slot)!.name, options: () => [...(must ? [] : [{ name: 'Nothing', on: !me.wears[slot], pick: () => set(wear(slot, undefined)), me: { ...me, ...wear(slot, undefined) }, crop }]),
@@ -113,13 +115,14 @@ export function creatorScreen(start: Me, closet: readonly string[], calm: boolea
     if (key !== shape) {
       const held = document.activeElement?.getAttribute('data-key');
       shape = key; buttons.clear();
-      body.replaceChildren(...(tab === 3 ? [h('div', { class: 'slots', role: 'tablist', 'aria-label': 'Clothes' }, ...SLOTS.map((s) => h('button', { role: 'tab', 'aria-selected': String(s.id === slot), onclick: () => { slot = s.id; refresh(); }, 'data-key': `slot:${s.id}` }, s.name)))] : []),
+      body.replaceChildren(...(TABS[tab].name === CLOTHES ? [h('div', { class: 'slots', role: 'tablist', 'aria-label': 'Clothes' }, ...SLOTS.map((s) => h('button', { role: 'tab', 'aria-selected': String(s.id === slot), onclick: () => { slot = s.id; refresh(); }, 'data-key': `slot:${s.id}` }, s.name)))] : []),
         ...rows.map((r) => h('div', { class: r.colors ? 'swatches' : 'picks', role: 'group', 'aria-label': r.name },
           ...(r.colors ?? []).map((c) => { const b = h('button', { 'data-key': `${r.name}:${c.name}`, 'aria-label': c.name, title: c.name, style: `--c:${c.color};--e:${c.edge || c.color}` }); buttons.set(`${r.name}:${c.name}`, b); return b; }),
           ...(r.options?.() ?? []).map((o) => { const b = h('button', { 'data-key': `${r.name}:${o.name}`, 'aria-label': o.name, title: o.name }, h('canvas', { width: SIZE * 2, height: SIZE * 2 })); buttons.set(`${r.name}:${o.name}`, b); return b; }))));
       if (held) body.querySelector<HTMLElement>(`[data-key="${held}"]`)?.focus({ preventScroll: true });
     }
-    body.classList.toggle('clothes', tab === 3);
+    body.classList.toggle('clothes', TABS[tab].name === CLOTHES);
+    body.classList.toggle('hair', TABS[tab].name === 'Hair');
     queue = [];
     for (const r of rows) {
       for (const c of r.colors ?? []) { const b = buttons.get(`${r.name}:${c.name}`)!; b.setAttribute('aria-pressed', String(c.on())); b.onclick = c.pick; }
@@ -133,6 +136,6 @@ export function creatorScreen(start: Me, closet: readonly string[], calm: boolea
   return h('section', { class: 'screen creator', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Who runs the stall?' }, canvas,
     h('div', { class: 'sheet' }, tabs, body, h('div', { class: 'row' },
       on.back && h('button', { class: 'ghost', onclick: on.back }, 'Back'),
-      h('button', { class: 'icon dice', onclick: () => { me = anybody(closet); set({}); }, 'aria-label': 'Surprise me', title: 'Surprise me' }, symbol('dice', 40)),
+      h('button', { class: 'icon dice', onclick: () => { set({ ...anybody(closet), nose: me.nose, brows: me.brows, mouth: me.mouth, marks: me.marks }); }, 'aria-label': 'Surprise me', title: 'Surprise me' }, symbol('dice', 40)),
       h('button', { class: 'main', onclick: () => on.done(me) }, 'That’s me!'))));
 }

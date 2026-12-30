@@ -8,6 +8,8 @@ export type Beard = 'none' | 'stubble' | 'mustache' | 'handlebar' | 'goatee' | '
 export type HairStyle =
   | 'crop' | 'part' | 'slick' | 'quiff' | 'spiky' | 'messy' | 'afro' | 'perm' | 'bob' | 'long' | 'curls'
   | 'bun' | 'ponytail' | 'pigtails' | 'locs' | 'mohawk' | 'balding' | 'bald' | 'spacebuns' | 'shortcurls';
+/** How short it is round the ears. */
+export type Sides = 'normal' | 'buzzed' | 'fade' | 'shaved';
 export type Hat =
   | 'none' | 'cap' | 'visor' | 'beanie' | 'bucket' | 'helmet' | 'hardhat' | 'flatcap' | 'beret' | 'fedora'
   | 'headband' | 'headphones' | 'bow' | 'toque' | 'tricorn';
@@ -19,7 +21,7 @@ export type Fit =
 export type Pattern = 'plain' | 'stripes' | 'pinstripe' | 'plaid' | 'floral' | 'dots';
 export type Extra =
   | 'hoops' | 'studs' | 'piercing' | 'freckles' | 'mole' | 'plaster' | 'mask' | 'pearls' | 'chain' | 'scarf'
-  | 'towel' | 'camera' | 'straps' | 'sparkle'
+  | 'towel' | 'camera' | 'straps' | 'sparkle' | 'necklace' | 'goldchain' | 'silverchain'
   | 'mic' | 'ladle' | 'parrot' | 'lucha';
 export type Build = 'small' | 'slim' | 'average' | 'broad' | 'round' | 'giant';
 /** How they look when nothing in particular is going on. */
@@ -39,6 +41,7 @@ export interface Look {
   beard: Beard;
   hair: string;
   style: HairStyle;
+  sides: Sides;
   hat: Hat;
   hatColor: string;
   specs: Specs;
@@ -60,7 +63,7 @@ export interface Look {
 
 const PLAIN: Look = {
   skin: '#eebf97', face: 'oval', nose: 'button', eyes: 'round', brows: 'thin', lips: 'line', lipColor: '#c8304a', beard: 'none',
-  hair: '#2a1f2e', style: 'crop', hat: 'none', hatColor: '#d9324f', specs: 'none',
+  hair: '#2a1f2e', style: 'crop', sides: 'normal', hat: 'none', hatColor: '#d9324f', specs: 'none',
   fit: 'tee', top: '#2f6fdb', trim: '#ffffff', pattern: 'plain', extras: [],
   build: 'average', size: 1, age: 0, grime: 0, temper: 'content', means: 'casual',
 };
