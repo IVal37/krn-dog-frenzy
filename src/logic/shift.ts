@@ -1,6 +1,6 @@
 import type { Look } from '../data/looks';
 import { BALANCE } from '../data/balance';
-import { CLOSERS, CRITIC, customer, STRANGER } from '../data/customers';
+import { CLOSERS, CRITIC, customer, MOON, STRANGER } from '../data/customers';
 import type { Customer } from '../data/customers';
 import { item } from '../data/ingredients';
 import { lookOn } from '../data/looks';
@@ -14,22 +14,24 @@ import type { DrinkOrder } from '../data/drinks';
 import { guest, GUESTS, guestWith } from '../data/guests';
 import type { Brings } from '../data/guests';
 import { twistOn } from '../data/nights';
-import { USUAL } from '../data/stories';
+import { STORIES, USUAL, WITNESS } from '../data/stories';
 import type { Ending } from '../data/stories';
 import type { TwistId } from '../data/nights';
-import { stampAll } from './book';
+import { freshen, stampAll } from './book';
 import type { PageId } from '../data/book';
 import { newDrink, orderDrink, run } from './drinks';
 import type { Drink } from './drinks';
 import { hasBonus, hasBoost, perksFor, specialOf, withSpecial } from './perks';
 import type { Perks } from './perks';
-import { addPoints, collectGifts, fryerCount, isRegular, unlockedCustomers, updateStars } from './progress';
+import { track } from '../data/tracks';
+import type { TrackId } from '../data/tracks';
+import { addPoints, collectGifts, collectSong, fryerCount, isRegular, owesTape, unlockedCustomers, updateStars } from './progress';
 import type { Save } from './save';
 import { falloff, fryZones, scoreOrder, tipFor } from './scoring';
 import type { Score } from './scoring';
 import { photoDue } from './fixup';
-import { awayFrom, favour, finishShop, Tale, talesOn } from './tale';
-import { catsOvernight } from './cats';
+import { awayFrom, favour, finishShop, gohDue, knowsMoon, playsTonight, singerWanted, Tale, talesOn } from './tale';
+import { catsOvernight, newcomer } from './cats';
 import { asXl, canMake, cravingOn, itemsOn, makeTicket, pick, recipeTicket, withCraving } from './tickets';
 import type { Rng, Ticket } from './tickets';
 
@@ -113,6 +115,8 @@ export interface Visit {
   second?: { fav: string } | 'special';
   /** The stranger, who only asks for his usual. */
   secret?: boolean;
+  /** One of the two who opened the shop, on the night that they both come. */
+  partner?: boolean;
 }
 
 export const hasCloser = (day: number, rank: number): boolean =>
@@ -122,16 +126,27 @@ export const hasCloser = (day: number, rank: number): boolean =>
 export interface Closing { who: Customer; news: 'new' | 'back' | null }
 export function closerOn(save: Save): Closing | null {
   const { day, rank, stars, closers } = save;
+  // The critic has the end of his night to himself. A guest who is due comes the night after.
+  if (festivalOn(day) === 'critic') return null;
   // A new guest always comes on their day, or one a night to a stall that is already past it.
   const due = GUESTS.find((g) => g.day <= day && !(g.id in stars));
   if (due) return { who: customer(due.id), news: 'new' };
+  if (gohDue(save)) return { who: customer('goh'), news: null };
   if (!hasCloser(day, rank)) return null;
   const back = GUESTS.find((g) => g.back === day);
   if (back) return { who: customer(back.id), news: 'back' };
   const usual = CLOSERS.filter((c) => !guest(c.id)).slice(0, rank >= BALANCE.day.secondCloserRank ? undefined : 1);
   const pool = [...usual, ...GUESTS.filter((g) => g.id in stars && g.day <= day && g.back !== day + 1).map((g) => customer(g.id))];
-  // Whoever has been away the longest.
-  const who = pool.reduce((a, b) => (closers.indexOf(b.id) < closers.indexOf(a.id) ? b : a));
+  const star = singerWanted(save) && pool.find((c) => c.id === 'luna');
+  if (star) return { who: star, news: null };
+  // Whoever has been away the longest, but nobody who is about to turn up with a story instead.
+  const story = STORIES.filter((s) => !save.tales[s.id] && day >= s.day && s.met.every((id) => id in stars)).map((s) => s.who);
+  // Nor the pop star, until the band is looking for her.
+  if (story.includes('bex')) story.push('luna');
+  // Nor Mr. Goh on the night before he comes about the street.
+  if (!save.tales.street && day + 1 === STORIES.find((s) => s.id === 'street')!.day) story.push('goh');
+  const free = pool.filter((c) => !story.includes(c.id));
+  const who = (free.length ? free : pool).reduce((a, b) => (closers.indexOf(b.id) < closers.indexOf(a.id) ? b : a));
   return { who, news: null };
 }
 
@@ -153,11 +168,12 @@ const around = (save: Save): string[] => { const away = awayFrom(save); return u
 /** Who comes on the save's current day, with boosts and festivals. `people` counts everyone. */
 export function crowdFor(save: Save): Crowd {
   const { day, rank } = save;
-  const closer = !!closerOn(save);
-  const critic = festivalOn(day) === 'critic';
+  const critic = festivalOn(day) === 'critic' || talesOn(save).critic;
+  // He takes the place of the closer, whichever night he comes on.
+  const closer = !critic && !!closerOn(save);
   const twist = twistOn(day)?.id ?? null;
   const usual = Math.max(2, customersPerDay(day, rank) - (hasCloser(day, rank) ? 1 : 0) + ((twist && BALANCE.twists[twist].guests) || 0));
-  const extra = (festivalOn(day) === 'lantern' ? BALANCE.festival.lanternGuests : 0) + (hasBoost(save, 'flyers') ? BALANCE.boosts.flyers : 0) + (hasBonus(save, 'guest') ? 1 : 0);
+  const extra = (festivalOn(day) === 'lantern' ? BALANCE.festival.lanternGuests : 0) + (hasBoost(save, 'flyers') ? BALANCE.boosts.flyers : 0) + (hasBonus(save, 'guest') ? 1 : 0) + (playsTonight(save) === 'luna' ? 1 : 0);
   const visitors = Math.min(around(save).length, usual + extra);
   return { people: visitors + (closer ? 1 : 0) + (critic ? 1 : 0), closer, critic, twist, craving: twist === 'craving' ? cravingOn(day, rank) : null };
 }
@@ -182,19 +198,20 @@ function castFor(ids: string[], count: number, needs: string[], host?: string): 
   for (const id of needs.filter((x) => !out.includes(x))) {
     for (let i = out.length - 1; i > 0; i--) if (!needs.includes(out[i])) { out[i] = id; break; }
   }
+  if (host && out.includes(host)) out.push(...out.splice(out.indexOf(host), 1));
+  // Whoever has the answer never opens the night.
   const last = needs[needs.length - 1];
   if (out.length > 1 && out[0] === last) [out[0], out[1]] = [out[1], out[0]];
-  if (host && out.includes(host)) out.push(...out.splice(out.indexOf(host), 1));
   return out;
 }
 
 export function planDay(save: Save, rng: Rng = Math.random): Visit[] {
   const { rank, day } = save;
   const { people, critic, twist, craving } = crowdFor(save);
-  const closer = closerOn(save);
+  const closer = critic ? null : closerOn(save);
   const gap = arrivalGap(day, rank) * ((twist && BALANCE.twists[twist].gap) || 1);
   const shuffled = around(save)
-    .map((id) => ({ id, sort: rng() }))
+    .map((id) => ({ id, sort: rng() * (owesTape(save, id) ? BALANCE.day.tapes : 1) }))
     .sort((a, b) => a.sort - b.sort)
     .map((x) => x.id);
   // Anyone who has never visited comes first, so a new unlock shows up the next day.
@@ -203,11 +220,17 @@ export function planDay(save: Save, rng: Rng = Math.random): Visit[] {
   let ids = [...fresh, ...known];
   if (day === 1) ids = [GUIDED.who, ...ids.filter((id) => id !== GUIDED.who)];
   const tale = talesOn(save);
-  const visits: Visit[] = castFor(ids, people - (closer ? 1 : 0) - (critic ? 1 : 0), tale.needs.filter((id) => id !== closer?.who.id), tale.opens?.who)
+  const visits: Visit[] = castFor(ids, people - (closer ? 1 : 0) - (critic ? 1 : 0), tale.needs.filter((id) => id !== closer?.who.id), (tale.opens ?? tale.again)?.who)
     .map((id, i) => ({ who: customer(id), closer: false, gap: i ? gap : BALANCE.day.firstArrival }));
-  // The stranger takes the place of somebody who has been before.
-  const seat = tale.stranger ? visits.findIndex((v, i) => i > 0 && v.who.id in save.stars) : -1;
-  if (seat >= 0) visits[seat] = { who: STRANGER, closer: false, gap, secret: true };
+  // The stranger takes the place of somebody who has been before, and isn't needed.
+  const seat = tale.stranger || tale.pair ? visits.findIndex((v, i) => i > 0 && v.who.id in save.stars && !tale.needs.includes(v.who.id)) : -1;
+  if (seat >= 0) visits[seat] = { who: knowsMoon(save) ? { ...STRANGER, name: MOON } : STRANGER, closer: false, gap, secret: true, partner: tale.pair };
+  if (tale.pair && seat >= 0) {
+    // He comes in right behind her.
+    const [him] = visits.splice(seat, 1), her = visits.findIndex((v) => v.who.id === WITNESS);
+    visits[her].partner = true;
+    visits.splice(her + 1, 0, him);
+  }
   if (day === 1) {
     visits[0].guided = true;
     visits[1].alone = true;
@@ -221,7 +244,7 @@ export function planDay(save: Save, rng: Rng = Math.random): Visit[] {
     if (brings === 'pair') last.second = { fav: 'parrot' };
     visits.push(last);
   }
-  if (critic) visits.splice(Math.max(1, Math.floor(visits.length / 2)), 0, { who: CRITIC, closer: false, critic: true, gap });
+  if (critic) visits.push({ who: CRITIC, closer: false, critic: true, gap });
   // A quick start, and room to breathe after it.
   BALANCE.day.start.forEach((share, i) => { if (visits[i + 1]) visits[i + 1].gap *= share; });
   if (festivalOn(day) === 'rain') visits.forEach((v, i) => { if (i) v.gap = i % 2 ? BALANCE.festival.pairGap : gap * 2; });
@@ -229,30 +252,43 @@ export function planDay(save: Save, rng: Rng = Math.random): Visit[] {
   const { later } = BALANCE.day;
   visits.forEach((v, i) => { if (i >= 5 && v.gap !== BALANCE.festival.pairGap) v.gap += later[Math.min(i - 5, later.length - 1)]; });
 
+  // Close enough behind to see who it is.
+  if (tale.pair) visits.forEach((v, i) => { if (v.secret) { if (visits[i + 1]) visits[i + 1].gap += v.gap - BALANCE.stories.behind; v.gap = BALANCE.stories.behind; } });
+
   /** Whether regulars may ask for something. A guest has to introduce it first, and has the night to themselves when they show it off again. */
   const introduced = (what: Brings): boolean => {
     const { id } = guestWith(what);
     return id in save.stars && !(closer?.news === 'back' && closer.who.id === id);
   };
-  const usual = visits.filter((v) => !v.closer && !v.critic && !v.secret);
+  const usual = visits.filter((v) => !v.closer && !v.critic && !v.secret && !v.partner);
   // Once it has been introduced, something different is only for people who have been before, and the guest who brought it.
   const regulars = usual.filter((v) => v.who.id in save.stars);
   const { party, special, drinks, xl } = BALANCE;
   const board = specialOf(save);
-  let couple: Visit | undefined;
-  if (day >= party.day && introduced('pair') && !visits.some((v) => v.second) && !festivalOn(day) && twist !== 'quick' && rng() < party.chance) {
-    // One of the last to come.
-    couple = pick(regulars.slice(-4), rng);
-    const friends = unlockedCustomers(rank).filter((id) => id !== couple?.who.id);
-    if (couple) couple.second = board && rng() < 0.5 ? 'special' : { fav: pick(friends, rng) };
+  // Every night has somebody who wants two dogs, and now and then somebody else does, unless the closer does. Nobody has time for it on a hurried night.
+  if (day >= party.day && introduced('pair') && twist !== 'quick') {
+    const more = !visits.some((v) => v.second) && rng() < party.chance;
+    for (let n = more ? 2 : 1; n > 0; n--) {
+      // Among the last to come.
+      const able = regulars.filter((v) => !v.second);
+      if (!able.length) break;
+      const couple = pick(able.slice(-5), rng);
+      const friends = unlockedCustomers(rank).filter((id) => id !== couple.who.id);
+      couple.second = board && rng() < 0.5 ? 'special' : { fav: pick(friends, rng) };
+    }
   }
   if (board) {
     const wanted = (people >= special.manyFrom ? special.many : special.orders) + (craving && itemsOn(recipeTicket(board)).includes(craving) ? 1 : 0);
     // Whoever shared it, and anyone new, would rather have their own.
     const own = (v: Visit) => (v.who.id === board ? 2 : 0) + (v.who.id in save.stars ? 0 : 1);
-    usual.filter((v) => v !== couple).map((v) => ({ v, sort: own(v) + rng() })).sort((a, b) => a.sort - b.sort).slice(0, wanted).forEach(({ v }) => { v.special = true; });
+    usual.filter((v) => !v.second).map((v) => ({ v, sort: own(v) + rng() })).sort((a, b) => a.sort - b.sort).slice(0, wanted).forEach(({ v }) => { v.special = true; });
   }
-  if (day >= xl.day && introduced('xl')) for (const v of regulars) if (v !== couple && !v.special && rng() < xl.chance) v.xl = true;
+  if (day >= xl.day && introduced('xl')) {
+    const able = regulars.filter((v) => !v.second && !v.special);
+    const hungry = able.filter(() => rng() < xl.chance);
+    if (!hungry.length && able.length) hungry.push(pick(able, rng));
+    for (const v of hungry) v.xl = true;
+  }
   if (servesDrinks(day) && introduced('drink')) {
     const thirsty = regulars.filter(() => rng() < drinks.chance);
     if (!thirsty.length && regulars.length) thirsty.push(regulars[0]);
@@ -275,6 +311,8 @@ export class Shift {
   readonly heard: string[] = [];
   /** While true nobody new arrives. */
   hold = false;
+  /** Whether anybody's order has been taken. Until then the first customer waits as long as it takes, so there is time to look around. */
+  started = false;
   onArrive: (o: Order) => void = () => {};
   /** The side in the oil has just reached the green window. */
   onGreen: (o: Order) => void = () => {};
@@ -302,6 +340,7 @@ export class Shift {
   at(stage: Stage): Order[] { return this.orders.filter((o) => o.stage === stage); }
 
   update(dt: number): void {
+    if (this.orders.length && !this.started) return;
     this.time += dt;
     const next = this.visits[0];
     if (next && !this.hold && !(next.alone && this.open.length)) {
@@ -333,7 +372,9 @@ export class Shift {
 
   protected arrive(): void {
     const v = this.visits.shift()!;
-    const who = v.guided ? v.who : { ...v.who, look: lookOn(v.who.look, v.who.id, this.save.day) };
+    // She has to have the right sleeves on to be recognised by them.
+    const plain = v.guided || v.partner || (v.who.id === WITNESS && !!this.tale?.items.includes('half'));
+    const who = plain ? v.who : { ...v.who, look: lookOn(v.who.look, v.who.id, this.save.day) };
     const board = specialOf(this.save);
     // Some people remember what was done for them, or to them.
     const kind = this.tale ? favour(this.save, who.id) : 1;
@@ -344,7 +385,7 @@ export class Shift {
         closer: v.closer, critic: !!v.critic, exact: v.closer || !!v.critic, guided: !!v.guided,
         ticket, arrivedAt: this.time, takenAt: 0, servedAt: 0,
         stage: 'queue', dog: newDog(!!ticket.middle), fryer: null, result: null, eaten: false,
-        special, recipe: special ? board : null, drink: null, party: null, perks: special ? withSpecial(perks, board!) : perks, secret: v.secret ? 'unread' : null, grace: 0,
+        special, recipe: special ? board : null, drink: null, party: null, perks: special ? withSpecial(perks, board!) : perks, secret: v.secret ? (v.who.name === MOON ? 'read' : 'unread') : null, grace: 0,
       };
       this.orders.push(o);
       return o;
@@ -359,7 +400,7 @@ export class Shift {
       order.party[1].party = order.party;
     }
     const { drinks, party, xl } = BALANCE;
-    for (const o of orderOf(order)) o.grace = (order.drink ? drinks.seconds : 0) + (order.party ? party.seconds : 0) + (orderOf(order).some((x) => x.dog.xl) ? xl.seconds : 0) + (v.secret ? BALANCE.stories.grace : 0);
+    for (const o of orderOf(order)) o.grace = (order.drink ? drinks.seconds : 0) + (order.party ? party.seconds : 0) + (orderOf(order).some((x) => x.dog.xl) ? xl.seconds : 0) + (v.secret || v.partner ? BALANCE.stories.grace : 0);
     if (this.visits.length) this.nextIn = this.visits[0].gap;
     this.onArrive(order);
   }
@@ -372,6 +413,7 @@ export class Shift {
 
   take(o: Order): boolean {
     if (o.stage !== 'queue') return false;
+    this.started = true;
     for (const x of orderOf(o)) { x.takenAt = this.time; x.stage = 'prep'; }
     return true;
   }
@@ -497,6 +539,8 @@ export interface DayReport {
   ranks: number[];
   /** Customers who gave a charm. */
   gifts: string[];
+  /** Music that somebody shared. It waits for a night when nothing else is going on. */
+  song: TrackId | null;
   /** Who shared the recipe for their favourite, if anyone did. */
   recipe: string | null;
   /** New stamps in the book, and pages that they finished. */
@@ -553,6 +597,8 @@ export function closeDay(shift: Shift): DayReport {
   if (recipe) save.recipes.push(recipe);
   const paper = shift.tale?.bank((id) => customer(id).name) ?? [];
   if (shift.tale && photoDue(save)) paper.push(finishShop(save));
+  const free = !shift.tale?.eventful && !paper.length && !newcomer(save) && !(recipe && save.recipes.length === 1);
+  const gifts = collectGifts(save), song = free ? collectSong(save) : null;
   const report: DayReport = {
     day: save.day, orders, tips, points,
     average: mean((r) => r.total),
@@ -560,9 +606,12 @@ export function closeDay(shift: Shift): DayReport {
     clean: mean((r) => (r.mistakes.length ? 0 : 100)),
     drinks: poured.length ? Math.round(poured.reduce((a, b) => a + b, 0) / poured.length) : null,
     ranks: addPoints(save, points),
-    gifts: collectGifts(save),
+    gifts, song,
     recipe, paper, fish: catsOvernight(save, mean((r) => r.total)), ...stampAll(save),
   };
+  // The stamp book has the details, for whenever there is time to look.
+  for (const id of [...gifts, ...(song ? [track(song).giver!] : [])]) freshen(save, 'customers', id);
+  if (recipe) freshen(save, 'specials', recipe);
   save.money = Math.round((save.money + tips) * 100) / 100;
   save.served += served.length;
   save.boosts = [];

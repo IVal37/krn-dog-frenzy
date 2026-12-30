@@ -1,22 +1,24 @@
 import { page, PAGES } from '../data/book';
 import type { PageId } from '../data/book';
 import { BOOSTS } from '../data/boosts';
-import { CLOSERS, customer, CUSTOMERS } from '../data/customers';
+import { CLOSERS, customer, CUSTOMERS, MOON } from '../data/customers';
 import { decor, SPOTS } from '../data/decor';
 import { drinkPart, isDrinkPart } from '../data/drinks';
 import { FESTIVALS } from '../data/festivals';
 import { GIFTS } from '../data/gifts';
+import { tapeFrom } from '../data/tracks';
 import { guest } from '../data/guests';
-import { ENDINGS, endingOf, endingSlot, TOLD } from '../data/stories';
+import { ENDINGS, endingOf, endingSlot, endsWith, TOLD } from '../data/stories';
 import type { StoryId } from '../data/stories';
 import { drawKeepsake } from '../render/keepsake';
-import { photo, rewardCards } from './rewards';
+import { photo, playButton, rewardCards, tapePicture } from './rewards';
+import type { Tape } from './rewards';
 import { item } from '../data/ingredients';
 import { TWISTS } from '../data/nights';
 import { BONUSES, RECIPES } from '../data/recipes';
 import { rankFor } from '../data/unlocks';
 import { voicesOf } from '../data/chatter';
-import { overheard, progressOn, stamped } from '../logic/book';
+import { isFresh, looked, overheard, progressOn, stamped } from '../logic/book';
 import type { Save } from '../logic/save';
 import { fillingsOn, itemsOn, recipeTicket } from '../logic/tickets';
 import type { Ticket } from '../logic/tickets';
@@ -25,7 +27,7 @@ import { picture, symbol } from '../render/icons';
 import type { PictureId } from '../render/icons';
 import { h, levels } from './h';
 import { decorPicture, dogPicture, sketch, spotOf } from './pictures';
-import { charmPicture, portrait } from './screens';
+import { charmPicture, newMark, portrait } from './screens';
 
 const TAB_PICTURES: Record<PageId, PictureId> = { customers: 'person', food: 'order', nights: 'tonight', specials: 'specials', gossip: 'gossip', stories: 'news' };
 const everyone = [...CUSTOMERS, ...CLOSERS];
@@ -70,7 +72,7 @@ export const inkStamp = (): HTMLElement => h('i', { class: 'ink', 'aria-hidden':
 
 const fact = (name: string, value: string | HTMLElement) => h('div', {}, h('dt', {}, name), h('dd', {}, value));
 
-function details(save: Save, on: PageId, id: string): HTMLElement[] {
+function details(save: Save, on: PageId, id: string, player: Tape): HTMLElement[] {
   const { book } = save;
   if (!met(save, on, id)) {
     const how = { customers: 'You haven’t met them yet.', gossip: 'You haven’t met them yet.', food: on !== 'food' ? '' : isDrinkPart(id) ? `Arrives on day ${drinkPart(id).day}.` : `Unlocks at rank ${rankFor(id)}.`, nights: 'You haven’t worked one of these yet.', specials: id === 'stranger' ? 'Somebody’s usual, from before your time.' : 'A five-star customer who loves their dog may share this.', stories: 'Somebody will bring this to the stall one night.' }[on];
@@ -83,12 +85,14 @@ function details(save: Save, on: PageId, id: string): HTMLElement[] {
     case 'customers': {
       const critic = id === 'critic';
       const gift = GIFTS[id];
+      const tape = tapeFrom(id);
       const star = guest(id);
       return [name,
         critic ? h('p', {}, 'Visits on review nights and wants exact frying.') : h('p', { class: 'five', role: 'img', 'aria-label': `${save.stars[id] ?? 0} of 5 stars` }, ...[0, 1, 2, 3, 4].map((i) => picture('star', 26, i < (save.stars[id] ?? 0) ? '' : 'off'))),
         ...(star ? [h('p', {}, `${star.title}. ${star.always}`)] : []),
         ...(critic ? [] : [h('div', {}, h('small', {}, 'Favourite order'), ticketRow(recipeTicket(id)))]),
         h('dl', {}, fact('Orders served', String(book.visits[id] ?? 0)), fact('Best score', book.best[id] ? String(book.best[id]) : 'None yet'),
+          ...(tape ? [fact('Tape', save.songs.includes(tape.id) ? h('span', { class: 'their-tape' }, tapePicture(tape.id, 48), playButton(tape.id, player)) : 'At four stars')] : []),
           ...(gift ? [fact('Charm', save.gifts.includes(id) ? h('span', { class: 'charm' }, charmPicture(id, 30), gift) : 'At five stars')] : [])),
         toGo];
     }
@@ -118,23 +122,29 @@ function details(save: Save, on: PageId, id: string): HTMLElement[] {
       const at = save.tales[id as StoryId]!.at;
       const slot = endingSlot(id as StoryId, at);
       if (!slot) return [name, h('p', {}, 'Still going on…')];
-      const called = id === 'parcel' ? customer(at).name : '';
+      const called = endsWith(id as StoryId, at) ? customer(at).name : '';
       const e = endingOf(id as StoryId, at, called);
       const others = ENDINGS[id as StoryId].filter((x) => x !== slot).length;
       return [h('article', { class: 'clipping' }, h('h4', {}, e.title), photo(e, 226, 92), h('p', {}, e.text)),
-        ...rewardCards(id as StoryId, at, called),
+        ...rewardCards(id as StoryId, at, called, player),
         others ? h('p', { class: 'missed' }, ...Array.from({ length: others }, () => h('i', {}, '?')), others > 1 ? 'Other endings you missed' : 'Another ending you missed') : h('p', { class: 'done' }, picture('check', 26), 'The best ending')];
     }
     case 'specials':
-      return [name, h('p', {}, id === 'stranger' ? 'Left behind by a stranger' : `Shared by ${customer(id).name}`), ticketRow(recipeTicket(id)), ...bonusPills(id),
+      return [name, h('p', {}, id === 'stranger' ? `Left behind by ${MOON}` : `Shared by ${customer(id).name}`), ticketRow(recipeTicket(id)), ...bonusPills(id),
         h('dl', {}, fact('Good ones served', String(book.specials[id] ?? 0))), toGo];
   }
 }
 
+/** `seen` is called once something new has been looked at, and `player` tries a song out. */
+export interface Reading { seen(): void; player: Tape }
+
 /** The stamp book. `close` goes back to wherever it was opened from. */
-export function bookScreen(save: Save, close: () => void, from = 'Back'): HTMLElement {
+export function bookScreen(save: Save, close: () => void, { seen, player }: Reading, from = 'Back'): HTMLElement {
   const body = h('div', { class: 'book-body' });
   const buttons = PAGES.map((p) => ({ id: p.id, btn: h('button', { class: 'tab', onclick: () => show(p.id) }, picture(TAB_PICTURES[p.id], 38), h('span', {}, p.name)) }));
+  /** A mark over every page with something new on it. */
+  const mark = () => { for (const { id, btn } of buttons) { btn.querySelector('.new')?.remove(); if (isFresh(save, id)) btn.append(newMark()); } };
+  let dwell = 0;
 
   const show = (on: PageId) => {
     for (const { id, btn } of buttons) { btn.classList.toggle('on', id === on); btn.setAttribute('aria-pressed', String(id === on)); }
@@ -148,22 +158,31 @@ export function bookScreen(save: Save, close: () => void, from = 'Back'): HTMLEl
     let picked: HTMLElement | null = null;
     const grid = h('div', { class: `entries ${on === 'gossip' ? 'customers' : on}` }, ...entries.map((id) => {
       const known = met(save, on, id);
-      const mark = stamped(save, on, id);
-      const size = { customers: 50, food: 50, nights: 84, specials: 60, gossip: 50, stories: 100 }[on];
-      const pick = () => {
+      const done = stamped(save, on, id);
+      const size = { customers: 50, food: 50, nights: 84, specials: 60, gossip: 50, stories: 78 }[on];
+      const view = () => { if (!looked(save, on, id)) return; el.querySelector('.new')?.remove(); mark(); seen(); };
+      // Passing over one on the way to another isn't looking at it.
+      const pick = (now = false) => {
+        clearTimeout(dwell);
+        if (now) view(); else dwell = window.setTimeout(view, 450);
+        if (picked === el) return;
         picked?.classList.remove('picked');
         picked = el;
         el.classList.add('picked');
         const read = on === 'stories' && known && stamped(save, on, id);
-        card.replaceChildren(...(read ? [] : [h('div', { class: `big${known ? '' : ' unmet'}${known && ((on === 'customers' && guest(id)) || on === 'gossip') ? ' star' : ''}` }, entryPicture(on, id, on === 'specials' ? 130 : 96))]), ...details(save, on, id));
+        card.replaceChildren(...(read ? [] : [h('div', { class: `big${known ? '' : ' unmet'}${known && ((on === 'customers' && guest(id)) || on === 'gossip') ? ' star' : ''}` }, entryPicture(on, id, on === 'specials' ? 130 : 96))]), ...details(save, on, id, player));
       };
-      const el: HTMLElement = h('button', { class: `entry-tile${known ? '' : ' unmet'}${mark ? ' marked' : ''}`, 'aria-label': `${known ? entryName(on, id) : on === 'stories' ? 'A story you haven’t come across' : 'Not met yet'}${mark ? ', stamped' : ''}`, onclick: pick, onpointerenter: (e) => { if ((e as PointerEvent).pointerType === 'mouse') pick(); }, onfocus: () => { if (el.matches(':focus-visible')) pick(); } },
-        entryPicture(on, id, size), on === 'stories' && h('b', {}, known ? entryName(on, id) : '???'), mark && inkStamp());
+      const el: HTMLElement = h('button', { class: `entry-tile${known ? '' : ' unmet'}${done ? ' marked' : ''}`, 'aria-label': `${known ? entryName(on, id) : on === 'stories' ? 'A story you haven’t come across' : 'Not met yet'}${done ? ', stamped' : ''}${isFresh(save, on, id) ? ', new' : ''}`, onclick: () => pick(true), onpointerleave: () => clearTimeout(dwell), onpointerenter: (e) => { if ((e as PointerEvent).pointerType === 'mouse') pick(); }, onfocus: () => { if (el.matches(':focus-visible')) pick(); } },
+        entryPicture(on, id, size), on === 'stories' && h('b', {}, known ? entryName(on, id) : '???'), done && inkStamp(), isFresh(save, on, id) && newMark());
       return el;
     }));
     body.replaceChildren(
       h('p', { class: 'count' }, h('b', {}, `${got} of ${entries.length}`), ' stamped'),
       grid, card);
+    clearTimeout(dwell);
+    // The prize is the first thing on the page.
+    if (looked(save, on, '')) seen();
+    mark();
   };
   show('customers');
   return h('section', { class: 'screen dim book', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Stamp book' }, h('div', { class: 'sheet wide' },

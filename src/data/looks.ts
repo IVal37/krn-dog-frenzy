@@ -7,7 +7,7 @@ export type Lips = 'line' | 'full' | 'painted';
 export type Beard = 'none' | 'stubble' | 'mustache' | 'handlebar' | 'goatee' | 'beard' | 'long';
 export type HairStyle =
   | 'crop' | 'part' | 'slick' | 'quiff' | 'spiky' | 'messy' | 'afro' | 'perm' | 'bob' | 'long' | 'curls'
-  | 'bun' | 'ponytail' | 'pigtails' | 'locs' | 'mohawk' | 'balding' | 'bald' | 'spacebuns';
+  | 'bun' | 'ponytail' | 'pigtails' | 'locs' | 'mohawk' | 'balding' | 'bald' | 'spacebuns' | 'shortcurls';
 export type Hat =
   | 'none' | 'cap' | 'visor' | 'beanie' | 'bucket' | 'helmet' | 'hardhat' | 'flatcap' | 'beret' | 'fedora'
   | 'headband' | 'headphones' | 'bow' | 'toque' | 'tricorn';
@@ -15,7 +15,7 @@ export type Specs = 'none' | 'round' | 'square' | 'half' | 'shades' | 'cateye' |
 export type Fit =
   | 'tee' | 'shirt' | 'suit' | 'hoodie' | 'puffer' | 'denim' | 'overalls' | 'hivis' | 'vest' | 'fur' | 'dress'
   | 'uniform' | 'hanbok' | 'turtleneck' | 'leather' | 'varsity' | 'sweater' | 'track'
-  | 'stage' | 'chef' | 'captain' | 'wrestler';
+  | 'stage' | 'chef' | 'captain' | 'wrestler' | 'apron';
 export type Pattern = 'plain' | 'stripes' | 'pinstripe' | 'plaid' | 'floral' | 'dots';
 export type Extra =
   | 'hoops' | 'studs' | 'piercing' | 'freckles' | 'mole' | 'plaster' | 'mask' | 'pearls' | 'chain' | 'scarf'

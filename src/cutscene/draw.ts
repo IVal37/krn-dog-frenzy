@@ -1,7 +1,8 @@
 import type { Cutscene, Shot } from '../data/cutscenes';
 import { customer } from '../data/customers';
 import type { StoryId } from '../data/stories';
-import { USUAL } from '../data/stories';
+import { REVIEW, USUAL } from '../data/stories';
+import { rowsOf } from '../render/bubble';
 import { at, form, halo, oval, rod, rr } from '../render/art';
 import { drawCustomer, mouthAt } from '../render/customer';
 import { AMBER, box, clamp, CREAM, DISPLAY, ellipse, H, INK, noise, PINK, TEAL, text, W } from '../render/draw';
@@ -9,7 +10,10 @@ import type { Ctx } from '../render/draw';
 import { drawPicture } from '../render/icons';
 import { drawKeepsake, drawNote } from '../render/keepsake';
 import { drawHat } from '../render/room';
-import { drawKeys } from './keys';
+import { demoTape, drawBand, fiveStars, nibSeal, offer, openLetter, petition, robbedJar, tornOffer, tornPhoto, wholePhoto } from '../render/tales';
+import { drawTape } from '../render/tapes';
+import { drawGiver, drawScenery } from './givers';
+import { openEnvelope } from './envelope';
 import { drawNapkin } from '../stations/napkin';
 
 /** Where the counter's edge is. */
@@ -65,23 +69,8 @@ function beatBox(ctx: Ctx, beat: number): void {
 }
 
 const OPEN: Record<StoryId, (ctx: Ctx, k: number, t: number) => void> = {
-  // The note slides out, and the keys come after it.
-  shop(ctx, k, t) {
-    const flap = clamp((k - 0.12) / 0.26, 0, 1), up = out((k - 0.3) / 0.5), keys = out((k - 0.5) / 0.5);
-    form(ctx, rr(-24, -15, 48, 32, 2.5), '#c9b48a');
-    if (flap >= 0.5) at(ctx, 0, -14, 1, 0, () => { ctx.scale(1, -(flap - 0.5) * 2 || -0.01); form(ctx, 'M-24 0L0 18L24 0z', '#d9c69c', { line: 1.6 }); });
-    ctx.save(); ctx.beginPath(); ctx.rect(-60, -80, 120, 92); ctx.clip();
-    at(ctx, -5, 6 - up * 25, 1, -0.05, () => {
-      form(ctx, rr(-15, -13, 30, 32, 1), '#fffaf0', { line: 1.3, shade: 0.4 });
-      for (const [y, w] of [[-7, 20], [-3, 17], [1, 21]]) rod(ctx, `M-10 ${y}q3-1.6 6 0t6 0t${w - 14} 0`, '#4a4468', 1.1);
-      drawHat(ctx, 6, 9, 0.22);
-    });
-    ctx.restore();
-    form(ctx, 'M-24-13L0 5L24-13V14Q24 17 21 17H-21Q-24 17-24 14z', '#ecdcb8', { line: 1.6, warm: true });
-    if (flap < 0.5) at(ctx, 0, -14, 1, 0, () => { ctx.scale(1, 1 - flap * 2 || 0.01); form(ctx, 'M-24 0L0 20L24 0z', '#f6ead0', { line: 1.6 }); form(ctx, oval(0, 18, 7.5), '#b8385a', { line: 1.4 }); });
-    // They swing out over the edge.
-    if (keys > 0) at(ctx, 9 + keys * 9, 2 - Math.sin(keys * Math.PI) * 12 - keys * 14, 0.6 + 0.6 * keys, 0, () => drawKeys(ctx, Math.sin(t * 5) * 0.16 * (2 - keys)));
-  },
+  half: (ctx, k) => at(ctx, 2, -6, 0.9 + 0.12 * out(k), -0.05, () => tornPhoto(ctx)), street: (ctx, k) => at(ctx, 0, -6, 0.96, -0.03, () => offer(ctx, k)), letter: openLetter, band: demoTape, thief: robbedJar,
+  shop: openEnvelope,
   // The lid flies off, and up it comes. Drawn like the parcel on the counter, 48 across.
   parcel(ctx, k, t) {
     const up = out((k - 0.3) / 0.7);
@@ -119,13 +108,43 @@ const OPEN: Record<StoryId, (ctx: Ctx, k: number, t: number) => void> = {
   },
 };
 
+/** The same, close up, once more of it is known. The photo goes back together, and the offer is torn up. */
+const LATER: Partial<Record<StoryId, (ctx: Ctx, k: number, mood: Shot['mood']) => void>> = {
+  half: (ctx, k, mood) => at(ctx, 0, -6, 1.12, -0.02, () => wholePhoto(ctx, mood === 'glad' ? 9 * (1 - out((k - 0.35) / 0.4)) : 4 + 9 * (1 - out(k)))),
+  street: (ctx, k) => at(ctx, 0, -6, 1, 0, () => tornOffer(ctx, k)),
+};
+
+/** The letter, filling the screen and written a word at a time. */
+function letterPage(ctx: Ctx, t: number, calm: boolean, read: boolean): void {
+  const k = calm || read ? 1 : spring(t / 0.45), blue = '#33479f';
+  halo(ctx, W / 2, 330, 520, '255,214,150');
+  at(ctx, W / 2, 332 + (1 - k) * 420, 0.88, -0.025 * k, () => {
+    ctx.save(); ctx.shadowColor = 'rgba(8,4,30,.65)'; ctx.shadowBlur = 44; ctx.shadowOffsetY = 18; ctx.fillStyle = '#fbf0d6'; ctx.fill(new Path2D(rr(-330, -276, 660, 540, 5))); ctx.restore();
+    ctx.save(); ctx.clip(new Path2D(rr(-330, -276, 660, 540, 5)));
+    const g = ctx.createLinearGradient(-330, 0, 330, 0); g.addColorStop(0, '#f1deb4'); g.addColorStop(0.08, '#fdf5e0'); g.addColorStop(0.92, '#fbf0d6'); g.addColorStop(1, '#eed9ab'); ctx.fillStyle = g; ctx.fillRect(-330, -276, 660, 540);
+    for (const [x, y, r] of [[-270, 200, 60], [286, -214, 74], [230, 236, 44]]) { ctx.strokeStyle = 'rgba(150,98,48,.2)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.9, 0, 0, 7); ctx.stroke(); }
+    // It has been folded in three for a very long time.
+    for (const y of [-98, 82]) { ctx.fillStyle = 'rgba(120,80,40,.16)'; ctx.fillRect(-330, y, 660, 2.5); ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(-330, y + 2.5, 660, 2); }
+    ctx.restore();
+    const words = calm || read ? 99 : Math.floor((t - 0.9) / 0.2);
+    text(ctx, 'To the corn dog shop,', -262, -206, 33, blue, { font: DISPLAY, weight: 400, align: 'left' });
+    fiveStars(ctx, 0, -134, 6.4);
+    let n = 0;
+    rowsOf(REVIEW, 3).forEach((row, i) => { const mine = row.split(' ').filter(() => n++ < words).join(' '); ctx.font = `400 56px ${DISPLAY}`; text(ctx, mine, -ctx.measureText(row).width / 2, -40 + i * 68, 56, INK, { font: DISPLAY, weight: 400, align: 'left' }); });
+    if (n < words) { text(ctx, 'O.', 176, 196, 82, blue, { font: DISPLAY, weight: 400 }); nibSeal(ctx, 262, 196, 32); }
+  });
+}
+
 /** What is on the counter in front of them. */
-function onCounter(ctx: Ctx, id: StoryId, open: boolean, t: number, calm: boolean): void {
+function onCounter(ctx: Ctx, id: StoryId, open: boolean, t: number, calm: boolean, signed = false): void {
   const x = W / 2;
   if (!open) {
     const shiver = id === 'parcel' && !calm && t % 1 < 0.45 ? Math.sin(t * 60) * 3 : 0;
     ellipse(ctx, x, EDGE + 58, 80, 12, 'rgba(20,6,16,.45)');
-    drawKeepsake(ctx, id, x + shiver, EDGE + 2, 1.7);
+    drawKeepsake(ctx, id === 'street' ? 'offer' : id, x + shiver, EDGE + 2, 1.7);
+  } else if (id === 'half' || id === 'street') {
+    ellipse(ctx, x, EDGE + 58, 90, 12, 'rgba(20,6,16,.45)');
+    at(ctx, x, EDGE + 2, 3.3, 0, () => (id === 'street' ? petition(ctx, signed) : wholePhoto(ctx, 4)));
   } else if (id === 'parcel') {
     const hop = calm ? 0 : Math.abs(Math.sin(t * 7)) * 6;
     ellipse(ctx, x, EDGE + 58, 90, 14, 'rgba(20,6,16,.45)');
@@ -133,24 +152,30 @@ function onCounter(ctx: Ctx, id: StoryId, open: boolean, t: number, calm: boolea
   } else at(ctx, x, EDGE - 2, id === 'napkin' ? 4 : 3.3, 0, () => OPEN[id](ctx, 1, 0));
 }
 
-/** Things floating up beside somebody who is pleased. */
-function cheer(ctx: Ctx, id: StoryId, t: number, calm: boolean): void {
+/** Things floating up beside somebody who is pleased. `whose` is for wondering who something belongs to instead. */
+function cheer(ctx: Ctx, id: Cutscene['prop'], t: number, calm: boolean, whose = false): void {
   for (let i = 0; i < 6; i++) {
     const k = calm ? 0.2 + i * 0.12 : (t * 0.42 + i / 6) % 1;
     const x = W / 2 + (i % 2 ? 1 : -1) * (270 + noise(i) * 130) + Math.sin(k * 6 + i) * 16;
     const y = 520 - k * 400;
     const a = Math.sin(k * Math.PI);
     ctx.save();
-    if (id === 'parcel') { ctx.translate(x, y); ctx.scale(3, 3); drawNote(ctx, 0, 0, a, i % 2 ? TEAL : PINK); } else { ctx.globalAlpha = a; drawPicture(ctx, id === 'bribe' ? 'coin' : id === 'shop' ? 'star' : 'heart', x, y, 1.3); }
+    if (whose) { ctx.globalAlpha = a; if (i % 2) drawHat(ctx, x, y, 1.9); else at(ctx, x, y, 1, Math.sin(k * 5 + i) * 0.2, () => { ctx.lineJoin = 'round'; ctx.lineWidth = 12; ctx.strokeStyle = INK; ctx.font = `400 74px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeText('?', 0, 0); text(ctx, '?', 0, 0, 74, AMBER, { font: DISPLAY, weight: 400 }); }); }
+    else if (id === 'parcel' || id === 'band' || id === 'tape') { ctx.translate(x, y); ctx.scale(3, 3); drawNote(ctx, 0, 0, a, i % 2 ? TEAL : PINK); } else { ctx.globalAlpha = a; drawPicture(ctx, id === 'bribe' ? 'coin' : id === 'shop' || id === 'letter' ? 'star' : 'heart', x, y, 1.3); }
     ctx.restore();
   }
 }
 
+function counterTop(ctx: Ctx): void {
+  const g = ctx.createLinearGradient(0, EDGE, 0, H); g.addColorStop(0, '#8a4a2c'); g.addColorStop(1, '#3c1a20');
+  ctx.fillStyle = g; ctx.fillRect(-60, EDGE, W + 120, H); ctx.fillStyle = '#c9794a'; ctx.fillRect(-60, EDGE, W + 120, 7);
+}
+
 /** Draws one shot of a cutscene, `t` seconds in. */
-export function drawShot(ctx: Ctx, { who, prop }: Cutscene, shot: Shot, t: number, calm: boolean): void {
+export function drawShot(ctx: Ctx, { who, beside, prop, tape }: Cutscene, shot: Shot, t: number, calm: boolean): void {
   const look = who ? customer(who).look : null;
   const { view, mood, say = '' } = shot;
-  behind(ctx, shot, calm ? 0 : t);
+  if (!tape || !drawScenery(ctx, tape, calm ? 0.6 : t)) behind(ctx, shot, calm ? 0 : t);
   ctx.save();
   // Every shot creeps in a little, and starts with a jolt when it is a surprise.
   const creep = calm ? 1 : 1 + Math.min(t, 4) * 0.014;
@@ -159,22 +184,52 @@ export function drawShot(ctx: Ctx, { who, prop }: Cutscene, shot: Shot, t: numbe
   const speaks = !calm && say && t > 0.3 && t < 0.3 + say.length * (pleased(mood) ? 0.022 : 0.04);
   const chew = speaks ? 0.1 + 0.4 * Math.abs(Math.sin(t * 10)) : null;
   const blink = !calm && mood !== 'wow' && t % 2.6 > 1.2 && t % 2.6 < 1.32;
-  if (view === 'prop') {
-    const k = calm ? 1 : t / 1.05;
+  if (tape && look) {
+    const still = calm ? 0.6 : t;
+    if (view === 'face') drawGiver(ctx, tape, look, mood, t, { calm, close: true, y: 420, pop: calm ? 1 : 0.86 + 0.14 * spring(t / 0.28), blink, chew });
+    else if (view === 'tape') {
+      halo(ctx, W / 2, 340, 460, '255,232,190');
+      if (!calm) cheer(ctx, prop, t, calm);
+      at(ctx, W / 2, 350 + (calm ? 0 : Math.sin(t * 2.6) * 6), 12.5 * (calm ? 1 : spring(t / 0.35)), calm ? 0 : Math.sin(t * 1.7) * 0.03, () => drawTape(ctx, tape, still));
+    } else {
+      drawGiver(ctx, tape, look, mood, t, { calm, close: false, y: EDGE + 4, blink, chew });
+      counterTop(ctx);
+      // It comes across to our side of the counter, and stops with a little turn.
+      const k = calm ? 1 : out((t - 0.5) / 0.75);
+      if (calm || t > 0.35) {
+        if (k > 0.02 && k < 0.98) { ctx.globalAlpha = 1 - k; ctx.fillStyle = '#ffe9c2'; for (const dx of [-44, 0, 44]) ctx.fillRect(W / 2 + dx - 3, EDGE - 6, 6, 26 + k * 40); ctx.globalAlpha = 1; }
+        ellipse(ctx, W / 2, EDGE + 26 + k * 46, 40 + k * 66, 7 + k * 7, 'rgba(20,6,16,.45)');
+        at(ctx, W / 2, EDGE - 6 + k * 22, 1.7 + k * 2.1, (1 - k) * -0.5 + (calm ? 0 : Math.sin(Math.max(0, t - 1.25) * 16) * 0.04 * Math.exp(-Math.max(0, t - 1.25) * 5)), () => drawTape(ctx, tape, 0));
+      }
+    }
+  } else if (view === 'stage') drawBand(ctx, who!, t, calm, EDGE);
+  else if (view === 'read') letterPage(ctx, t, calm, !!shot.open);
+  else if (view === 'prop' && prop !== 'tape') {
+    // It may be half open already.
+    const k = calm ? 1 : (shot.on ? 0.36 : 0) + t / 1.05;
     const pop = calm ? 1 : spring(t / 0.3);
     halo(ctx, W / 2, 350, 420, '255,214,150');
-    at(ctx, W / 2, prop === 'napkin' ? 340 : 410, 9.4 * pop, 0, () => OPEN[prop](ctx, k, t));
-  } else if (!look) { /* Nobody to show. */ } else if (view === 'face') {
+    at(ctx, W / 2, prop === 'napkin' ? 340 : 410, 9.4 * pop, 0, () => (shot.open && LATER[prop] ? LATER[prop](ctx, k, mood) : OPEN[prop](ctx, k, t)));
+  } else if (!look) { /* Nobody to show. */ } else if (view === 'two' && beside) {
+    const hers = shot.by === customer(beside).name, glad = pleased(mood);
+    if (glad) cheer(ctx, 'half', t, calm);
+    // Whoever isn't talking listens, and blinks at another time.
+    const listens = !calm && t % 3.1 > 2 && t % 3.1 < 2.12;
+    drawCustomer(ctx, customer(beside).look, W / 2 - 178, EDGE + 4, 1.44, mood, hers ? blink : listens, hers ? chew : null);
+    drawCustomer(ctx, look, W / 2 + 178, EDGE + 4, 1.44, mood, hers ? listens : blink, hers ? null : chew);
+    counterTop(ctx);
+    if (prop === 'half') { ellipse(ctx, W / 2, EDGE + 54, 88, 12, 'rgba(20,6,16,.45)'); at(ctx, W / 2, EDGE + 2, 3, 0, () => wholePhoto(ctx, glad ? 0 : 4)); }
+  } else if (view === 'face') {
     const s = 3 / look.size * (calm ? 1 : 0.86 + 0.14 * spring(t / 0.28));
-    rush(ctx, t, calm);
+    // Nothing rushes at somebody who has gone quiet.
+    if (mood !== 'sad') rush(ctx, t, calm);
     drawCustomer(ctx, look, W / 2 + 16 * s, 420 - mouthAt(look).y * s, s, mood, blink, chew);
   } else {
     const hop = calm || !pleased(mood) ? 0 : Math.abs(Math.sin(t * 5.5)) * 9 * Math.max(0, 1 - t / 1.6);
-    if (pleased(mood)) cheer(ctx, prop, t, calm);
+    if (pleased(mood)) cheer(ctx, prop, t, calm, prop === 'napkin' && who === 'omar');
     drawCustomer(ctx, look, W / 2, EDGE + 4 - hop, 1.4, mood, blink, chew);
-    const g = ctx.createLinearGradient(0, EDGE, 0, H); g.addColorStop(0, '#8a4a2c'); g.addColorStop(1, '#3c1a20');
-    ctx.fillStyle = g; ctx.fillRect(-60, EDGE, W + 120, H); ctx.fillStyle = '#c9794a'; ctx.fillRect(-60, EDGE, W + 120, 7);
-    onCounter(ctx, prop, !!shot.open, t, calm);
+    counterTop(ctx);
+    if (prop !== 'tape') onCounter(ctx, prop, !!shot.open || (prop === 'letter' && who === 'critic'), t, calm, shot.signed);
   }
   ctx.restore();
 }

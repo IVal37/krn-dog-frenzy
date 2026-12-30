@@ -16,7 +16,7 @@ import { placeBubble, rowsOf } from '../src/render/bubble';
 
 const everyone = [...CUSTOMERS, ...CLOSERS];
 const stars = Object.fromEntries(everyone.map((c) => [c.id, 2]));
-/** Day 33 is a slow stroll, with no festival. */
+/** Day 33 is a normal night. */
 const shift = (over: Partial<Save> = {}) => new Shift({ ...newSave(), day: 33, rank: 23, stars: { ...stars }, ...over }, () => 0.5);
 let n = 0;
 const at = (id: string, over: Partial<Order> = {}): Order =>
@@ -60,7 +60,7 @@ describe('conversations', () => {
     expect(says([at('jun'), at('critic')])).not.toContain('smell');
     expect(says([at('jun'), at('luna')], shift({ stars: { jun: 1 } }))).toEqual([]);
     expect(says([at('jun'), at('dae')])).not.toContain('umbrella');
-    expect(says([at('jun'), at('dae')], shift({ day: 10 }))).toContain('umbrella');
+    expect(says([at('jun'), at('dae')], shift({ day: 11 }))).toContain('umbrella');
   });
 
   it('can tell a story over several nights', () => {

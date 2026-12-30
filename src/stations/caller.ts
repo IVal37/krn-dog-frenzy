@@ -1,7 +1,10 @@
 import type { App } from '../app';
 import { customer } from '../data/customers';
 import type { Customer } from '../data/customers';
+import { PARTS } from '../data/stories';
 import type { Story } from '../data/stories';
+import { at } from '../render/art';
+import { instrument } from '../render/tales';
 import { Chatter } from '../logic/chatter';
 import { drawBubble, rowsOf } from '../render/bubble';
 import { drawCustomer, voiceOf } from '../render/customer';
@@ -50,7 +53,9 @@ export class Caller {
   }
 
   /** Whether what they brought is on the counter yet. */
-  get left(): boolean { return this.phase === 'out' || (this.phase === 'talk' && this.last); }
+  get left(): boolean { return !this.back && (this.phase === 'out' || (this.phase === 'talk' && this.last)); }
+  /** What they are here about is on the counter already. */
+  private get back(): boolean { return !!this.app.shift.tale?.items.includes(this.story.id); }
 
   private get x(): number {
     const k = clamp(this.t / WALK, 0, 1);
@@ -81,14 +86,17 @@ export class Caller {
     // What Madame Ruby wants done is shown as well as said.
     const shows = this.story.id === 'bribe' && this.last;
     const w = Math.max(250, ...rows.map((r) => ctx.measureText(r).width)) + 56;
-    const h = rows.length * 33 + 30 + (shows ? 92 : 0);
-    const r = { x: X + 98, y: 214 - (shows ? 40 : 0), w, h };
+    // So is who Bex is looking for.
+    const parts = this.story.id === 'band' && this.last === this.back ? PARTS.filter(({ id }) => this.app.shift.tale!.sought.includes(id)) : null;
+    const h = rows.length * 33 + 30 + (shows ? 92 : parts ? 74 : 0);
+    const r = { x: X + 98, y: 214 - (shows || parts ? 40 : 0), w, h };
     const pop = fx.calm ? 1 : 1 - (1 - clamp(this.t / 0.16, 0, 1)) ** 3;
     const tip = { x: X + 84, y: r.y + h + 26 };
     ctx.save();
     ctx.translate(tip.x, tip.y); ctx.scale(pop, pop); ctx.translate(-tip.x, -tip.y);
     drawBubble(ctx, r, r.x + 42, tip);
     rows.forEach((row, i) => text(ctx, row, r.x + w / 2, r.y + 15 + 33 * (i + 0.5), 25, INK, { weight: 700 }));
+    parts?.forEach(({ id }, i) => at(ctx, r.x + w / 2 + (i - (parts.length - 1) / 2) * 96, r.y + h - 46, 1.35, 0, () => instrument(ctx, id)));
     if (shows) {
       const y = r.y + h - 54;
       ctx.save(); ctx.beginPath(); ctx.rect(r.x, y - 42, w, 84); ctx.clip();

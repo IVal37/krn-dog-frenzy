@@ -6,6 +6,8 @@ import type { StallLook } from '../data/decor';
 import { GIFTS } from '../data/gifts';
 import { PAGES } from '../data/book';
 import { RECIPES } from '../data/recipes';
+import { TAPES } from '../data/tracks';
+import type { TrackId } from '../data/tracks';
 import { RETIRED } from '../data/upgrades';
 import { newBook, stampKey } from './book';
 import type { Book } from './book';
@@ -14,6 +16,9 @@ import type { Cats } from './cats';
 import { settle } from './tale';
 import type { Tales } from './tale';
 import { TOLD } from '../data/stories';
+import { garment } from '../data/closet';
+import { parseMe } from './me';
+import type { Me } from './me';
 import type { Stage } from '../data/fixup';
 import { stageOf } from './fixup';
 
@@ -37,6 +42,8 @@ export interface Save {
   /** Customers who have given their charm, and the charms on show. */
   gifts: string[];
   charms: string[];
+  /** Music that customers have shared. */
+  songs: TrackId[];
   /** The strays in the alley, and what has been done for them. */
   cats: Cats;
   /** Whether the short tour of the shop has been seen. */
@@ -52,6 +59,9 @@ export interface Save {
   heard: Record<string, number>;
   /** How far each story has got. A missing one hasn't begun. */
   tales: Tales;
+  /** Whoever runs the stall, once they have been made, and the clothes they have on top of the ones that everybody starts with. */
+  me: Me | null;
+  closet: string[];
   /** The last state of the shop that has been shown off. */
   fixed: Stage;
   book: Book;
@@ -59,8 +69,8 @@ export interface Save {
 
 export const newSave = (): Save => ({
   v: 1, day: 1, rank: 1, points: 0, money: 0, served: 0, stars: {}, upgrades: [],
-  decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], cats: newCats(), toured: false,
-  seen: [], recipes: [], special: null, closers: [], heard: {}, tales: {}, fixed: 0, book: newBook(),
+  decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], songs: [], cats: newCats(), toured: false,
+  seen: [], recipes: [], special: null, closers: [], heard: {}, tales: {}, me: null, closet: [], fixed: 0, book: newBook(),
 });
 
 const KEY = 'krn-dog-frenzy';
@@ -81,6 +91,7 @@ function parseBook(v: unknown): Book {
     visits: counts(b.visits), best: counts(b.best), used: counts(b.used), good: counts(b.good), nights: counts(b.nights), specials: counts(b.specials),
     stamps: strings(b.stamps).filter((s) => real.has(s)),
     pages: PAGES.map((p) => p.id).filter((id) => strings(b.pages).includes(id)),
+    fresh: strings(b.fresh).filter((s) => real.has(s) || PAGES.some((p) => stampKey(p.id, '') === s)),
   };
 }
 
@@ -89,8 +100,12 @@ function parseTales(v: unknown): Tales {
   const out: Tales = {};
   for (const { id } of TOLD) {
     const t = all[id];
-    if (t && typeof t.at === 'string' && num(t.day, 1)) out[id] = { at: t.at, day: t.day };
+    if (t && typeof t.at === 'string' && num(t.day, 1)) out[id] = { at: t.at, day: t.day, ...(num(t.n, 1) ? { n: t.n } : {}), ...(Array.isArray(t.has) ? { has: t.has.filter((x) => typeof x === 'string') } : {}) };
   }
+  // It could be left sealed once.
+  if (out.letter && out.letter.at !== 'held') out.letter.at = 'read';
+  // The photo was once over in a single night, without an answer. It gets to begin again.
+  if (out.half?.at === 'kept') delete out.half;
   return out;
 }
 
@@ -107,6 +122,7 @@ export function parseSave(text: string | null): Save | null {
     const owned = known<string>(d.decor, (id) => !!decor(id));
     const gifts = known<string>(d.gifts, (id) => Object.hasOwn(GIFTS, id));
     const recipes = known<string>(d.recipes, (id) => Object.hasOwn(RECIPES, id));
+    const closet = known<string>(d.closet, (id) => !!garment(id));
     const wearing: StallLook = {};
     for (const { id } of SPOTS) {
       const on = d.wearing && typeof d.wearing === 'object' ? d.wearing[id] : undefined;
@@ -120,6 +136,7 @@ export function parseSave(text: string | null): Save | null {
       boosts: known<BoostId>(d.boosts, isBoost).slice(0, BALANCE.boosts.most),
       prize: d.prize && isBoost(d.prize) ? d.prize : null,
       charms: known<string>(d.charms, (id) => gifts.includes(id)).slice(0, BALANCE.charmsShown),
+      songs: known<TrackId>(d.songs, (id) => TAPES.some((t) => t.id === id)),
       cats: parseCats(d.cats),
       toured: d.toured === true,
       seen: known<string>(d.seen, () => true),
@@ -127,6 +144,7 @@ export function parseSave(text: string | null): Save | null {
       closers: known<string>(d.closers, () => true),
       heard: counts(d.heard),
       tales: parseTales(d.tales),
+      me: parseMe(d.me, closet), closet,
       book: parseBook(d.book),
       stars: d.stars && typeof d.stars === 'object' ? d.stars : {},
       upgrades: upgrades.filter((id) => !(id in RETIRED)),

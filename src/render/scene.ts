@@ -6,6 +6,7 @@ import type { Ctx } from './draw';
 import { drawBackAlley } from './backalley';
 import type { Power } from './backalley';
 import { down } from './paint';
+import { myVersion } from './me';
 import { neglectFront, paintFront, paintKitchen, wearBench, wearCounter } from './room';
 import type { Room } from './room';
 import { drawTable, TABLE } from './table';
@@ -25,7 +26,8 @@ export type Place = 'street' | 'kitchen' | 'table' | 'alley';
 function kept(name: string, of: string, scale: number, paint: (ctx: Ctx) => void): HTMLCanvasElement {
   if (scale !== cachedScale) { cache.clear(); cachedScale = scale; }
   const had = cache.get(name);
-  if (had?.of === of) return had.canvas;
+  // The browser may drop a picture when it runs short of graphics memory. It is painted again then.
+  if (had?.of === of && !had.canvas.getContext('2d')?.isContextLost?.()) return had.canvas;
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(W * scale); canvas.height = Math.ceil(H * scale);
   const c = canvas.getContext('2d')!;
@@ -36,13 +38,13 @@ function kept(name: string, of: string, scale: number, paint: (ctx: Ctx) => void
 }
 /** What is seen past the counter. Trying on decorations doesn't change it, so it is kept by itself. */
 const front = (r: Room, scale: number): HTMLCanvasElement =>
-  kept('front', [r.stage, r.photo, r.has.filter((id) => id === 'chime' || id === 'stools'), r.stage > 2 && r.look.sign].join(), scale, (c) => paintFront(c, r));
+  kept('front', [r.stage, r.photo && myVersion(), r.photo, r.trio, r.mended, r.review, r.flags, r.has.filter((id) => id === 'chime' || id === 'stools'), r.stage > 2 && r.look.sign].join(), scale, (c) => paintFront(c, r));
 
 export function backdrop(ctx: Ctx, name: Place, scale: number, power?: Power): void {
   const { look, charms } = room;
   const canvas = name === 'alley' ? kept(`alley${power?.sign}${power?.street}`, '', scale, (c) => drawBackAlley(c, power))
-    : name === 'street' ? kept(name, JSON.stringify(room), scale, (c) => { c.drawImage(front(room, scale), 0, 0, W, H); decorate(c, look, charms, room.stage); })
-    : kept(name, JSON.stringify({ ...room, charms: 0 }), scale, name === 'table' ? table : kitchen);
+    : name === 'street' ? kept(name, JSON.stringify([room, room.photo && myVersion()]), scale, (c) => { c.drawImage(front(room, scale), 0, 0, W, H); decorate(c, look, charms, room.stage); })
+    : kept(name, JSON.stringify({ ...room, charms: 0, me: room.photo && myVersion() }), scale, name === 'table' ? table : kitchen);
   ctx.drawImage(canvas, 0, 0, W, H);
 }
 export const clearBackdrops = (): void => cache.clear();

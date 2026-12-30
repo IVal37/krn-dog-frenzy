@@ -4,6 +4,8 @@ import type { BoostId } from '../data/boosts';
 import { decor } from '../data/decor';
 import type { Spot } from '../data/decor';
 import { GIFTS } from '../data/gifts';
+import { TAPES } from '../data/tracks';
+import type { TrackId } from '../data/tracks';
 import { STARTERS } from '../data/customers';
 import { UNLOCKS } from '../data/unlocks';
 import { UPGRADES } from '../data/upgrades';
@@ -118,6 +120,15 @@ export function collectGifts(save: Save): string[] {
     if (save.charms.length < BALANCE.charmsShown) save.charms.push(id);
   }
   return fresh;
+}
+
+/** Whether somebody still has a tape to give, once they are happy enough. */
+export const owesTape = (save: Save, id: string): boolean => TAPES.some((t) => t.giver === id && !save.songs.includes(t.id));
+/** Takes a tape from somebody who is happy enough to share their music. One a night, so that each gets a listen. */
+export function collectSong(save: Save): TrackId | null {
+  const next = TAPES.find((t) => !save.songs.includes(t.id) && (save.stars[t.giver!] ?? 0) >= BALANCE.stars.tape);
+  if (next) save.songs.push(next.id);
+  return next?.id ?? null;
 }
 
 export const fryerCount = (save: Save): number =>

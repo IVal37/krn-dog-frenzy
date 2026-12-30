@@ -238,12 +238,11 @@ export class FryStation implements Station {
     const dropHere = !o && !!this.carry?.moved && this.carry.o.stage !== 'frying';
     const { shift, fx, clock, teaching } = this.app;
     const held = !!o && this.carry?.o === o && this.carry.moved;
-    const dark = shift.festival === 'blackout';
     const level = o?.ticket.fry;
     const zones = o && this.zones(o);
     const now = o ? o.dog.cook[o.dog.side] : 0;
     // The whole fryer says how it is doing: green when it is time, and red when it is late.
-    const due = !!o && !dark && !held && shift.isDue(o);
+    const due = !!o && !held && shift.isDue(o);
     const late = due && now > BALANCE.fry.target[level!] + zones!.perfect;
     const beat = fx.calm ? 0.5 : (1 + Math.sin(clock * 8)) / 2;
     steelTop(ctx, r);
@@ -296,6 +295,6 @@ export class FryStation implements Station {
     if (due && this.app.has('baskets')) drawAlert(ctx, r.x + r.w - 14, r.y + 12, fx.calm ? 0 : beat);
 
     const learning = o.guided && !!teaching && ['cook1', 'cook2'].includes(teaching);
-    drawBar(ctx, barRect(r), { cook: dog.cook, side: dog.side, level, zones, dark, flash: learning ? flashing(clock, fx.calm) : undefined, pulse: beat });
+    drawBar(ctx, barRect(r), { cook: dog.cook, side: dog.side, level, zones, flash: learning ? flashing(clock, fx.calm) : undefined, pulse: beat });
   }
 }

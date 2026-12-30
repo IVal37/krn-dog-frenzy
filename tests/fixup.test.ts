@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { NIGHTS } from '../src/data/calendar';
+import { talesBefore } from '../src/logic/tale';
 import { BALANCE } from '../src/data/balance';
 import { CUTSCENES, mendedScene } from '../src/data/cutscenes';
 import type { Cutscene } from '../src/data/cutscenes';
@@ -36,19 +38,23 @@ describe('the old shop', () => {
     expect([room.stage, room.has, room.photo]).toEqual([2, save.upgrades, false]);
   });
 
-  it('brings the old owner back with his camera once it is whole and he has had his usual', () => {
+  it('brings both of the old partners back with a camera on the last night, once everything is settled', () => {
     const save = at(LAST);
+    save.day = NIGHTS;
     expect(photoDue(save)).toBe(false);
-    save.tales.napkin = { at: 'right', day: 1 };
-    expect(photoDue({ ...at(3), tales: save.tales })).toBe(false);
+    save.tales = { ...talesBefore(NIGHTS) };
+    expect(photoDue({ ...save, day: NIGHTS - 1 })).toBe(false);
+    expect(photoDue({ ...save, tales: { ...save.tales, street: { at: 'held', day: 29 } } })).toBe(false);
     expect(photoDue(save)).toBe(true);
+    // Anybody who had a photo of only two of them gets the other one as well.
+    expect(photoDue({ ...save, tales: { ...save.tales, shop: { at: 'whole', day: 20 } } })).toBe(true);
     const before = perksFor(save).wait, had = save.money;
     const report = closeDay(new Shift(save));
     expect(report.paper.map((p) => p.id)).toEqual(['shop']);
     expect(save.money).toBe(had + report.tips + 50);
     expect(save.book.stamps).toContain('stories:shop');
     expect([hasPhoto(save), photoDue(save)]).toEqual([true, false]);
-    save.day = 1;
+    save.day = NIGHTS;
     expect(perksFor(save).wait).toBeCloseTo(before * BALANCE.stories.photo);
     expect(closeDay(new Shift(save)).paper).toEqual([]);
   });
@@ -63,11 +69,11 @@ describe('the old shop', () => {
   });
 
   it('has scenes that are short, and lines short enough to read', () => {
-    const scenes: Cutscene[] = [CUTSCENES.intro, CUTSCENES.owner, CUTSCENES.ownerWhole, CUTSCENES.whole, ...STAGES.slice(1).map((s) => mendedScene(s.found))];
+    const scenes: Cutscene[] = [CUTSCENES.intro, CUTSCENES.owner, CUTSCENES.whole, CUTSCENES.epilogue, ...STAGES.slice(1).map((s) => mendedScene(s))];
     for (const { who, shots } of scenes) for (const s of shots) {
       expect(s.say?.length ?? 0, s.say).toBeLessThanOrEqual(60);
-      if (!who) expect(['both', 'face']).not.toContain(s.view);
-      if (['room', 'shut', 'photo'].includes(s.view)) expect(s.room).toBeTruthy();
+      if (!who) expect(['both', 'face', 'two']).not.toContain(s.view);
+      if (['room', 'shut', 'photo', 'frame'].includes(s.view)) expect(s.room).toBeTruthy();
       if (s.say) expect(s.by ?? who).toBeTruthy();
     }
   });

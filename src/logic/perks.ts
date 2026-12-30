@@ -9,6 +9,7 @@ import type { BonusId } from '../data/recipes';
 import { helpFrom } from './cats';
 import { hasPhoto } from './fixup';
 import type { Save } from './save';
+import { hasReview, playsTonight, streetSaved, teaTonight } from './tale';
 
 /** Every bonus in force on one day, from upgrades, decorations, gifts, cats, boosts and festivals. */
 export interface Perks {
@@ -35,15 +36,15 @@ export function perksFor(save: Save): Perks {
   const tonight = festivalOn(save.day);
   const f = BALANCE.festival;
   const twist = twistOn(save.day);
+  const live = playsTonight(save);
   const t = twist ? BALANCE.twists[twist.id] : {};
   return {
-    wait: (1 + (upgrade('stools') ? p.stools : 0) + owned('awning') * p.awning + helpFrom(save, 'wait')) * (hasPhoto(save) ? BALANCE.stories.photo : 1) * (t.wait ?? 1),
+    wait: (1 + (upgrade('stools') ? p.stools : 0) + owned('awning') * p.awning + helpFrom(save, 'wait')) * (hasPhoto(save) ? BALANCE.stories.photo : 1) * (live === 'sooah' ? BALANCE.stories.livelier : 1) * (teaTonight(save) ? BALANCE.stories.tea : 1) * (t.wait ?? 1),
     queue: hasBoost(save, 'samples') ? b.samples : 1,
-    tip: (1 + (upgrade('sign') ? p.sign : 0) + owned('lights') * p.lights + save.gifts.length * p.gift + helpFrom(save, 'tip')
-      + (hasBoost(save, 'jar') ? b.jar : 0) + (tonight === 'lantern' ? f.lanternTip : 0) + (t.tip ?? 0))
-      * (tonight === 'blackout' ? f.blackoutTip : 1),
+    tip: 1 + (upgrade('sign') ? p.sign : 0) + owned('lights') * p.lights + save.gifts.length * p.gift + helpFrom(save, 'tip')
+      + (hasBoost(save, 'jar') ? b.jar : 0) + (tonight === 'lantern' ? f.lanternTip : 0) + (live ? BALANCE.stories.live : 0) + (streetSaved(save) ? BALANCE.stories.street : 0) + (t.tip ?? 0),
     closerTip: 1 + owned('sign') * p.closer,
-    points: (1 + owned('counter') * p.counter + helpFrom(save, 'points')) * (t.points ?? 1),
+    points: (1 + owned('counter') * p.counter + helpFrom(save, 'points')) * (hasReview(save) ? BALANCE.stories.review : 1) * (t.points ?? 1),
     green: (1 + owned('buddy') * p.buddy + helpFrom(save, 'green')) * (hasBoost(save, 'oil') ? b.oil : 1) * (t.green ?? 1),
     smooth: hasBoost(save, 'smooth'),
   };

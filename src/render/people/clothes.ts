@@ -147,6 +147,22 @@ export function drawBody(ctx: Ctx, l: Look): void {
       collar(ctx, mix(l.top, '#ffffff', 0.15));
       break;
     }
+    // A corn dog on the front, for whoever makes them.
+    case 'apron': {
+      part(ctx, V(20), l.skin, { line: 0, shade: 0 });
+      collar(ctx, mix(l.top, '#ffffff', 0.18));
+      for (const [c, w] of [[edge(l.trim), 13], [l.trim, 7]] as const) strokes(ctx, c, w, [[-30, -112, -34, -86, -32, -72], [30, -112, 28, -86, 20, -72]]);
+      part(ctx, path((p) => { p.moveTo(-38, -78); p.quadraticCurveTo(-6, -70, 27, -78); p.quadraticCurveTo(30, -46, b - 4, -30); p.lineTo(b + 2, 24); p.lineTo(-b - 2, 24); p.lineTo(-b + 2, -30); p.quadraticCurveTo(-42, -46, -38, -78); }), l.trim);
+      const seams = mix(l.trim, '#1c0f2b', 0.32);
+      part(ctx, path((p) => p.roundRect(-34, -20, 54, 40, 6)), mix(l.trim, '#ffffff', 0.12), { line: 2.8, shade: 0.4 });
+      strokes(ctx, seams, 2.4, [[m, -19, m, 0, m, 20]]);
+      ctx.save(); ctx.translate(m, -47); ctx.rotate(0.5);
+      strokes(ctx, edge('#e8c890'), 7, [[0, 12, 0, 18, 0, 23]]); strokes(ctx, '#e8c890', 3.6, [[0, 12, 0, 18, 0, 23]]);
+      part(ctx, path((p) => p.roundRect(-8, -21, 16, 34, 8)), '#e79a35', { line: 3, shade: 0.4 });
+      strokes(ctx, '#fff3cf', 2.8, [[-4, -14, 4, -13, 4, -10], [4, -10, -5, -7, -4, -4], [-4, -4, 5, -2, 4, 2]]);
+      ctx.restore();
+      break;
+    }
     case 'hivis':
       part(ctx, V(40, 20), l.trim, { line: 3 });
       for (const [c, w] of [['#5b5f45', 15], ['#eef6c8', 11]] as const) strokes(ctx, c, w, [[-b - 10, -30, 0, -20, b + 10, -30], [-32, -112, -34, -70, -32, -28], [32, -112, 34, -70, 34, -28]]);

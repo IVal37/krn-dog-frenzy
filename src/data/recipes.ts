@@ -43,4 +43,6 @@ export const RECIPES: Record<string, { name: string; bonus: BonusId[] }> = {
   titan: { name: 'The Knockout', bonus: ['points', 'wait'] },
   /** Left behind by whoever used to run the stall. Its name doesn't say so. */
   stranger: { name: 'The Usual', bonus: ['tip', 'points', 'wait'] },
+  /** Half his and half hers. */
+  founders: { name: 'The Founders', bonus: ['tip', 'points', 'wait', 'green', 'guest'] },
 };

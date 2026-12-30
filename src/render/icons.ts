@@ -14,7 +14,9 @@ const SYMBOLS = {
   muted: 'M2 9h4.5L12 4v16l-5.5-5H2zM14.6 9.6L16.2 8l2.4 2.4L21 8l1.6 1.6-2.4 2.4 2.4 2.4L21 16l-2.4-2.4-2.4 2.4-1.6-1.6L17 12z',
   close: 'M6 3.8l6 6 6-6L20.2 6l-6 6 6 6-2.2 2.2-6-6-6 6L3.8 18l6-6-6-6z',
   exit: 'M3 3h11v5h-2.5V5.5h-6v13h6V16H14v5H3zM16.5 7l5 5-5 5v-3.5H9v-3h7.5z',
+  dice: 'M5 2.500h14l2.500 2.500v14l-2.500 2.500H5L2.500 19V5zM7.800 5.800a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM16.200 14.200a2 2 0 1 0 0 4a2 2 0 1 0 0-4z',
   arrow: 'M13 4l8.5 8L13 20v-5H2.5V9H13z',
+  lock: 'M6 10V7.5a6 6 0 0 1 12 0V10h1.5v11h-15V10zM9 10h6V7.5a3 3 0 0 0-6 0z',
   flip: 'M12 3.5a8.5 8.5 0 0 1 8 5.7l2.5-.7-2.8 6L15 11l2.3-.7A5.5 5.5 0 0 0 7 9.5L4.3 8.2A8.5 8.5 0 0 1 12 3.5zM12 20.5a8.5 8.5 0 0 1-8-5.7l-2.5.7 2.8-6L9 13l-2.3.7a5.5 5.5 0 0 0 10.3.8l2.7 1.3a8.5 8.5 0 0 1-7.7 4.7z',
 } as const;
 export type SymbolId = keyof typeof SYMBOLS;
@@ -259,13 +261,6 @@ const PICTURES = {
     rod(ctx, 'M9 9L19 19', AMBER, 6, edge(AMBER));
     form(ctx, oval(-4, -4, 19), LEATHER); form(ctx, oval(-4, -4, 14.5), '#dff3ff', { line: 1.4 });
     cornDog(ctx, -4, -3, 0.58, -0.5, FRIED, '#d92b2b'); shine(ctx, 'M-14-8Q-12-14-6-15', 2.4, 0.95);
-  },
-  blackout(ctx) {
-    halo(ctx, 0, -11, 21, '255,180,80');
-    form(ctx, oval(0, 17, 20, 6), STEEL); form(ctx, 'M-8-3Q-4-6 0-4Q4-6 8-3V15Q0 19-8 15z', CREAM);
-    form(ctx, 'M-8-3C-10 3-6 8-5 3C-4 0-2 1-2-3z', '#fffaf0', { line: 1.2 });
-    rod(ctx, 'M0-4V-8', INK, 1.8);
-    form(ctx, 'M0-24C6-16 7-13 6-10A6 5 0 0 1-6-10C-7-14-3-17 0-24z', '#ff9838', { unit: 0.15 }); form(ctx, 'M0-15C3-12 3-10 2.5-8.5A2.7 2.5 0 0 1-2.5-8.5C-3-11-1-12 0-15z', '#fff1b8', { line: 0, shade: 0 });
   },
   // The alley
   paw(ctx) {

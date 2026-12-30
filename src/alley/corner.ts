@@ -20,7 +20,7 @@ interface Actor { id: CatId; x: number; y: number; to: Point | null; plan: Plan;
 
 const GIFT = { x: 566, y: 652 };
 /** Where they stand round the bowl, and which way they face. */
-const SEATS = [[-150, 4, false], [150, 4, true], [-122, -46, false], [122, -46, true]] as const;
+const SEATS = [[-150, 4, false], [150, 4, true], [-122, -46, false], [122, -46, true], [6, -92, false]] as const;
 const WANDER: Point[] = [{ x: 250, y: 646 }, { x: 640, y: 610 }, { x: 824, y: 636 }, { x: 590, y: 560 }, { x: 370, y: 548 }, { x: 796, y: 672 }, { x: 838, y: 590 }, { x: 480, y: 668 }];
 const EAT = 3.6;
 /** They are a little bigger nearer the front. */
@@ -42,8 +42,12 @@ export class Corner implements Scene {
   constructor(private stage: Stage, private save: Save, private on: { present(got: Present, from: string): void; changed(): void; denied(): void; joins(id: CatId): void }) {
     this.hearts = new Hearts(stage.fx.calm);
     const hungry = !isFed(save);
+    const taken: Point[] = [];
     this.actors = save.cats.home.map(({ id }, i) => {
-      const at = hungry && i < 2 ? { x: PLACES.bowl.x + (i ? 112 : -114), y: 634 } : WANDER[(i * 3 + save.day) % WANDER.length];
+      // Never where somebody already is, or nobody could tell them apart.
+      const spots = WANDER.map((_, n) => WANDER[(i * 3 + save.day + n) % WANDER.length]);
+      const at = hungry && i < 2 ? { x: PLACES.bowl.x + (i ? 112 : -114), y: 634 } : spots.find((w) => taken.every((t) => Math.hypot(t.x - w.x, t.y - w.y) > 118)) ?? spots[0];
+      taken.push(at);
       return { id, ...at, to: null, plan: 'rest', pose: i % 3 === 2 ? 'loaf' : 'sit', flip: false, left: 5 + i * 2.5, happy: 0, seed: i * 1.7 };
     });
   }
@@ -133,7 +137,7 @@ export class Corner implements Scene {
     else if (a.plan === 'arrive') { a.pose = 'sit'; this.busy = true; this.stage.sound.mew(this.pitch(a.id)); this.on.joins(a.id); }
     else a.pose = Math.random() < 0.4 ? 'loaf' : 'sit';
   }
-  private pitch(id: CatId): number { return { ginger: 1.2, smoke: 0.88, soot: 1.35, mochi: 1.08 }[id]; }
+  private pitch(id: CatId): number { return { ginger: 1.2, smoke: 0.88, soot: 1.35, mochi: 1.08, bandit: 1.5 }[id]; }
 
   update(dt: number): void {
     this.sparks = Math.max(0, this.sparks - dt);
@@ -142,8 +146,9 @@ export class Corner implements Scene {
     const next = newcomer(this.save);
     if (next && !this.comes && !this.busy && this.meal === null && !this.save.cats.present) {
       this.comes = next;
-      // Out from behind the stall.
-      this.actors.push({ id: next, x: 170, y: 622, to: { x: 520, y: 616 }, plan: 'arrive', pose: 'walk', flip: false, left: 99, happy: 0, seed: 3 });
+      // Out from behind the stall, to where everybody can see who it is.
+      const free = [{ x: 640, y: 632 }, { x: 770, y: 640 }, { x: 520, y: 616 }].find((w) => this.actors.every((a) => Math.hypot((a.to ?? a).x - w.x, (a.to ?? a).y - w.y) > 118)) ?? { x: 640, y: 632 };
+      this.actors.push({ id: next, x: 170, y: 622, to: free, plan: 'arrive', pose: 'walk', flip: false, left: 99, happy: 0, seed: 3 });
     }
     for (const a of this.actors) {
       a.happy = Math.max(0, a.happy - dt);

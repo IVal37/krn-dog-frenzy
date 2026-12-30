@@ -39,7 +39,7 @@ export class Run extends Shift {
   private deck: Customer[] = [];
 
   /** `best` is the score to beat. */
-  constructor(readonly mode: ModeId, readonly best = 0, rng: Rng = Math.random) { super(stallFor(mode), rng, []); }
+  constructor(readonly mode: ModeId, readonly best = 0, rng: Rng = Math.random) { super(stallFor(mode), rng, []); this.started = true; }
 
   get score(): number { return this.mode === 'time' ? this.served : this.points; }
   /** Seconds left, or null when there is no clock. */
@@ -57,7 +57,8 @@ export class Run extends Shift {
     if (this.over) return;
     if (!this.visits.length && this.open.length < BALANCE.modes.crowd) {
       const { time, arcade } = BALANCE.modes;
-      const gap = this.mode === 'time' ? time.gap : mix(arcade.gap[0], arcade.gap[1], this.pace);
+      // The second and third come sooner, as in the stall, so that it gets going.
+      const gap = this.mode === 'time' ? time.gap : mix(arcade.gap[0], arcade.gap[1], this.pace) * (BALANCE.day.start[this.orders.length - 1] ?? 1);
       this.visits.push({ who: this.draw(), closer: false, gap });
       this.nextIn = this.orders.length ? gap : BALANCE.day.firstArrival;
     }

@@ -12,7 +12,7 @@ export type Pose = 'sit' | 'walk' | 'eat' | 'sleep' | 'loaf' | 'play';
 export type Face = 'calm' | 'happy' | 'asleep' | 'wide';
 
 interface Colors { fur: string; belly: string; mark: string; eye: string; patch: string }
-interface Coat extends Colors { size: number; round: number; stripes?: boolean; patches?: boolean; fluffy?: boolean; notch?: boolean; socks?: boolean }
+interface Coat extends Colors { size: number; round: number; stripes?: boolean; patches?: boolean; fluffy?: boolean; notch?: boolean; socks?: boolean; masked?: boolean }
 const COATS: Record<CatId, Coat> = {
   // A scruffy ginger with a bite out of one ear.
   ginger: { fur: '#f7a44f', belly: '#fff0da', mark: '#d9722e', eye: '#7ccf5a', patch: '#d9722e', size: 0.98, round: 1, stripes: true, notch: true },
@@ -22,6 +22,8 @@ const COATS: Record<CatId, Coat> = {
   soot: { fur: '#544c80', belly: '#f6f1ff', mark: '#3d3664', eye: '#ffdc4f', patch: '#3d3664', size: 0.98, round: 0.9, socks: true },
   // Long-haired, with patches.
   mochi: { fur: '#fff2e0', belly: '#ffffff', mark: '#f0994a', eye: '#5cc4f0', patch: '#6b5870', size: 1.02, round: 1.06, patches: true, fluffy: true },
+  // Pale lilac, with a striped tail and jumper, and a mask that fools nobody.
+  bandit: { fur: '#c9b6e6', belly: '#f7f0ff', mark: '#6a5796', eye: '#5ff0c0', patch: '#6a5796', size: 0.9, round: 0.98, stripes: true, masked: true },
 };
 const NOSE = '#f47c9c';
 const DARK = '#2a1740';
@@ -87,17 +89,26 @@ function head(ctx: Ctx, l: Look, face: Face, blink: boolean, dx = 0, dy = 0, che
   // Whiskers, short and only just there.
   rod(ctx, `M${dx - 33} 9L${dx - 45} 6M${dx - 33} 15L${dx - 45} 16M${dx + 33} 9L${dx + 45} 6M${dx + 33} 15L${dx + 45} 16`, 'rgba(255,250,240,.6)', 1.5);
 
+  if (l.masked) {
+    ctx.save(); ctx.clip(new Path2D('M-38 3C-39-21-22-31 0-31C22-31 39-21 38 3C37 22 20 29 0 29C-20 29-37 22-38 3z'));
+    const mask = '#2c2348', y = 3 + dy;
+    rod(ctx, `M-42 ${y - 1}Q${dx} ${y - 9} 42 ${y - 1}`, mask, 6.5);
+    for (const d of [-1, 1]) ellipse(ctx, dx + d * 17, y, 13.6, 13.4, mask);
+    ctx.restore();
+    // The knot, over one ear.
+    limb(ctx, l, `M36 ${1 + dy}L48 ${-6 + dy}M36 ${1 + dy}L49 ${7 + dy}`, '#2c2348', 4.4); ellipse(ctx, 37, 1 + dy, 4, 4, '#4a3d74');
+  }
   const shut = blink || face === 'asleep' || face === 'happy';
   const ink = l.socks ? '#1d1236' : DARK;
   for (const d of [-1, 1]) {
     const x = dx + d * 17, y = 3 + dy;
     if (shut) {
-      const color = l.socks ? '#fbeaff' : ink;
+      const color = l.socks || l.masked ? '#fbeaff' : ink;
       rod(ctx, face === 'happy' ? `M${x - 6.5} ${y + 2}Q${x} ${y - 7} ${x + 6.5} ${y + 2}` : `M${x - 6.5} ${y}Q${x} ${y + 6} ${x + 6.5} ${y}`, color, 3);
       continue;
     }
     const big = face === 'wide' ? 1.14 : 1;
-    if (l.socks) ellipse(ctx, x, y, 8.9 * big, 10.3 * big, l.dim('#b4a8e0'));
+    if (l.socks || l.masked) ellipse(ctx, x, y, 8.9 * big, 10.3 * big, l.dim(l.masked ? '#fbf6ff' : '#b4a8e0'));
     ellipse(ctx, x, y, 8 * big, 9.4 * big, ink);
     ctx.save(); ctx.clip(oval(x, y, 7 * big, 8.4 * big));
     ellipse(ctx, x, y + 8.4 * big, 8.4 * big, 8 * big, l.eye);

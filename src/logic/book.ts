@@ -23,11 +23,18 @@ export interface Book {
   /** Stamped entries as `page:id`, and finished pages. Neither is ever lost. */
   stamps: string[];
   pages: PageId[];
+  /** Entries with something new that hasn't been looked at. A page by itself, as `page:`, is one that has just been finished. */
+  fresh: string[];
 }
 
-export const newBook = (): Book => ({ visits: {}, best: {}, used: {}, good: {}, nights: {}, specials: {}, stamps: [], pages: [] });
+export const newBook = (): Book => ({ visits: {}, best: {}, used: {}, good: {}, nights: {}, specials: {}, stamps: [], pages: [], fresh: [] });
 
 export const stampKey = (page: PageId, id: string): string => `${page}:${id}`;
+/** Marks an entry as new, until the player looks at it. */
+export function freshen(save: Save, page: PageId, id: string): void { const key = stampKey(page, id); if (!save.book.fresh.includes(key)) save.book.fresh.push(key); }
+export const isFresh = (save: Save, page: PageId, id?: string): boolean => (id === undefined ? save.book.fresh.some((k) => k.startsWith(`${page}:`)) : save.book.fresh.includes(stampKey(page, id)));
+/** The player has looked at it. Returns whether it was new. */
+export function looked(save: Save, page: PageId, id: string): boolean { const was = isFresh(save, page, id); if (was) save.book.fresh = save.book.fresh.filter((k) => k !== stampKey(page, id)); return was; }
 export const stamped = (save: Save, page: PageId, id: string): boolean => save.book.stamps.includes(stampKey(page, id));
 
 /** What the player has overheard somebody say. */
@@ -56,10 +63,12 @@ export function stampAll(save: Save): { stamps: { page: PageId; id: string }[]; 
       const { now, goal } = progressOn(save, page, id);
       if (now < goal || stamped(save, page, id)) continue;
       save.book.stamps.push(stampKey(page, id));
+      freshen(save, page, id);
       stamps.push({ page, id });
     }
     if (save.book.pages.includes(page) || !entries.every((id) => stamped(save, page, id))) continue;
     save.book.pages.push(page);
+    freshen(save, page, '');
     addDecor(save, prize);
     pages.push(page);
   }

@@ -45,22 +45,6 @@ export function festivalCounter(ctx: Ctx, id: FestivalId | null): void {
   ctx.fillStyle = '#ffcf5c'; ctx.fillRect(0, COUNTER_TOP + 9, FRONT, 3); ctx.fillRect(0, COUNTER_TOP + 62, FRONT, 3);
 }
 
-/** Over a whole station. The kitchen stays bright enough to judge a dog's colour. */
-export function festivalOver(ctx: Ctx, id: FestivalId | null, t: number, counter: boolean): void {
-  if (id !== 'blackout') return;
-  ctx.fillStyle = `rgba(6,5,24,${counter ? 0.4 : 0.1})`; ctx.fillRect(0, 97, FRONT, 555);
-  if (!counter) return;
-  for (const [x, i] of [[22, 0], [884, 1]] as const) {
-    const y = 530;
-    const f = 1 + Math.sin(t * 9 + i * 2) * 0.05 + Math.sin(t * 23 + i) * 0.03;
-    const g = ctx.createRadialGradient(x, y - 40, 4, x, y - 40, 300 * f);
-    g.addColorStop(0, 'rgba(255,190,90,.42)'); g.addColorStop(1, 'rgba(255,190,90,0)');
-    ctx.fillStyle = g; ctx.fillRect(Math.max(0, x - 300), 190, Math.min(600, FRONT - x + 300), 462);
-    ctx.fillStyle = '#fff3dc'; ctx.fillRect(x - 8, y - 26, 16, 34);
-    ellipse(ctx, x, y - 37, 5, 11 * f, '#ffb52e'); ellipse(ctx, x, y - 34, 2.5, 6, '#fff6cf');
-  }
-}
-
 /** Over a customer's head on a rainy night. */
 export function drawUmbrella(ctx: Ctx, x: number, top: number, scale: number, seed: number): void {
   const color = [PINK, TEAL, AMBER, '#8f7bff'][seed % 4];

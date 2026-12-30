@@ -54,6 +54,8 @@ export interface App {
   /** Stops everything for a few seconds of story, and then carries on from exactly where it was. */
   cutscene(id: CutsceneId, then: () => void): void;
   toast(message: string): void;
+  /** Puts away the flag that says what there is to do, as it is being done. */
+  unflag(): void;
   /** Says no without a word: a soft sound, and what is being worked on shakes its head. */
   refuse(): void;
   /** How far it is to the side while it does. */

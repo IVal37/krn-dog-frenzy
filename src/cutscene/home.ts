@@ -4,23 +4,27 @@ import { clamp, DISPLAY, ellipse, H, INK, mix, noise, text, W } from '../render/
 import type { Ctx } from '../render/draw';
 import { drawKeepsake } from '../render/keepsake';
 import { across, down, mass, shadow, sheet, soften, texture } from '../render/paint';
+import { drawCat, drawHeart } from '../render/cats';
 import { drawHat, photograph } from '../render/room';
+import { coins, tipJar } from '../render/tales';
 import { drawKeys } from './keys';
+import { drawThen } from './then';
+import { drawMe, drawOpening } from './you';
 
 /** The shots with nobody in them: the envelope under the door, the old shutter, the shop itself, and the photograph. */
 
-const out = (k: number): number => 1 - (1 - clamp(k, 0, 1)) ** 3;
+export const out = (k: number): number => 1 - (1 - clamp(k, 0, 1)) ** 3;
 const spring = (k: number): number => { const c = clamp(k, 0, 1) - 1; return 1 + 2.7 * c ** 3 + 1.7 * c ** 2; };
 
 const painted = new Map<string, HTMLCanvasElement>();
 /** Painted the first time it is needed. `forget` lets go of them again. */
-function once(name: string, scale: number, paint: (d: Ctx, k: number) => void): HTMLCanvasElement {
+export function once(name: string, scale: number, paint: (d: Ctx, k: number) => void): HTMLCanvasElement {
   let c = painted.get(name);
   if (!c) { const [canvas, d] = sheet(scale); paint(d, scale); painted.set(name, c = canvas); }
   return c;
 }
 export const forget = (): void => painted.clear();
-function lightUp(d: Ctx, base: string, pools: [x: number, y: number, rx: number, ry: number, color: string, a: number][]): void {
+export function lightUp(d: Ctx, base: string, pools: [x: number, y: number, rx: number, ry: number, color: string, a: number][]): void {
   const [shade, s] = sheet(0.25);
   s.fillStyle = base; s.fillRect(0, 0, W, H); s.globalCompositeOperation = 'lighter';
   for (const [x, y, rx, ry, c, a] of pools) at(s, x, y, 1, 0, () => { s.scale(1, ry / rx); const g = s.createRadialGradient(0, 0, 0, 0, 0, rx); g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(0.5, `rgba(${c},${a * 0.4})`); g.addColorStop(1, `rgba(${c},0)`); s.fillStyle = g; s.fillRect(-rx, -rx, rx * 2, rx * 2); });
@@ -62,7 +66,7 @@ function door(ctx: Ctx, t: number, scale: number): void {
 
 const MOUTH = { x: 250, y: 212, w: 780, h: 396 };
 /** The shutter has been down for years. The key still turns. */
-function shut(ctx: Ctx, t: number, scale: number, inside: HTMLCanvasElement): void {
+function shut(ctx: Ctx, t: number, scale: number, inside?: HTMLCanvasElement): void {
   const wall = once('wall', scale, (d) => {
     d.fillStyle = '#4a3646'; d.fillRect(0, 0, W, H);
     for (let r = 0; r < 34; r++) for (let i = -1; i < 26; i++) { const n = noise(r * 29 + i * 7); d.fillStyle = n > 0.84 ? '#c48672' : n < 0.18 ? '#7a4f5c' : '#a3685f'; d.fillRect(i * 52 + (r % 2) * 26 + 1, r * 19 + 1, 49, 17); d.fillStyle = 'rgba(255,232,214,.14)'; d.fillRect(i * 52 + (r % 2) * 26 + 1, r * 19 + 1, 49, 3); }
@@ -88,7 +92,7 @@ function shut(ctx: Ctx, t: number, scale: number, inside: HTMLCanvasElement): vo
   });
   const up = clamp((t - 1.35) / 0.95, 0, 1) ** 1.6, shake = up > 0 && up < 1 ? Math.sin(t * 70) * 1.6 : 0;
   ctx.fillStyle = '#0a0820'; ctx.fillRect(0, 0, W, H);
-  if (up > 0) ctx.drawImage(inside, MOUTH.x, MOUTH.y, MOUTH.w, MOUTH.w * (H / W));
+  if (up > 0 && inside) ctx.drawImage(inside, MOUTH.x, MOUTH.y, MOUTH.w, MOUTH.w * (H / W));
   ctx.save(); ctx.beginPath(); ctx.rect(MOUTH.x, MOUTH.y - 18, MOUTH.w, MOUTH.h + 18); ctx.clip();
   ctx.drawImage(slats, 0, 0, slats.width * (MOUTH.w / W), slats.height * (MOUTH.h / H), MOUTH.x + shake, MOUTH.y - up * (MOUTH.h + 10), MOUTH.w, MOUTH.h);
   ctx.restore();
@@ -137,8 +141,70 @@ function photo(ctx: Ctx, t: number, calm: boolean, behind: HTMLCanvasElement): v
   ctx.save(); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(soft, 0, 0, W, H); ctx.fillStyle = 'rgba(20,10,46,.42)'; ctx.fillRect(0, 0, W, H); ctx.restore();
   halo(ctx, 640, 330, 520, '255,214,150');
   const pop = calm ? 1 : spring((t - 0.2) / 0.4);
-  at(ctx, 640, 330, 5.6 * Math.max(0.01, pop), -0.04, () => { ctx.save(); ctx.shadowColor = 'rgba(8,4,30,.7)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 16; ctx.fillStyle = INK; ctx.fill(rr(-51, -40, 102, 80, 4)); ctx.restore(); photograph(ctx, -45, -34, 90, 68, true); });
+  at(ctx, 640, 330, 5.6 * Math.max(0.01, pop), -0.04, () => { ctx.save(); ctx.shadowColor = 'rgba(8,4,30,.7)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 16; ctx.fillStyle = INK; ctx.fill(rr(-51, -40, 102, 80, 4)); ctx.restore(); photograph(ctx, -45, -34, 90, 68, true, true); });
   if (!calm && t < 0.55) { ctx.fillStyle = `rgba(255,255,255,${1 - t / 0.55})`; ctx.fillRect(0, 0, W, H); }
+}
+
+/** Late at night, with the tip jar left on the counter. First it is only a pair of ears. */
+function jarNight(ctx: Ctx, t: number, calm: boolean, behind: HTMLCanvasElement, caught: boolean, pleased: boolean): void {
+  const edge = 500, floor = 585;
+  ctx.save(); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(soften(behind, 0.09), 0, 0, W, H); ctx.fillStyle = 'rgba(14,8,44,.72)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+  halo(ctx, 330, 210, 460, '90,80,190');
+  const counter = (): void => {
+    ctx.fillStyle = down(ctx, edge, H, '#5a3040', '#2a1430'); ctx.fillRect(-60, edge, W + 120, H); ctx.fillStyle = '#9a5a54'; ctx.fillRect(-60, edge, W + 120, 6);
+  };
+  if (!caught) {
+    const up = out((t - 0.55) / 0.5), reach = clamp((t - 1.35) / 0.5, 0, 1) - clamp((t - 2.2) / 0.5, 0, 1), took = t > 1.85;
+    // Up it comes from behind the counter.
+    drawCat(ctx, 'bandit', 850, 830 - up * 118, 'sit', calm ? 0 : t, { scale: 3, flip: true, face: 'calm', blink: !calm && t > 1.1 && t < 1.22, shadow: false, lit: 0.12 });
+    counter();
+    shadow(ctx, 520, floor, 110, 20, 0.7);
+    at(ctx, 520, floor - 92, 5.2, 0, () => tipJar(ctx, 0.9));
+    if (reach > 0) {
+      const x = 800 - reach * 236, y = 500 - Math.sin(reach * Math.PI * 0.5) * 128;
+      if (took) coins(ctx, [[x - 14, y + 18, t * 4]], 17);
+      rod(ctx, `M812 512Q${(x + 830) / 2} ${y - 46} ${x} ${y}`, '#1d1540', 46); rod(ctx, `M812 512Q${(x + 830) / 2} ${y - 46} ${x} ${y}`, '#5b4a86', 36); ellipse(ctx, x, y, 24, 21, '#6d5b9a');
+    }
+    return;
+  }
+  counter();
+  // Somebody has found the light switch.
+  const g = ctx.createRadialGradient(690, 400, 40, 690, 400, 560); g.addColorStop(0, 'rgba(255,226,160,.62)'); g.addColorStop(0.55, 'rgba(255,190,110,.2)'); g.addColorStop(1, 'rgba(255,190,110,0)');
+  ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+  shadow(ctx, 440, floor, 170, 22, 0.6);
+  at(ctx, 430, floor - 62, 5, 1.42, () => tipJar(ctx, 0.4));
+  coins(ctx, [[560, 588, 0], [596, 572, 0.3], [618, 596, -0.2], [930, 592, 0.2], [968, 576, 0], [530, 566, 0.5]], 17);
+  const jump = calm || pleased ? 0 : Math.max(0, Math.sin(clamp((t - 0.1) / 0.42, 0, 1) * Math.PI)) * 46;
+  drawCat(ctx, 'bandit', 770, floor + 8 - jump, 'sit', calm ? 0 : t, { scale: 3.3, flip: true, face: pleased ? 'happy' : 'wide', shadow: true });
+  if (pleased) for (let i = 0; i < 4; i++) { const k = calm ? 0.3 + i * 0.14 : (t * 0.45 + i / 4) % 1; drawHeart(ctx, 770 + (i % 2 ? 1 : -1) * (150 + i * 22), 420 - k * 250, 3, Math.sin(k * Math.PI)); }
+  else coins(ctx, [[770, 508 - jump, 0]], 18);
+  if (!calm && !pleased && t < 0.4) { ctx.fillStyle = `rgba(255,250,235,${1 - t / 0.4})`; ctx.fillRect(-60, -60, W + 120, H + 120); }
+}
+
+/** The frame on the wall, close up: where the photo was, and what is left of the tape that held it. */
+function emptyFrame(ctx: Ctx, t: number, calm: boolean, scale: number, behind: HTMLCanvasElement): void {
+  const wall = once('frame', scale, (d) => {
+    d.imageSmoothingQuality = 'high'; d.drawImage(soften(behind, 0.05), -2300, -330, W * 3, H * 3);
+    d.fillStyle = 'rgba(40,18,44,.34)'; d.fillRect(0, 0, W, H);
+    // Fresh paint on one side, and what was under it round the frame.
+    d.save(); d.globalAlpha = 0.5; mass(d, 'M300 130L420 70L620 92L800 58L960 116L1010 260L980 430L1020 560L860 616L640 590L450 622L310 566L276 400L300 270z', '#8a6a62', 1); d.restore();
+    texture(d, 0, 0, W, H, 0.3, 1.2);
+  });
+  ctx.drawImage(wall, 0, 0, W, H);
+  halo(ctx, 640, 320, 500, '255,214,150');
+  ctx.save(); ctx.shadowColor = 'rgba(8,4,30,.7)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 16; ctx.fillStyle = INK; ctx.fill(new Path2D(rr(388, 138, 504, 372, 14))); ctx.restore();
+  mass(ctx, rr(388, 138, 504, 372, 14), '#c08a3e', 2.4); mass(ctx, rr(410, 160, 460, 328, 6), '#8a5c2c', 1.4);
+  ctx.fillStyle = down(ctx, 172, 476, '#4d4055', '#66566a'); ctx.fillRect(422, 172, 436, 304);
+  // Paler where it used to be.
+  ctx.fillStyle = 'rgba(255,236,206,.2)'; ctx.fillRect(462, 204, 356, 240);
+  for (const [x, y, sx, sy] of [[462, 204, 1, 1], [818, 204, -1, 1], [818, 444, -1, -1]] as const) at(ctx, x, y, 1, 0, () => { ctx.scale(sx, sy); mass(ctx, 'M-10-10H44L-10 44z', '#2a2038', 0.8); });
+  // One corner of it is still there.
+  mass(ctx, 'M462 444V352L486 364L494 390L522 396L530 420L560 428L566 444z', '#fbf3e0', 1.2, () => { ctx.fillStyle = '#efb98a'; ctx.fill(new Path2D('M474 432V372L488 382L496 402L518 406L528 432z')); });
+  at(ctx, 474, 434, 1, -0.7, () => { ctx.fillStyle = 'rgba(244,232,190,.72)'; ctx.fillRect(-34, -11, 68, 22); });
+  text(ctx, '?', 652, 328, 150, 'rgba(255,236,206,.34)', { font: DISPLAY });
+  const sheen = calm ? 0.4 : clamp((t - 0.4) / 1.1, 0, 1);
+  ctx.save(); ctx.beginPath(); ctx.rect(422, 172, 436, 304); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fill(new Path2D(`M${330 + sheen * 420} 160h96l-150 330h-96z`)); ctx.restore();
+  dust(ctx, t, calm);
 }
 
 /** Draws a shot with nobody in it. */
@@ -147,8 +213,13 @@ export function drawPlace(ctx: Ctx, shot: Shot, t: number, calm: boolean, scale:
   const creep = calm ? 1 : 1 + Math.min(t, 5) * 0.012;
   ctx.translate(W / 2, 330); ctx.scale(creep, creep); ctx.translate(-W / 2, -330);
   if (shot.view === 'door') door(ctx, calm ? 1.4 : t, scale);
+  else if (shot.view === 'you') drawOpening(ctx, t, calm, scale, false, 0.36);
+  else if (shot.view === 'then') drawThen(ctx, shot.moment!, t, calm, scale, () => shut(ctx, 0, scale));
   else if (shot.view === 'shut') shut(ctx, calm ? 0.75 : t, scale, rooms!.to);
+  else if (shot.view === 'jar' || shot.view === 'caught') jarNight(ctx, calm && shot.view === 'jar' ? 1.8 : t, calm, rooms!.to, shot.view === 'caught', shot.mood === 'glad');
+  else if (shot.view === 'frame') emptyFrame(ctx, t, calm, scale, rooms!.to);
   else if (shot.view === 'photo') photo(ctx, t, calm, rooms!.to);
   else room(ctx, t, rooms!, !!shot.mend, calm);
+  if (shot.you) drawMe(ctx, shot, t, calm);
   ctx.restore();
 }

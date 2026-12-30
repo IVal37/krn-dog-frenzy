@@ -3,6 +3,7 @@ import { BOOSTS } from '../data/boosts';
 import { drinkLines, drinkName, servesDrinks } from '../data/drinks';
 import { FESTIVALS } from '../data/festivals';
 import { fryLevel, item } from '../data/ingredients';
+import type { KeepsakeId } from '../data/stories';
 import { SECTIONS, STATION_SECTIONS } from '../data/sections';
 import type { SectionId } from '../data/sections';
 import type { Mark, Marks } from '../logic/checks';
@@ -18,11 +19,14 @@ import { HOME } from '../logic/tutorial';
 import { customer } from '../data/customers';
 import { iconUrl } from '../render/food';
 import type { Paper } from '../render/handoff';
-import { napkinPicture } from './napkin';
+import { napkinPicture, scrap } from './napkin';
 import { picture, symbol } from '../render/icons';
+import { drawKeepsake } from '../render/keepsake';
+import type { KeepArt } from '../render/keepsake';
 import type { Point } from '../render/draw';
 import { drawReceipt, verdict } from '../render/receipt';
 import { h, levels, money, statBar } from './h';
+import { sketch } from './pictures';
 import { portrait } from './screens';
 
 export interface HudActions {
@@ -33,6 +37,8 @@ export interface HudActions {
   pause(): void;
   help(): void;
   mute(): void;
+  /** Something on the counter that there is still something to do about. */
+  quest(id: KeepsakeId): void;
 }
 
 /** What the frame needs to know besides the state of the stall. */
@@ -50,9 +56,13 @@ export interface HudView {
   leaving: boolean;
   /** Somebody is telling a story, so the rest of the stall waits. */
   calling: boolean;
+  /** Nothing else is about to be explained, so there is room to say what there is to do. */
+  ready: boolean;
   /** Stations with an alarm going. They show a red ! in place of their count. */
   alarms: StationId[];
 }
+
+const thing = (id: KeepArt, w: number) => sketch(w, w * 0.84, (ctx) => drawKeepsake(ctx, id, w / 2, w * 0.43, w / 96));
 
 /** Where a receipt lies on the counter. */
 export interface Slip { at: Point; tilt: number }
@@ -87,6 +97,9 @@ export class Hud {
   private ticket = h('div', { class: 'ticket-panel' });
   private actions = h('div', { class: 'actions' });
   private tonight = h('div', { class: 'tonight-icons' });
+  /** What there is to do tonight besides cooking. */
+  private quests = h('div', { class: 'quests' });
+  private flag = h('div', { class: 'notices', role: 'status' });
   private side = h('aside', { class: 'side' }, this.ticket, this.actions);
   private tabs = new Map<StationId, { btn: HTMLButtonElement; badge: HTMLElement }>();
   private toastEl = h('p', { class: 'toast', role: 'status' });
@@ -95,6 +108,8 @@ export class Hud {
   private bannerEl = h('div', { class: 'banner', role: 'alert' });
   private muteBtn: HTMLButtonElement;
   private keys: Record<string, string> = {};
+  /** What tonight's flags have already said. */
+  private said = new Set<KeepsakeId>();
   private toastTimer = 0;
   /** The order on the big ticket. */
   private shown: Order | null = null;
@@ -112,14 +127,14 @@ export class Hud {
       tabRow.append(btn);
     });
     this.el = h('div', { class: 'hud' },
-      h('header', { class: 'top' }, this.info, this.rail, this.tonight,
+      h('header', { class: 'top' }, this.info, this.rail, this.quests, this.tonight,
         h('div', { class: 'sys' },
           h('button', { class: 'icon', onclick: () => act.pause(), 'aria-label': 'Pause', title: 'Pause (P)' }, symbol('pause')),
           this.muteBtn,
           h('button', { class: 'ask', onclick: () => act.help(), 'aria-label': 'Help', title: 'Help (press ? or H)' }, '?'))),
       this.side,
       h('footer', { class: 'bottom' }, tabRow),
-      this.toastEl, this.cards, this.splashEl, this.bannerEl);
+      this.toastEl, this.cards, this.flag, this.splashEl, this.bannerEl);
   }
 
   private changed(part: string, key: string): boolean {
@@ -130,12 +145,14 @@ export class Hud {
 
   reset(): void {
     this.keys = {};
+    this.said.clear();
     this.shown = null;
     this.row = [];
     for (const g of this.el.querySelectorAll('.ghost, .lifted')) g.remove();
     this.cards.replaceChildren();
     this.bannerEl.replaceChildren();
     this.splashEl.replaceChildren();
+    this.flag.replaceChildren();
     this.toastEl.classList.remove('show');
   }
 
@@ -180,7 +197,7 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 2200);
   }
 
-  update(shift: Shift, { active, station, nudge, writing, marks, send, leaving, calling, alarms }: HudView): void {
+  update(shift: Shift, { active, station, nudge, writing, marks, send, leaving, calling, ready, alarms }: HudView): void {
     const tips = shift.at('served').reduce((s, o) => s + (o.eaten ? o.result!.tip : 0), 0);
     const { save } = shift;
     const run = shift instanceof Run ? shift : null;
@@ -205,6 +222,8 @@ export class Hud {
         ...(special ? [label(picture('specials', 40), RECIPES[special].name, RECIPES[special].bonus.map((b) => BONUSES[b].text).join('. '))] : []));
     }
 
+    this.showQuests(shift, ready && !calling && !writing);
+
     // The rail holds every ticket but the big one. Picking one swaps the two, place for place.
     // Someone's second dog hangs up once they have said it.
     const said = (o: Order) => !writing || leadOf(o) !== leadOf(writing.o) || (o.id < writing.o.id);
@@ -220,7 +239,7 @@ export class Hud {
     }
     const kept = this.row.filter((id) => others.some((o) => o.id === id));
     this.row = [...kept, ...others.map((o) => o.id).filter((id) => !kept.includes(id))];
-    if (this.changed('rail', this.row.join())) {
+    if (this.changed('rail', this.row.map((id) => `${id}${shift.orders.find((o) => o.id === id)?.who.name}`).join())) {
       this.rail.replaceChildren(...this.row.map((id) => this.buildMini(others.find((o) => o.id === id)!)));
       if (!this.row.length) this.rail.append(...[0, 1, 2].map(() => h('i', { class: 'slot', 'aria-hidden': 'true' })));
     }
@@ -234,7 +253,7 @@ export class Hud {
     if (this.changed('busy', String(!!writing || calling))) this.el.classList.toggle('busy', !!writing || calling);
     const drink = active && leadOf(active).drink;
     const made = drink ? Number(drink.score !== null) : '';
-    if (this.changed('ticket', `${active?.id}|${station}|${lines}|${made}|${active?.secret}`)) this.ticket.replaceChildren(this.buildTicket(active, station, save.stars, lines));
+    if (this.changed('ticket', `${active?.id}|${station}|${lines}|${made}|${active?.secret}|${active?.who.name}`)) this.ticket.replaceChildren(this.buildTicket(active, station, save.stars, lines));
     if (before && !calm) this.swap(before.mini ?? null, back, before.big, bigAt);
     this.check(marks, drink ? drinkMarks(drink) : []);
     if (this.changed('actions', `${active?.id}|${active?.stage}|${station}|${lines}|${made}|${send}|${leaving}`)) this.buildActions(lines === null && !leaving ? active : null, station, lines === null ? send : null);
@@ -261,12 +280,43 @@ export class Hud {
     if (this.changed('at', station)) this.el.classList.toggle('at-the-drinks', station === 'drinks');
   }
 
+  /** A ! with whatever it is about, which turns into a tick. The first time, a flag drops down to say what to do. */
+  private showQuests(shift: Shift, room: boolean): void {
+    const quests = shift.tale?.quests ?? [];
+    if (this.changed('quests', quests.map((q) => q.art + q.done + q.count).join())) {
+      const had = new Set([...this.quests.querySelectorAll<HTMLElement>('.quest:not(.done)')].map((x) => x.dataset.id));
+      this.quests.replaceChildren(...quests.map(({ id, art, task, done, count }) => {
+        const words = done ? 'Done' : task;
+        const el = h('button', { class: `quest${done ? ' done' : ''}`, 'data-id': id, disabled: done, onclick: () => { this.flag.replaceChildren(); this.act.quest(id); }, title: words, 'aria-label': words }, thing(art, 58), h('b', { class: count && !done ? 'count' : '' }, done ? picture('check', 26) : count ?? '!'));
+        if ((done || count) && had.has(id)) this.jump(el, 1.3);
+        return el;
+      }));
+    }
+    const left = quests.filter((q) => !q.done);
+    if (!room || !left.length || !this.changed('flag', left.map((q) => q.id).join())) return;
+    // Only for what is new. Getting something done leaves less, and nothing more to say.
+    const fresh = left.filter((q) => !this.said.has(q.id));
+    left.forEach((q) => this.said.add(q.id));
+    if (!fresh.length) return;
+    this.flag.replaceChildren(...fresh.map(({ art, task }) => h('p', {}, h('b', {}, '!'), thing(art, 74), h('span', {}, task))));
+    this.flag.getAnimations().forEach((a) => a.cancel());
+    const gone = this.flag.animate([{ transform: calm ? 'none' : 'translateY(-60px)', opacity: 0 }, { transform: 'none', opacity: 1, offset: 0.06 }, { transform: 'none', opacity: 1, offset: 0.93 }, { transform: calm ? 'none' : 'translateY(-60px)', opacity: 0 }], { duration: 6500, easing: 'ease-out' });
+    gone.onfinish = () => this.flag.replaceChildren();
+    for (const el of this.quests.querySelectorAll<HTMLElement>('.quest:not(.done)')) this.jump(el, 1.3);
+  }
+  private jump(el: HTMLElement, size: number): void {
+    if (!calm) el.animate([{ transform: 'scale(1)' }, { transform: `translateY(4px) scale(${size})` }, { transform: 'scale(1)' }], { duration: 520, easing: 'ease-out' });
+  }
+  unflag(): void { this.flag.replaceChildren(); }
+  /** Somebody new could be asked. */
+  remind(ids: KeepsakeId[]): void { for (const id of ids) { const el = this.quests.querySelector<HTMLElement>(`[data-id="${id}"]`); if (el) this.jump(el, 1.22); } }
+
   private mini(o: Order): HTMLElement | null { return this.rail.querySelector(`[data-order="${o.id}"]`); }
 
   /** A small ticket with everything on it as pictures: the skewer and frying above, the finishing steps in order below. */
   private buildMini(o: Order): HTMLElement {
     const t = o.ticket;
-    if (o.secret) return h('button', { class: 'mini', 'data-order': o.id, onclick: () => this.act.select(o), 'aria-label': `Order ${o.id}, ${o.who.name}: the usual` },
+    if (o.secret) return h('button', { class: `mini${o.secret === 'read' ? ' scrap' : ''}`, ...(o.secret === 'read' ? { style: scrap(150, 80) } : {}), 'data-order': o.id, onclick: () => this.act.select(o), 'aria-label': `Order ${o.id}, ${o.who.name}: the usual` },
       h('b', {}, `#${o.id}`), h('span', { class: 'who' }, h('span', {}, o.who.name)), h('span', { class: 'usual' }, 'The usual'));
     const icon = (id: string) => h('img', { src: iconUrl(id), alt: '' });
     const all = [...fillingsOn(t), t.batter, t.coating].map((id) => item(id).name).concat(fryLevel(t.fry).name, t.finish.map((id) => item(id).name), o.drink ? drinkName(o.drink.want) : []).join(', ');
@@ -342,8 +392,8 @@ export class Hud {
   private buildTicket(o: Order | null, station: StationId, stars: Record<string, number>, lines: number | null): HTMLElement {
     if (!o) return h('div', { class: 'ticket blank' }, picture('order', 88), h('p', { class: 'hidden' }, 'No order selected'));
     // Somebody's usual is a mystery until they are shown the napkin, which then does for a ticket.
-    if (o.secret) return h('div', { class: `ticket usual ${o.secret}` }, h('h2', {}, h('span', {}, `#${o.id} ${o.who.name}`)),
-      ...(o.secret === 'read' ? [napkinPicture()] : [h('b', { 'aria-hidden': 'true' }, '?'), h('p', {}, '“The usual”')]));
+    if (o.secret) return h('div', { class: `ticket usual ${o.secret}`, ...(o.secret === 'read' ? { style: scrap(239, 445) } : {}) }, h('h2', {}, h('span', {}, `#${o.id} ${o.who.name}`)),
+      ...(o.secret === 'read' ? [napkinPicture()] : [h('b', { 'aria-hidden': 'true' }, '?'), h('p', { class: lines === null ? '' : 'said' }, '“The usual”')]));
     // Each line of it, in the order they say them, with a ring that fills up as it is done and turns into a check.
     let n = 0;
     const line = (img: HTMLElement, name: string, kind = '', step?: number) => {

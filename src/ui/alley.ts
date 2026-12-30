@@ -2,7 +2,7 @@ import { Found } from '../alley/found';
 import type { Beat } from '../alley/found';
 import { BALANCE } from '../data/balance';
 import { boost } from '../data/boosts';
-import { cat, FOUND, HELPS, JOINS, NEONS, OWN_NAME, STEPS_UP, THINGS } from '../data/cats';
+import { cat, CAUGHT, FOUND, HELPS, JOINS, NEONS, OWN_NAME, STEPS_UP, THINGS } from '../data/cats';
 import type { CatId, NeonId, ThingId } from '../data/cats';
 import { decor } from '../data/decor';
 import type { TourStop } from './shoptour';
@@ -72,12 +72,13 @@ export function cornerScreen(save: Save, muted: () => boolean, on: CornerActions
   const row = (c: Resident) => {
     const { help } = cat(c.id);
     const hearts = heartsOf(c.love);
-    const more = `+${Math.round(helpOf(c) * 100)}%`;
+    // The masked one pays in coins.
+    const more = help === 'coins' ? `+$${hearts}` : `+${Math.round(helpOf(c) * 100)}%`;
     const had = c.treated === save.day;
     return h('li', { class: 'cat' }, face(c.id, 56, had ? 'happy' : 'calm'),
       h('div', {}, h('b', { class: c.name.length > 8 ? 'long' : '', title: c.name }, c.name),
         h('span', { class: 'love', role: 'img', 'aria-label': `${hearts} of 5 hearts` }, ...BALANCE.cats.hearts.map((_, i) => picture('heart', 18, i < hearts ? '' : 'off')))),
-      h('span', { class: 'help', title: `${HELPS[help].name}: 1% for each heart`, 'aria-label': `${HELPS[help].name}, ${more}` }, picture(HELPS[help].picture, 24), more),
+      h('span', { class: 'help', title: `${HELPS[help].name}: ${help === 'coins' ? '$1' : '1%'} for each heart`, 'aria-label': `${HELPS[help].name}, ${more}` }, picture(HELPS[help].picture, 24), more),
       h('button', { class: `treat ${had ? 'had' : canTreat(save, c.id) ? 'can' : 'short'}`, disabled: had, onclick: () => on.treat(c.id), 'aria-label': `Give ${c.name} a treat for ${money(BALANCE.cats.treat)}`, title: had ? `${c.name} has had a treat tonight` : 'A treat, once a night' },
         picture('treat', 32), had ? picture('check', 20) : `$${BALANCE.cats.treat}`));
   };
@@ -87,6 +88,7 @@ export function cornerScreen(save: Save, muted: () => boolean, on: CornerActions
     const now = THINGS.length - (next?.wants.length ?? 0);
     cats.replaceChildren(...save.cats.home.map(row), ...(next ? [h('li', { class: 'cat coming', 'aria-label': `Another cat comes once all four things have been improved: ${now} of ${THINGS.length}` },
       face(next.id, 56), h('div', { class: 'to-come' }, h('div', { class: 'meter' }, h('b', { style: `width:${Math.min(100, (now / THINGS.length) * 100)}%` })), pawRow(now, THINGS.length)))] : []));
+    cats.classList.toggle('five', cats.children.length > 4);
     things.replaceChildren(...THINGS.map(({ id, steps }) => {
       const step = nextStep(save, id);
       const has = save.cats.things[id];
@@ -135,6 +137,6 @@ export function presentCard(got: Present, from: string, close: () => void): HTML
 /** Another cat has turned up. */
 export function joinsCard(id: CatId, pick: (name: string) => void): HTMLElement {
   const { help } = cat(id);
-  return h('div', { class: 'brought joins', role: 'dialog', 'aria-label': JOINS }, face(id, 120, 'wide'), h('h3', {}, JOINS),
+  return h('div', { class: 'brought joins', role: 'dialog', 'aria-label': JOINS }, face(id, 120, 'wide'), h('h3', {}, id === 'bandit' ? CAUGHT : JOINS),
     h('p', { class: 'help' }, picture(HELPS[help].picture, 30), HELPS[help].name), names(id, pick));
 }

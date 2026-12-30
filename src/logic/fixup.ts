@@ -4,6 +4,8 @@ import type { Stage } from '../data/fixup';
 import { UPGRADES } from '../data/upgrades';
 import type { Room } from '../render/room';
 import type { Save } from './save';
+import { ALL_THREE, hasReview, reunited, streetSaved } from './tale';
+import { NIGHTS } from '../data/calendar';
 
 /** Everything that has been done to the shop so far. */
 export const fixesOf = (save: Save): number => save.upgrades.length + save.decor.length;
@@ -18,14 +20,14 @@ export function toNext(save: Save): { part: number; left: number } {
   return { part: (now - from) / (to - from), left: to - now };
 }
 
-/** The old owner has had his usual and the shop is whole, so he comes by with his camera. */
-export const photoDue = (save: Save): boolean => !save.tales.shop && stageOf(save) === LAST && save.tales.napkin?.at === 'right';
+/** It is the last night, or later, and everything else has been settled, so the two of them come by with a camera. */
+export const photoDue = (save: Save): boolean => save.day >= NIGHTS && save.tales.shop?.n !== ALL_THREE && reunited(save) && streetSaved(save);
 
 /** Whether his photograph is on the wall. */
 export const hasPhoto = (save: Save): boolean => save.tales.shop?.at === 'whole';
 
 /** What the shop looks like now. */
-export const roomOf = (save: Save): Room => ({ stage: stageOf(save), has: [...save.upgrades], look: { ...save.wearing }, charms: [...save.charms], photo: hasPhoto(save) });
+export const roomOf = (save: Save): Room => ({ stage: stageOf(save), has: [...save.upgrades], look: { ...save.wearing }, charms: [...save.charms], photo: hasPhoto(save), trio: save.tales.shop?.n === ALL_THREE, mended: reunited(save), review: hasReview(save), flags: streetSaved(save) });
 
 /** Buys what it takes to be in some state, cheapest first, for looking at it in development. */
 export function fixTo(save: Save, stage: Stage): void {

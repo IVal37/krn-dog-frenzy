@@ -1,10 +1,14 @@
 import type { StoryId } from '../data/stories';
 import { at, form, oval, rod, rr, shine, stamp } from './art';
-import { AMBER, CREAM, DISPLAY, INK, text } from './draw';
+import { AMBER, CREAM, DISPLAY, ellipse, INK, text } from './draw';
 import type { Ctx } from './draw';
 import { drawHat } from './room';
+import { demoTape, offer, oldLetter, openLetter, petition, robbedJar, tornPhoto, wholePhoto } from './tales';
 
-const PAINT: Record<StoryId, (ctx: Ctx) => void> = {
+/** Anything that a story leaves on the counter. Some of it looks different later on, or to begin with. */
+export type KeepArt = StoryId | 'letterOpen' | 'bothHalves' | 'offer' | 'signed';
+const PAINT: Record<KeepArt, (ctx: Ctx) => void> = {
+  half: (ctx) => at(ctx, 1, 0, 1, -0.06, () => tornPhoto(ctx)), bothHalves: (ctx) => wholePhoto(ctx, 3), street: (ctx) => petition(ctx), signed: (ctx) => petition(ctx, true), offer: (ctx) => offer(ctx, 1), letter: oldLetter, letterOpen: (ctx) => at(ctx, 0, 6, 0.86, 0, () => openLetter(ctx, 1)), band: demoTape, thief: robbedJar,
   // A box with holes in it, tied up, and an ear on the label where a name should be.
   parcel(ctx) {
     form(ctx, 'M-21-8L-15-18H15L21-8z', '#e0b077', { warm: true });
@@ -17,8 +21,12 @@ const PAINT: Record<StoryId, (ctx: Ctx) => void> = {
   // Folded once, with a coffee ring and somebody's drawing.
   napkin(ctx) {
     at(ctx, 0, 0, 1, -0.08, () => {
-      form(ctx, 'M-22-15L-14-17L-6-15L2-17L10-15L22-17L21-6L23 4L21 17L12 15L4 17L-5 15L-13 17L-22 15L-21 5L-23-5z', '#fbf6ea', { shade: 0.6 });
-      rod(ctx, 'M0-15V15', '#d9cfbd', 1.2);
+      // It has been in the ground for years: a corner gone, a tear, damp, and dirt.
+      form(ctx, 'M-22-14L-18-16L-14-15L-10-17.5L-6-15L-3-16L1-14.4L5-17L9-15L12-16.4L13-12.6L17-11.6L18-8L22-6.6L20.6-2L23 1L14.5 3L22 5L20.6 10L22.4 14L19 17L14 14.8L10 17L5 15.4L1 17.4L-5 15L-9 17L-13 14.6L-18 17L-22 13L-20.6 8L-23 4L-21-1L-23.4-6L-21-10z', '#f4e8ca', { shade: 0.7, inside: () => {
+        for (const [x, y, s] of [[20, 14, 13], [-21, -14, 12], [-18, 15, 9]]) { ellipse(ctx, x, y, s, s * 0.85, 'rgba(120,70,30,.17)'); ellipse(ctx, x, y, s * 0.8, s * 0.66, 'rgba(120,70,30,.09)'); }
+      } });
+      for (const d of ['M0-14.5L0.8 0L0 16', 'M-21-4.6L0-5.4L20-4.4', 'M-21.4 6L0 5.4L20 6.6']) { rod(ctx, d, 'rgba(104,62,30,.5)', 1.1); ctx.save(); ctx.translate(0.9, 0.9); rod(ctx, d, 'rgba(255,248,224,.6)', 0.9); ctx.restore(); }
+      for (const [x, y] of [[-17, 9], [-13, -11], [6, -12], [16, 10], [-7, 13], [14, -3], [-18, -1]]) ellipse(ctx, x, y, 0.8, 0.6, 'rgba(74,44,26,.6)');
       rod(ctx, 'M8 8a7 7 0 1 0 6-9', 'rgba(150,98,48,.45)', 2);
       at(ctx, -3, 0, 1, -0.3, () => { rod(ctx, 'M9 0H18', '#8a5a2b', 2.4); form(ctx, rr(-13, -5.5, 23, 11, 5.5), '#e2a24d', { line: 1.6, warm: true }); rod(ctx, 'M-9-2L-6 3L-3-3L0 3L3-3L6 3', '#e0b020', 2); });
     });
@@ -39,7 +47,7 @@ const PAINT: Record<StoryId, (ctx: Ctx) => void> = {
 };
 
 /** Something that was left on the counter, about 90 across at full size. */
-export const drawKeepsake = (ctx: Ctx, id: StoryId, x: number, y: number, scale = 1): void => stamp(ctx, `keepsake:${id}`, x, y, scale * 1.9, PAINT[id]);
+export const drawKeepsake = (ctx: Ctx, id: KeepArt, x: number, y: number, scale = 1): void => stamp(ctx, `keepsake:${id}`, x, y, scale * 1.9, PAINT[id]);
 
 /** A quaver, floating up off the parcel. */
 export function drawNote(ctx: Ctx, x: number, y: number, alpha: number, color: string): void {

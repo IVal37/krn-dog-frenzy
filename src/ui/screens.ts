@@ -4,34 +4,38 @@ import type { Picture } from '../data/lessons';
 import type { Look } from '../data/looks';
 import type { Guest } from '../data/guests';
 import { BALANCE } from '../data/balance';
-import { FRY_LEVELS, item } from '../data/ingredients';
+import { item } from '../data/ingredients';
 import { UNLOCKS } from '../data/unlocks';
-import { GIFTS } from '../data/gifts';
+import { DRINK_PARTS } from '../data/drinks';
+import { GUESTS } from '../data/guests';
 import { pointsForNext } from '../logic/progress';
 import type { ModeId } from '../data/modes';
 import type { Bests } from '../logic/best';
 import type { Save } from '../logic/save';
-import { hasCloser } from '../logic/shift';
 import type { DayReport } from '../logic/shift';
 import { drawCharm } from '../render/charms';
 import { drawCustomer, heightOf } from '../render/customer';
+import { myLook } from '../render/me';
 import type { Mood } from '../render/customer';
 import { iconUrl } from '../render/food';
 import { picture, symbol } from '../render/icons';
 import type { PictureId, SymbolId } from '../render/icons';
-import { decor } from '../data/decor';
-import { page } from '../data/book';
+import { page, PAGES } from '../data/book';
+import { NIGHTS } from '../data/calendar';
+import { EVERY_CAT } from '../data/cats';
+import { stamped } from '../logic/book';
 import { RECIPES } from '../data/recipes';
 import { recipeTicket } from '../logic/tickets';
-import { entryName, entryPicture, inkStamp } from './book';
 import type { Grade } from './h';
-import { gradeMark, gradeOf, h, levels, money } from './h';
+import { gradeMark, gradeOf, h, money } from './h';
 import { moving } from './motion';
-import { modeButtons, modeNotes } from './modes';
+import { modeButtons } from './modes';
 import { dogPicture } from './pictures';
 import { photo, rewardCards } from './rewards';
 import type { Tape } from './rewards';
 import type { Song } from '../music';
+import { TAPES, TRACKS } from '../data/tracks';
+import { endsWith } from '../data/stories';
 import type { Ending } from '../data/stories';
 
 export function portrait(look: Look, mood: Mood = 'happy'): HTMLCanvasElement {
@@ -52,7 +56,7 @@ export function helloScreen(who: Customer, critic: boolean, g: Guest | undefined
   return h('section', { class: 'screen dim guest', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'guest-name' }, h('div', { class: 'sheet' },
     h('div', { class: `spot ${g?.id ?? ''}` }, picture(critic ? 'pen' : 'crown', 92), canvas),
     h('div', { class: 'hello' },
-      h('p', { class: 'kind' }, critic ? 'Food critic' : 'Closer', h('span', {}, critic ? 'Judges tonight' : 'Last customer of the night')),
+      h('p', { class: 'kind' }, critic ? 'Food critic' : 'Closer', h('span', {}, 'Last customer of the night')),
       h('h2', { id: 'guest-name' }, who.name),
       h('ul', { class: 'facts' }, fact('exact', 'Smaller green'), critic ? fact('triple', 'Triple points') : fact('double', 'Double tips'), g && fact(BRINGS[g.brings][0], BRINGS[g.brings][1])),
       h('button', { class: 'main', onclick: ready }, 'Welcome!'))));
@@ -66,26 +70,33 @@ export function charmPicture(id: string, size: number): HTMLCanvasElement {
   return canvas;
 }
 
-/** Cards for what new ranks brought: a customer and an ingredient each. */
-export const unlockCards = (ranks: number[]): HTMLElement[] => ranks.map((rank) => h('div', { class: 'unlock' },
-  h('span', {}, portrait(customer(UNLOCKS[rank].customer).look), customer(UNLOCKS[rank].customer).name),
-  h('i', {}, '+'),
-  ...[UNLOCKS[rank].item, UNLOCKS[rank].also].map((id) => id && h('span', {}, h('img', { src: iconUrl(id), alt: '', width: 76, height: 76 }), item(id).name))));
+/** Something new on the menu, as big as it goes, with whoever it brings peeping out. */
+const menuCard = (icon: Node, name: string, who?: string): HTMLElement => h('div', { class: 'new-item' }, icon, h('b', {}, name),
+  who && (() => { const p = portrait(customer(who).look); p.title = `${customer(who).name} comes for it`; return p; })());
+/** What came with these ranks, and what there will be to drink from `day`, unless a guest has yet to introduce it. */
+function menuCards(ranks: number[], day: number): HTMLElement[] {
+  const icon = (id: string) => h('img', { src: iconUrl(id), alt: '', width: 150, height: 150 });
+  return [
+    ...ranks.flatMap((rank) => { const { item: first, also, customer: who } = UNLOCKS[rank]; return [menuCard(icon(first), item(first).name, who), ...(also ? [menuCard(icon(also), item(also).name)] : [])]; }),
+    ...DRINK_PARTS.filter((d) => d.day === day && !GUESTS.some((g) => g.day === day)).map((d) => menuCard(icon(d.id), d.name)),
+  ];
+}
 
-const giftCards = (ids: string[]): HTMLElement[] => ids.map((id) => h('div', { class: 'unlock gift' },
-  h('span', {}, portrait(customer(id).look), customer(id).name),
-  h('i', {}, symbol('arrow', 26)),
-  h('span', {}, charmPicture(id, 76), GIFTS[id])));
+/** Says that there is something here that hasn't been looked at. */
+export const newMark = (): HTMLElement => h('span', { class: 'badge new', 'aria-hidden': 'true' }, '!');
 
-/** The same news when too many customers bring something on one day to give each a card. */
-const giftBasket = (ids: string[]): HTMLElement | null => (ids.length ? h('div', { class: 'unlock gift basket', role: 'img', 'aria-label': `New charms: ${ids.map((id) => GIFTS[id]).join(', ')}` },
-  ...ids.map((id) => charmPicture(id, ids.length > 8 ? 40 : 56))) : null);
+/** Goes back to the mirror. It shows whoever was in it last. */
+function myButton(onclick: () => void): HTMLElement {
+  const canvas = h('canvas', { width: 148, height: 108 }), look = myLook();
+  drawCustomer(canvas.getContext('2d')!, look, 78, 196, 0.72, 'happy');
+  return h('button', { class: 'me', onclick, 'aria-label': 'Change how you look', title: 'Change how you look' }, canvas);
+}
 
 /** A button that is only a picture. The name is there for hovering and for screen readers. */
 export const iconButton = (icon: SymbolId, name: string, onclick: () => void, kind = '', size = 34) =>
   h('button', { class: `icon ${kind}`.trim(), onclick, 'aria-label': name, title: name }, symbol(icon, size));
 
-export function titleScreen(save: Save | null, bests: Bests, on: { fresh(): void; resume(): void; mode(id: ModeId): void }): HTMLElement {
+export function titleScreen(save: Save | null, bests: Bests, on: { fresh(): void; resume(): void; change(): void; mode(id: ModeId): void }): HTMLElement {
   const start = h('button', { class: save ? 'ghost' : 'main', onclick: () => {
     if (save && start.dataset.sure !== 'yes') {
       start.dataset.sure = 'yes';
@@ -100,15 +111,36 @@ export function titleScreen(save: Save | null, bests: Bests, on: { fresh(): void
     h('div', { class: 'row' },
       save && h('button', { class: 'main', onclick: on.resume, 'aria-label': `Continue: day ${save.day}, rank ${save.rank}` },
         symbol('play', 30), `Day ${save.day}`, picture('star', 30), String(save.rank)),
+      save?.me && myButton(on.change),
       start),
-    modeButtons(save?.rank ?? 1, bests, on.mode));
+    modeButtons(save?.rank ?? 1, bests, save?.seen ?? [], on.mode));
 }
 
 /** When the hand that acts out the next move is shown. */
 export type HandMode = 'off' | 'tutorial' | 'always';
 export const HAND_MODES: [HandMode, string][] = [['off', 'Off'], ['tutorial', 'Tutorial'], ['always', 'Always']];
 
-const SONGS: Record<Song, string> = { market: 'Market', dae: 'Dae’s song' };
+const SONGS: Record<string, string> = { market: 'Night market', dae: 'Dae’s song', band: 'Burnt Batter', ...Object.fromEntries(TRACKS.map((t) => [t.id, t.name])) };
+
+/** Everything there is to listen to on one slider, with the name of whatever it is at. It changes once it has been let go of. */
+function jukebox(songs: Song[], now: Song | null, pick: (song: Song | null) => void): HTMLElement {
+  const all = [null, ...songs];
+  let at = Math.max(0, all.indexOf(now));
+  const called = () => { const song = all[+slider.value]; return song ? SONGS[song] : 'Off'; };
+  const name = h('strong', { 'aria-live': 'polite' });
+  const slider = h('input', { type: 'range', min: '0', max: String(all.length - 1), 'aria-label': 'Music' });
+  slider.value = String(at);
+  const paint = () => { const n = called(); name.replaceChildren(n, h('small', {}, +slider.value ? `${slider.value} / ${songs.length}` : '')); slider.setAttribute('aria-valuetext', n); slider.style.setProperty('--at', `${(+slider.value / (all.length - 1)) * 100}%`); };
+  const choose = () => { paint(); if (+slider.value === at) return; at = +slider.value; pick(all[at]); };
+  slider.oninput = paint;
+  slider.onchange = choose;
+  const step = (by: number, label: string) => h('button', { class: `step${by < 0 ? ' back' : ''}`, 'aria-label': label, title: label, onclick: () => { slider.value = String((+slider.value + by + all.length) % all.length); choose(); } }, symbol('play', 22));
+  paint();
+  // How many tapes there still are to be given.
+  const left = TAPES.filter((t) => !songs.includes(t.id)).length;
+  const locked = left > 0 && h('span', { class: 'locked', role: 'img', 'aria-label': `${left} more from happy customers`, title: `${left} more from happy customers` }, symbol('lock', 18), String(left));
+  return h('div', { class: 'jukebox', role: 'group', 'aria-label': 'Music' }, h('div', { class: 'playing' }, h('span', {}, 'Music', locked), name), h('div', { class: 'tuner' }, step(-1, 'The one before'), slider, step(1, 'The next one')));
+}
 
 /** A row of buttons where one is always picked. */
 function choice<T>(name: string, options: readonly (readonly [T, string])[], now: T, pick: (value: T) => void): HTMLElement {
@@ -120,15 +152,15 @@ function choice<T>(name: string, options: readonly (readonly [T, string])[], now
 }
 
 /** `book` is left out in time attack and arcade. `songs` is what there is to listen to so far. */
-export function pauseScreen(now: { hand: HandMode; music: Song | null; songs: Song[] }, on: { resume(): void; help(): void; book?: () => void; quit(): void; hand(mode: HandMode): void; music(song: Song | null): void }): HTMLElement {
+export function pauseScreen(now: { hand: HandMode; music: Song | null; songs: Song[]; /** Something in the stamp book hasn't been looked at. */ fresh: boolean }, on: { resume(): void; help(): void; book?: () => void; quit(): void; hand(mode: HandMode): void; music(song: Song | null): void }): HTMLElement {
   return h('section', { class: 'screen dim' }, h('div', { class: 'sheet narrow' },
     h('h2', {}, 'Paused'),
     h('div', { class: 'row' },
       iconButton('play', 'Keep cooking (P)', on.resume, 'main big', 56),
       h('button', { class: 'icon ask big', onclick: on.help, 'aria-label': 'How to play', title: 'How to play (?)' }, '?'),
-      on.book && h('button', { class: 'icon album big', onclick: on.book, 'aria-label': 'Stamp book', title: 'Stamp book (B)' }, picture('book', 66)),
+      on.book && h('button', { class: 'icon album big', onclick: on.book, 'aria-label': `Stamp book${now.fresh ? ', with something new in it' : ''}`, title: 'Stamp book (B)' }, picture('book', 66), now.fresh && newMark()),
       iconButton('exit', 'Quit to title', on.quit, 'big', 46)),
-    choice<Song | null>('Music', [[null, 'Off'], ...now.songs.map((s) => [s, now.songs.length > 1 ? SONGS[s] : 'On'] as const)], now.music, on.music),
+    jukebox(now.songs, now.music, on.music),
     choice('Pointing hand', HAND_MODES, now.hand, on.hand),
     h('p', { class: 'fine' }, on.book ? 'Quitting loses today’s orders. Finished days are saved.' : 'Quitting ends this run, and its score won’t count.')));
 }
@@ -150,50 +182,46 @@ function countUp(amount: number, calm: boolean): HTMLElement {
 /** What the paper made of tonight, one story to a page, and what the player gets to keep from it. */
 export function paperScreen(day: number, ending: Ending, song: Tape, next: () => void): HTMLElement {
   const { id, at, title, text, pay, star } = ending;
-  const kept = rewardCards(id, at, id === 'parcel' ? customer(at).name : '', song);
+  const kept = rewardCards(id, at, endsWith(id, at) ? customer(at).name : '', song);
   const gain = [pay && h('span', {}, picture('coin', 34), `+$${pay}`), star && h('span', {}, picture('star', 34), `${customer(star).name} +1`)].filter(Boolean) as Node[];
   return h('section', { class: 'screen dim' }, h('article', { class: 'paper', 'aria-labelledby': 'headline' },
     h('header', {}, h('b', {}, 'Night Market News'), h('span', {}, `Day ${day}`)),
-    h('h2', { id: 'headline' }, title), photo(ending, 520, kept.length ? 170 : 210), h('p', {}, text),
+    h('h2', { id: 'headline' }, title), photo(ending, 520, kept.length > 2 ? 135 : kept.length ? 170 : 210), h('p', {}, text),
     kept.length > 0 && h('div', { class: 'kept' }, ...kept),
     h('footer', {}, ...gain, h('button', { class: 'main icon next', onclick: next, 'aria-label': 'Next', title: 'Next' }, symbol('arrow', 40)))));
+}
+
+/** The last night is over: what has become of the stall. It can stay open for as long as the player likes. */
+export function endingScreen(save: Save, next: () => void): HTMLElement {
+  const all = PAGES.reduce((sum, p) => sum + p.entries.length, 0);
+  const friends = Object.values(save.stars).filter((n) => n >= BALANCE.stars.max).length;
+  const told = page('stories').entries.filter((id) => stamped(save, 'stories', id)).length;
+  const row = (icon: PictureId, now: number, of: number | null, name: string) =>
+    h('li', { role: 'img', 'aria-label': of ? `${name}: ${now} of ${of}` : `${name}: ${now}`, title: name }, picture(icon, 78), h('b', {}, String(now), of !== null && h('small', {}, `/${of}`)));
+  return h('section', { class: 'screen dim' }, h('div', { class: 'sheet wide the-end' },
+    h('h2', {}, `${NIGHTS} nights`),
+    h('ul', {}, row('star', save.rank, BALANCE.rank.max, 'Rank'), row('person', friends, null, 'Five-star customers'), row('gossip', told, page('stories').entries.length, 'Stories'), row('book', save.book.stamps.length, all, 'Stamps'), row('paw', save.cats.home.length, EVERY_CAT.length, 'Cats')),
+    h('p', {}, 'The lights are on, and the street knows your name.'),
+    h('div', { class: 'row' }, h('button', { class: 'main', onclick: next }, symbol('play', 30), 'Keep the stall open'))));
 }
 
 export function summaryScreen(r: DayReport, save: Save, saved: boolean, calm: boolean, next: () => void): HTMLElement {
   const top = save.rank >= BALANCE.rank.max;
   const need = pointsForNext(save.rank);
   const share = top ? 100 : Math.min(100, (save.points / need) * 100);
-  const firstCloser = hasCloser(save.day, save.rank) && !hasCloser(r.day, save.rank - r.ranks.length);
-  const many = r.stamps.length > 9;
-  const stamps = r.stamps.length > 0 && h('div', { class: 'stamps', role: 'group', 'aria-label': `New stamps: ${r.stamps.map((s) => entryName(s.page, s.id)).join(', ')}` },
-    h('b', {}, r.stamps.length === 1 ? 'New stamp' : `${r.stamps.length} new stamps`),
-    ...r.stamps.slice(0, many ? 8 : 9).map((s, i) => { const mark = inkStamp(); mark.style.animationDelay = `${0.9 + i * 0.22}s`; return h('span', { title: entryName(s.page, s.id) }, entryPicture(s.page, s.id, 46), mark); }),
-    many && h('em', {}, `+${r.stamps.length - 8}`));
-  const firstRecipe = r.recipe && save.recipes.length === 1;
-  const shared = r.recipe ? [h('div', { class: 'unlock recipe' },
-    h('span', {}, portrait(customer(r.recipe).look), customer(r.recipe).name), h('i', {}, symbol('arrow', 26)),
-    h('span', {}, dogPicture(recipeTicket(r.recipe), 140, 60), RECIPES[r.recipe].name, h('small', {}, 'New recipe')))] : [];
-  const cards = unlockCards(r.ranks);
-  const gifts = r.ranks.length + r.gifts.length + shared.length > 3 ? [giftBasket(r.gifts)] : giftCards(r.gifts);
-  const notes = [
-    ...modeNotes(r.ranks),
-    ...FRY_LEVELS.filter(({ id }) => r.ranks.includes(BALANCE.ticket.fryRank[id])).map(({ id, name }) =>
-      h('p', { class: 'note' }, levels(id), `From tomorrow some customers want their dog ${name.toLowerCase()}. The green window moves to match.`)),
-    firstCloser && h('p', { class: 'note' }, picture('crown', 34), 'From tomorrow, a closer ends each day.'),
-    firstRecipe && h('p', { class: 'note' }, picture('specials', 34), `${customer(r.recipe!).name} shared their favourite. Buy the Specials board in the shop to put it on the menu.`),
-    ...r.pages.map((id) => h('p', { class: 'note' }, picture('book', 34), `The ${page(id).name} page is full! You won the ${decor(page(id).prize)!.name.toLowerCase()}. Put it up under Decorate.`)),
-  ].filter(Boolean) as Node[];
+  const cards = menuCards(r.ranks, save.day);
+  // The first of these is what the specials board is for.
+  if (r.recipe && save.recipes.length === 1) cards.push(menuCard(dogPicture(recipeTicket(r.recipe), 210, 90), RECIPES[r.recipe].name, r.recipe));
   const go = (on: () => void) => h('button', { class: 'main icon next', onclick: on, 'aria-label': 'Next', title: 'Next' }, symbol('arrow', 40));
   const rankRow = () => h('div', { class: 'rank', role: 'group', 'aria-label': top ? 'Top rank' : `Rank ${save.rank}, ${Math.ceil(need - save.points)} points to rank ${save.rank + 1}` },
     h('span', { class: `medal${r.ranks.length ? ' up' : ''}` }, picture('star', 62), h('b', {}, String(save.rank))),
     h('div', { class: 'meter' }, h('b', { style: `width:${share}%` })),
     top ? picture('crown', 44) : h('span', { class: 'medal next' }, picture('star', 62), h('b', {}, String(save.rank + 1))));
   const screen = h('section', { class: 'screen dim' });
-  // What the night has brought is on a page of its own, if it brought anything.
-  const news = () => screen.replaceChildren(h('div', { class: 'sheet wide day-end day-news' },
-    h('h2', {}, 'New tonight'), stamps, h('div', { class: 'unlocks' }, ...cards, ...shared, ...gifts, go(next)), ...notes));
-  const more = stamps || cards.length || shared.length || r.gifts.length || notes.length;
-  const onward = () => go(more ? news : next);
+  // Everything else that the night has brought is in the stamp book, for whenever there is time to look.
+  const news = () => screen.replaceChildren(h('div', { class: `sheet day-end day-news${cards.length > 3 ? ' many' : ''}` },
+    h('h2', {}, 'New on the menu'), h('div', { class: 'new-items' }, ...cards), h('footer', {}, go(next))));
+  const onward = () => go(cards.length ? news : next);
   const till = () => h('p', { class: 'till', 'aria-label': `${money(save.money)} in total` }, picture('coin', 30), money(save.money));
   const show = (sheet: HTMLElement, focus: string) => { screen.replaceChildren(sheet); sheet.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true }); };
   // How it went at a glance: the grade, the money and the rank. Everything else is there for whoever asks.

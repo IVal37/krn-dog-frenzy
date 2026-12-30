@@ -32,6 +32,7 @@ export interface Lesson {
  * a dog or wandering off always leads back to the right step.
  */
 export class Tutorial {
+  private begun = false;
   private readTicket = false;
   private over = false;
   private dog: Dog;
@@ -45,8 +46,9 @@ export class Tutorial {
   /** How even a finished layer was at the moment it counted as finished. */
   evenness(id: string): number { return this.settled.get(id) ?? 0; }
 
-  /** The Next button on the ticket and score steps. */
+  /** The Next button on the steps with nothing to do. */
   next(step: StepId): void {
+    if (step === 'start') this.begun = true;
     if (step === 'ticket') this.readTicket = true;
     if (step === 'score') this.over = true;
   }
@@ -62,7 +64,7 @@ export class Tutorial {
     const { order: o } = this;
     const { dog, ticket: t } = o;
     switch (o.stage) {
-      case 'queue': return 'take';
+      case 'queue': return this.begun ? 'take' : 'start';
       case 'prep':
         if (!dog.top) return 'top';
         if (!dog.bottom) return 'bottom';

@@ -17,7 +17,7 @@ const PARTS: Part[] = [
   { pictures: ['paw'], name: 'The alley', lasts: 'Every evening', opens: cats.day + 1, text: 'Feed the cats and they bring you presents.' },
   { pictures: ['specials'], name: 'Specials', lasts: 'Change it nightly', recipe: true, text: 'Put a customer’s recipe on the board for a bonus.' },
   { pictures: ['book'], name: 'Stamp book', lasts: 'Press B', text: 'Fill a page with stamps to win a decoration.' },
-  { pictures: ['person', 'crown', 'pen'], name: 'Who is coming', lasts: 'Next day', text: 'A crown is a closer and a pen is a critic. Both want exact frying.' },
+  { pictures: ['person', 'crown', 'pen'], name: 'Who is coming', lasts: 'Next day', text: 'A crown is a closer and a pen is a critic. Either comes last and wants exact frying.' },
 ];
 
 /** The ? in the shop: what each section is for, and what the colours on the price tags mean. */

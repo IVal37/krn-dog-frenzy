@@ -1,10 +1,16 @@
 /**
- * Quiet background music, written out as notes and played live, so there are no audio files.
- * It is all in C, the same key as the cheerful sounds.
+ * Quiet background music, written out as notes and played live. The recordings are the other choice.
+ * What is written is all in C, the same key as the cheerful sounds.
  */
+import { track } from './data/tracks';
+import type { TrackId } from './data/tracks';
 
-/** The night market, and the song Dae makes once he has his beat box back. */
-export type Song = 'market' | 'dae';
+/** The night market, the song Dae makes once he has his beat box back, and Burnt Batter's first single. */
+type Written = 'market' | 'dae' | 'band';
+/** Those, and any of the recordings in `data/tracks.ts`. */
+export type Song = Written | TrackId;
+export const WRITTEN: Written[] = ['market', 'dae', 'band'];
+const written = (song: Song | null): song is Written => WRITTEN.includes(song as Written);
 
 /** Loud enough to notice, and under every sound that tells you something. */
 const LEVEL = 1.6;
@@ -23,6 +29,8 @@ interface Piece {
   tune: Phrase[][];
   /** Soft drums, made with the mouth. The market has none, to keep out of the way. */
   boots?: boolean;
+  /** A guitar turned down low. */
+  strum?: boolean;
 }
 
 const F: number[] = [41, 57, 60, 64, 67];
@@ -41,9 +49,14 @@ const HOOK: Phrase = [[0, 67, 0.5], [0.5, 71, 0.5], [1, 74, 1.5], [3.5, 72, 0.5]
 const REPLY: Phrase = [[0.5, 76, 0.5], [1, 79, 1], [2.5, 76, 0.5], [3, 74, 1], [4.5, 72, 0.5], [5, 74, 1.5], [8.5, 72, 0.5], [9, 71, 0.5], [9.5, 69, 0.5], [10, 72, 1.5], [12, 71, 0.5], [12.5, 67, 2]];
 const HIGH: Phrase = [[0, 79, 1], [1.5, 81, 0.5], [2, 79, 1.5], [4, 76, 1], [5.5, 79, 0.5], [6, 76, 2], [8, 81, 1], [9.5, 79, 0.5], [10, 76, 1], [11.5, 74, 0.5], [12, 76, 3]];
 
-const PIECES: Record<Song, Piece> = {
+/** Bex's riff, and what everybody shouts along to. */
+const RIFF: Phrase = [[0, 69, 0.5], [0.5, 72, 0.5], [1, 76, 1], [2.5, 74, 0.5], [3, 72, 1], [4, 72, 0.5], [4.5, 69, 0.5], [5, 72, 1.5], [8, 72, 0.5], [8.5, 76, 0.5], [9, 79, 1], [10.5, 76, 0.5], [11, 74, 1], [12, 74, 0.5], [12.5, 71, 0.5], [13, 74, 2]];
+const SHOUT: Phrase = [[0, 81, 1], [1.5, 79, 0.5], [2, 76, 1], [4, 77, 1], [5.5, 76, 0.5], [6, 72, 1.5], [8, 79, 1], [9.5, 76, 0.5], [10, 72, 1], [12, 74, 1], [13, 76, 1], [14, 79, 1.5]];
+
+const PIECES: Record<Written, Piece> = {
   market: { beat: 60 / 68, chords: [F, E, D, C, F, E, D, C, A, E, F, C, A, E, D, G], tune: [[REST, ASK, REST, ANSWER], [ASK, ANSWER, CLIMB, FALL], [REST, REST, CLIMB, REST], [ASK, REST, FALL, ANSWER]] },
   dae: { beat: 60 / 84, chords: [F, E, A, C, D, G, C, A], tune: [[HOOK, REST], [HOOK, REPLY], [HIGH, REPLY], [REST, HOOK]], boots: true },
+  band: { beat: 60 / 116, chords: [A, F, C, G, A, F, C, G], tune: [[RIFF, REST], [RIFF, RIFF], [SHOUT, RIFF], [SHOUT, SHOUT]], boots: true, strum: true },
 };
 
 const pitch = (key: number) => 440 * 2 ** ((key - 69) / 12);
@@ -52,11 +65,16 @@ export class Music {
   /** Everything in the song that is playing goes through this, so that it can fade as one. */
   private bus!: GainNode;
   private echo!: DelayNode;
+  private song: Written | null;
+  /** The recording, once one has been asked for. */
+  private tape: Tape | null = null;
   private bar = 0;
   private next = 0;
   private breath: AudioBuffer;
 
-  constructor(private ctx: BaseAudioContext, private out: AudioNode, private song: Song | null) {
+  constructor(private ctx: BaseAudioContext, private out: AudioNode, song: Song | null) {
+    this.song = written(song) ? song : null;
+    if (song && !written(song)) this.record(song);
     this.breath = ctx.createBuffer(1, ctx.sampleRate / 2, ctx.sampleRate);
     const data = this.breath.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -79,7 +97,9 @@ export class Music {
   }
 
   /** Fades out whatever is playing, and starts something else from the beginning. */
-  setSong(song: Song | null): void {
+  setSong(next: Song | null): void {
+    this.record(next && !written(next) ? next : null);
+    const song = written(next) ? next : null;
     if (song === this.song) return;
     this.song = song;
     const old = this.bus;
@@ -88,6 +108,13 @@ export class Music {
     this.bar = this.next = 0;
     this.open();
   }
+
+  private record(id: TrackId | null): void {
+    if (id) this.tape ??= new Tape(this.ctx as AudioContext, this.out);
+    this.tape?.play(id);
+  }
+  /** Whoever is listening has gone, or come back. */
+  sleep(away: boolean): void { this.tape?.sleep(away); }
 
   /** Books any bars that are nearly due. Call it often. */
   tick(): void {
@@ -102,7 +129,7 @@ export class Music {
   }
 
   private play(bar: number, t: number): void {
-    const { beat: BEAT, chords, tune, boots } = this.piece;
+    const { beat: BEAT, chords, tune, boots, strum } = this.piece;
     const step = bar % chords.length;
     const [root, ...notes] = chords[step];
     for (const key of notes) this.pad(key, t, BEAT * 4);
@@ -111,6 +138,7 @@ export class Music {
       this.note(root + 12, t, BEAT * 2.6, 0.085, 'sine', 0.03);
       this.note(root + 12, t + BEAT * 2.5, BEAT * 1.4, 0.05, 'sine', 0.03);
     }
+    if (strum) for (const [at, long] of [[0, 1], [1.5, 0.4], [2, 0.8], [3.5, 0.4]]) this.strum(root + 12, t + at * BEAT, long * BEAT);
     // A gently rolled chord, with one note answering it.
     notes.forEach((key, i) => this.note(key + 12, t + BEAT * (1 + i * 0.09), 2.2, 0.02, 'sine', 0.012));
     this.note(notes[1 + (bar % 3)] + 12, t + BEAT * 3.5, 1.4, 0.022, 'sine', 0.012);
@@ -129,6 +157,13 @@ export class Music {
     for (const beat of bar % 2 ? [0, 2, 2.5] : [0, 2.5]) this.boot(at(beat));
     for (const beat of [1, 3]) this.puff(at(beat), 1500, 0.09, 0.05);
     for (const beat of [0.5, 1.5, 2.5, 3.5]) this.puff(at(beat), 5200, 0.035, 0.012);
+  }
+  /** Two strings a fifth apart, with the edge taken off. */
+  private strum(key: number, t: number, length: number): void {
+    const soft = this.ctx.createBiquadFilter();
+    soft.type = 'lowpass'; soft.frequency.value = 780;
+    soft.connect(this.bus);
+    for (const up of [0, 7, 12]) this.note(key + up, t + up * 0.0012, length, 0.02, 'sawtooth', 0.008, soft);
   }
   private boot(t: number): void {
     const osc = this.ctx.createOscillator();
@@ -197,4 +232,37 @@ export class Music {
       osc.stop(t + BAR + 1.05);
     }
   }
+}
+
+/** Plays a recording over and over, straight from its file, so that only the one being listened to is ever fetched. */
+class Tape {
+  private el = new Audio();
+  private gain: GainNode;
+  private id: TrackId | null = null;
+  private swap = 0;
+
+  constructor(private ctx: AudioContext, out: AudioNode) {
+    this.el.loop = true;
+    this.gain = ctx.createGain();
+    this.gain.gain.value = 0;
+    ctx.createMediaElementSource(this.el).connect(this.gain).connect(out);
+  }
+
+  /** Fades to another one, or to nothing. */
+  play(id: TrackId | null): void {
+    if (id === this.id) return;
+    const was = this.id;
+    this.id = id;
+    this.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
+    clearTimeout(this.swap);
+    this.swap = window.setTimeout(() => {
+      if (!id) { this.el.pause(); return; }
+      const { url, gain } = track(id);
+      this.el.src = url;
+      this.sleep(document.hidden);
+      this.gain.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.3);
+    }, was ? 350 : 0);
+  }
+
+  sleep(away: boolean): void { if (away || !this.id) this.el.pause(); else void this.el.play().catch(() => {}); }
 }

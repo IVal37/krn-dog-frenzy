@@ -1,11 +1,12 @@
 import { BALANCE } from '../data/balance';
 import { BOOSTS } from '../data/boosts';
 import type { BoostId } from '../data/boosts';
-import { CATS, NEONS, STEPS_UP, thing, THINGS } from '../data/cats';
+import { CATS, EVERY_CAT, NEONS, STEPS_UP, thing, THINGS } from '../data/cats';
 import type { CatId, HelpId, NeonId, ThingId } from '../data/cats';
 import { PLUSHIES } from '../data/decor';
 import { boostState, pay } from './progress';
 import type { Save } from './save';
+import { hasBandit } from './tale';
 
 /** `love` only ever grows. `petted` and `treated` are the last days it counted towards that. */
 export interface Resident { id: CatId; name: string; love: number; petted: number; treated: number }
@@ -36,10 +37,11 @@ export const strayDue = ({ cats, day }: Save): boolean => !cats.home.length && d
 export const comfort = ({ cats }: Save): number => Object.values(cats.things).reduce((a, b) => a + b, cats.neon.length);
 /** The next cat, and which things still have to be improved before they come. The second comes for the first set, and so on. */
 export function nextCat({ cats }: Save): { id: CatId; wants: ThingId[] } | null {
-  const n = cats.home.length;
+  const n = cats.home.filter((c) => c.id !== 'bandit').length;
   return n && n < CATS.length ? { id: CATS[n].id, wants: THINGS.map((t) => t.id).filter((id) => cats.things[id] < n) } : null;
 }
-export const newcomer = (save: Save): CatId | null => { const next = nextCat(save); return next && !next.wants.length ? next.id : null; };
+/** Whoever was caught at the tip jar needs somewhere to live as well. */
+export const newcomer = (save: Save): CatId | null => { if (hasBandit(save) && save.cats.home.length && !resident(save, 'bandit')) return 'bandit'; const next = nextCat(save); return next && !next.wants.length ? next.id : null; };
 
 export const LONGEST_NAME = 12;
 /** A typed name without stray spaces, and short enough to fit beside the cat. */
@@ -57,7 +59,7 @@ export const heartsOf = (love: number): number => B.hearts.filter((n) => love >=
 /** What a cat adds to the stall, as a share. */
 export const helpOf = (c: Resident): number => heartsOf(c.love) * B.help;
 export const helpFrom = (save: Save, help: HelpId): number =>
-  save.cats.home.filter((c) => CATS.find((x) => x.id === c.id)!.help === help).reduce((sum, c) => sum + helpOf(c), 0);
+  save.cats.home.filter((c) => EVERY_CAT.find((x) => x.id === c.id)!.help === help).reduce((sum, c) => sum + helpOf(c), 0);
 
 export const isFed = ({ cats, day }: Save): boolean => cats.fed === day;
 /** One fish each. Whatever is missing is bought. */
@@ -118,6 +120,8 @@ export const powerOf = ({ cats }: Save): Record<NeonId, boolean> => ({ sign: cat
 
 /** Fish for a night's work, by how good it was. */
 export const fishFor = (average: number): number => B.fish.marks.filter((n) => average >= n).length;
+/** Dollars that the masked one turns up with every night: one for each heart. */
+export const foundCoins = (save: Save): number => { const c = resident(save, 'bandit'); return c ? heartsOf(c.love) : 0; };
 /** Settles up with the cats as a day ends. Returns the fish earned. */
 export function catsOvernight(save: Save, average: number): number {
   const { cats } = save;
@@ -125,6 +129,7 @@ export function catsOvernight(save: Save, average: number): number {
   const fish = fishFor(average);
   cats.fish += fish;
   if (cats.fed === save.day) cats.present = true;
+  save.money = Math.round((save.money + foundCoins(save)) * 100) / 100;
   return fish;
 }
 
@@ -161,7 +166,7 @@ const count = (v: unknown, most = Infinity): number => (typeof v === 'number' &&
 export function parseCats(v: unknown): Cats {
   const c = (v && typeof v === 'object' ? v : {}) as Partial<Cats>;
   const rows = (Array.isArray(c.home) ? c.home : []) as Partial<Resident>[];
-  const home = CATS.flatMap(({ id, names }) => {
+  const home = EVERY_CAT.flatMap(({ id, names }) => {
     const r = rows.find((x) => x?.id === id);
     return r ? [{ id, name: (typeof r.name === 'string' && cleanName(r.name)) || names[0], love: count(r.love), petted: count(r.petted), treated: count(r.treated) }] : [];
   });

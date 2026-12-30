@@ -13,6 +13,7 @@ import { itemsOn } from '../src/logic/tickets';
 const { time, arcade, crowd } = BALANCE.modes;
 const steady = () => { let seed = 11; return () => (seed = (seed * 16807) % 2147483647) / 2147483647; };
 const run = (mode: ModeId) => new Run(mode, 0, steady());
+/** A run is against the clock from the start, whether or not anybody has ordered. */
 const wait = (r: Run, seconds: number, each: () => void = () => {}) => { for (let t = 0; t < seconds && !r.over; t += 0.1) { r.update(0.1); each(); } };
 /** Makes just what was ordered. `burnt` ruins the frying. */
 function cook(o: Order, burnt = false): void {
@@ -73,6 +74,12 @@ describe('time attack', () => {
 });
 
 describe('arcade', () => {
+  it('begins as gently as the stall, and ends up much faster', () => {
+    const last = BALANCE.day.early[BALANCE.day.early.length - 1].gap;
+    expect(arcade.gap[0]).toBeGreaterThanOrEqual(last * 0.9);
+    expect(arcade.gap[1]).toBeLessThan(last / 2);
+  });
+
   it('adds up review scores once the dogs are eaten', () => {
     const r = run('arcade');
     wait(r, 2);

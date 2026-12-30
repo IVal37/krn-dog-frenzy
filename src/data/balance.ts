@@ -32,13 +32,13 @@ export const BALANCE = {
   perks: { stools: 0.25, sign: 0.1, awning: 0.03, lights: 0.02, counter: 0.02, closer: 0.05, buddy: 0.04, gift: 0.01 },
   /** One-night boosts. `samples` and `oil` multiply, `jar` adds, `smooth` is per pixel of swirling. */
   boosts: { most: 2, samples: 2, jar: 0.2, oil: 1.5, flyers: 1, smooth: 0.0008 },
-  festival: { every: 5, lanternGuests: 2, lanternTip: 0.15, pairGap: 2, criticPoints: 3, blackoutTip: 2 },
+  festival: { every: 5, lanternGuests: 2, lanternTip: 0.15, pairGap: 2, criticPoints: 3 },
   /** Nights with a twist. `guests` are added, `tip` is a share on top, and the rest multiply. */
   twists: {
     stroll: { guests: 2, wait: 1.5 },
     quick: { guests: -2, gap: 0.75, wait: 0.7, tip: 0.4 },
     craving: { tip: 0.2 },
-    quiet: { guests: -3, tip: 0.6 },
+    quiet: { guests: -2, gap: 1.1, wait: 1.25, tip: 0.4, points: 1.3 },
     crispy: { green: 0.75, tip: 0.25 },
     picky: { points: 1.5, weights: { spread: 0.55, fry: 0.25, speed: 0.2 } },
   } as Record<TwistId, { guests?: number; gap?: number; wait?: number; tip?: number; green?: number; points?: number; weights?: { spread: number; fry: number; speed: number } }>,
@@ -55,10 +55,10 @@ export const BALANCE = {
     /** Points off a drink for each thing that isn't what they asked for. */
     wrong: { flavor: 45, top: 30, ice: 25 },
   },
-  /** One customer who wants two dogs. */
-  party: { day: 18, chance: 0.34, seconds: 75, bonus: 0.2, goodAt: 80 },
-  /** An XL dog, with a third filling in the middle. `length` is next to a normal one, and `tip` multiplies what it earns. */
-  xl: { day: 22, chance: 0.12, length: 1.3, tip: 1.4, seconds: 25 },
+  /** Customers who want two dogs. There is one every night once they have been introduced, and `chance` is of another. */
+  party: { day: 19, chance: 0.25, seconds: 75, bonus: 0.2, goodAt: 80 },
+  /** An XL dog, with a third filling in the middle. `length` is next to a normal one, and `tip` multiplies what it earns. There is one every night once they have been introduced, and `chance` is of each customer wanting one. */
+  xl: { day: 21, chance: 0.15, length: 1.3, tip: 1.4, seconds: 25 },
   /**
    * Chatter in the line. Seconds before the first conversation and between them, how long a line stays up, how much
    * likelier a conversation is for naming somebody, for suiting a mood or the night, and for earning a stamp, and how
@@ -73,20 +73,27 @@ export const BALANCE = {
    */
   modes: {
     day: 4, crowd: 6, upgrades: ['fryer3', 'fryer4', 'bell', 'baskets'],
-    time: { unlock: 5, rank: 10, seconds: 300, gap: 1.5, pass: 80, weights: { spread: 0.5, fry: 0.5, speed: 0 } },
+    // The counter fills up over the first minute instead of all at once. There is always somebody waiting after that.
+    time: { unlock: 5, rank: 10, seconds: 300, gap: 8, pass: 80, weights: { spread: 0.5, fry: 0.5, speed: 0 } },
     /**
-     * It gets harder until `hardest` dogs have been served: the seconds between customers go from the first `gap` to the
+     * As gentle as the stall to begin with. It gets harder until `hardest` dogs have been served: the seconds between customers go from the first `gap` to the
      * second, and patience shrinks to `wait`. The menu gains an ingredient every `menuEvery` dogs. A customer whose
      * patience is under `warn` percent is about to leave.
      */
-    arcade: { unlock: 10, rank: 5, pass: 80, gap: [32, 16], wait: 0.6, hardest: 16, menuEvery: 2, warn: 25 },
+    arcade: { unlock: 10, rank: 5, pass: 80, gap: [42, 18], wait: 0.45, hardest: 20, menuEvery: 2, warn: 25 },
   },
   /**
-   * Stories. `back` is how many nights after the napkin turns up its owner can come, and `grace` how many seconds more he waits.
+   * Stories. `back` is how many nights after the napkin turns up its owner comes, `retry` how many until he tries again, and `grace` how many seconds more he waits.
    * What was done about the bribe is remembered: `friend` or `ally` and `foe` multiply somebody's tips for good, and `away` is
-   * how many nights Viktor stays at home.
+   * how many nights Viktor stays at home. `most` is how many things can be on the counter at once. The review multiplies rank
+   * points, and its writer comes by himself if no critic night is due, from `critic` nights after the letter. A dog has to score `loved` for him to know it again.
+   * Nothing else happens for `gig` nights after the band begins to look for people, so that they are found in a row. On festivals the
+   * band adds `live` to tips, and people wait `livelier` longer for a gentle singer. `stolen` is what the thief takes in a night.
+   * The two old partners don't mind much as long as each scores `fine`. Anybody who scores `sign` signs the petition, and it takes
+   * `names` of them to save the street, which adds `street` to tips. Halmoni Park pours tea every `helps` nights, for `tea` times the patience.
+   * On the night that they both come, he is `behind` her by a few seconds.
    */
-  stories: { back: 3, grace: 60, friend: 1.5, ally: 1.75, foe: 0.8, away: 4, photo: 1.1 },
+  stories: { back: 1, retry: 3, grace: 60, friend: 1.5, ally: 1.75, foe: 0.8, away: 4, photo: 1.1, most: 3, review: 1.1, critic: 3, loved: 70, gig: 2, live: 0.1, livelier: 1.15, stolen: 4, fine: 60, sign: 60, names: 7, street: 0.1, helps: 3, tea: 1.2, behind: 5 },
   /** What earns a stamp in the book. */
   book: { good: 90, uses: 5, night: 85, special: 3 },
   /** The first day whose shop, the evening before it, has each part. */
@@ -106,9 +113,12 @@ export const BALANCE = {
     /** Dollars that they find, on top of one for everything that has been improved. */
     present: { coins: 3 },
   },
-  stars: { gainAt: 80, loseBelow: 60, max: 5 },
+  /** `tape` is how many it takes for somebody to share their music. */
+  stars: { gainAt: 80, loseBelow: 60, max: 5, tape: 4 },
   rank: { max: 23, first: 150, step: 50 },
   day: {
+    /** Whoever still has a tape to give visits more often. The lower, the more often. */
+    tapes: 0.5,
     /**
      * A gentle start: day 1 is the first line, day 2 the second, and so on. `customers` counts
      * the closer. After the last line, days follow rank and never drop below its customer count.
@@ -136,7 +146,7 @@ export const BALANCE = {
     slowGap: 44,
     fastGap: 37,
     fastGapRank: 18,
-    /** With nobody in the stall, the next customer turns up this soon. */
+    /** With nobody in the stall, the next customer turns up this soon. The player is ahead by then, so this stays short whatever the other gaps are. */
     idleGap: 3,
   },
   ticket: {
@@ -163,4 +173,6 @@ export const BALANCE = {
   eatTwo: 1.7,
   /** How long the customer takes to say an order while the pen writes it down. */
   writeSeconds: 2,
+  /** The same for somebody who only wants the usual. It is two words. */
+  usualSeconds: 0.85,
 };

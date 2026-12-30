@@ -13,6 +13,7 @@ import { loadSave, newSave, parseSave, writeSave } from '../src/logic/save';
 import { fryScore, scoreOrder, speedScore, tipFor } from '../src/logic/scoring';
 import { arrivalGap, closeDay, customersPerDay, hasCloser, planDay, Shift } from '../src/logic/shift';
 import { GUIDED, STEP_IDS } from '../src/data/lessons';
+import { festivalOn } from '../src/data/festivals';
 import { twistOn } from '../src/data/nights';
 import { Tutorial } from '../src/logic/tutorial';
 import { makeTicket } from '../src/logic/tickets';
@@ -260,10 +261,10 @@ describe('days', () => {
   it('starts with 2, 4, 5 and 6 customers, then follows rank', () => {
     const count = (day: number, rank: number) => planDay({ ...newSave(), day, rank, stars: met }).length;
     expect([count(1, 1), count(2, 2), count(3, 2), count(4, 3)]).toEqual([2, 4, 5, 6]);
-    expect([[6, 3], [6, 4], [8, 7], [22, 16], [42, 23]].map(([d, r]) => count(d, r))).toEqual([6, 6, 7, 9, 10]);
+    expect([[6, 3], [6, 4], [8, 7], [28, 16], [43, 23]].map(([d, r]) => count(d, r))).toEqual([6, 6, 7, 9, 10]);
     // Still at rank 1: only three people know about the stall.
     expect([count(3, 1), count(8, 1)]).toEqual([3, 3]);
-    for (let day = 1; day < 30; day++) if (day % 5 && !twistOn(day)) for (let rank = 1; rank <= 23; rank++) expect(count(day, rank)).toBe(customersPerDay(day, rank));
+    for (let day = 1; day < 30; day++) if (!festivalOn(day) && !twistOn(day)) for (let rank = 1; rank <= 23; rank++) expect(count(day, rank)).toBe(customersPerDay(day, rank));
     expect([1, 2, 3, 4, 5, 6, 7].map((d) => arrivalGap(d, 2))).toEqual([36, 53, 53, 51, 48, 46, 44]);
     expect(arrivalGap(20, 18)).toBe(BALANCE.day.fastGap);
   });
@@ -271,7 +272,7 @@ describe('days', () => {
   it('gets going quickly, and then leaves more room between customers', () => {
     for (const [day, rank] of [[2, 2], [4, 4], [7, 9], [14, 18], [30, 23]]) {
       const gaps = planDay({ ...newSave(), day, rank, stars: met }).map((v) => v.gap);
-      if (day % 5) {
+      if (!festivalOn(day)) {
         expect(gaps[1]).toBeLessThan(gaps[2]);
         expect(gaps[2]).toBeLessThan(gaps[3]);
         expect(new Set(gaps.slice(3, 5)).size).toBeLessThanOrEqual(1);
@@ -349,7 +350,7 @@ describe('days', () => {
   });
 
   it('averages the day in percent', () => {
-    const shift = new Shift({ ...newSave(), day: 2, rank: 2 });
+    const shift = new Shift({ ...newSave(), day: 2, rank: 2 }); shift.started = true;
     for (let i = 0; i < 3000 && shift.orders.length < 2; i++) shift.update(0.1);
     shift.orders.forEach((o, i) => {
       o.dog = perfect(o.ticket);
@@ -377,6 +378,20 @@ describe('days', () => {
     expect(cooked('panko')).toBeCloseTo(36);
     expect(cooked('potato')).toBeCloseTo(30);
     expect(cooked('ramen')).toBeCloseTo(30);
+  });
+
+  it('waits for the first order to be taken before the night goes on', () => {
+    const shift = new Shift({ ...newSave(), day: 9, rank: 9 });
+    while (!shift.orders.length) shift.update(0.1);
+    const { time, toCome } = shift, [o] = shift.orders;
+    for (let i = 0; i < 6000; i++) shift.update(0.1);
+    expect([shift.time, shift.toCome, shift.orders.length, shift.patience(o)]).toEqual([time, toCome, 1, 100]);
+    shift.take(o);
+    for (let i = 0; i < 300; i++) shift.update(0.1);
+    expect(shift.orders.length).toBeGreaterThan(1);
+    // Only the first one waits like that.
+    const at = shift.time; shift.update(1);
+    expect(shift.time).toBeCloseTo(at + 1);
   });
 
   it('lets each customer eat before the verdict and before closing', () => {
@@ -432,6 +447,7 @@ describe('tutorial', () => {
       seen.push(step);
     };
     expect([o.who.id, o.guided, o.ticket]).toEqual([GUIDED.who, true, GUIDED.ticket]);
+    see('order'); tut.next('start');
     see('order'); shift.take(o);
     see('order'); tut.next('ticket');
     expect(tut.lesson('order', null).go).toBe('prep');

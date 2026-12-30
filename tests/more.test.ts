@@ -6,8 +6,9 @@ import { CLOSERS, CUSTOMERS } from '../src/data/customers';
 import { DECOR, decor, PLUSHIES } from '../src/data/decor';
 import { DRINK_PARTS, FLAVORS, partsOn, TOPS } from '../src/data/drinks';
 import type { DrinkOrder } from '../src/data/drinks';
-import { festivalOn } from '../src/data/festivals';
+import { festivalOn, FESTIVALS } from '../src/data/festivals';
 import { GUESTS } from '../src/data/guests';
+import { nightOf, NIGHTS } from '../src/data/calendar';
 import { twistOn, TWISTS } from '../src/data/nights';
 import { RECIPES } from '../src/data/recipes';
 import { Bench } from '../src/logic/bench';
@@ -27,7 +28,7 @@ import { canMake, cravingOn, itemsOn, recipeTicket, withCraving } from '../src/l
 
 const everyone = [...CUSTOMERS, ...CLOSERS];
 const known = (n = 3) => Object.fromEntries(everyone.map((c) => [c.id, n]));
-const save = (over: Partial<Save> = {}): Save => ({ ...newSave(), day: 32, rank: 23, money: 1000, stars: known(), ...over });
+const save = (over: Partial<Save> = {}): Save => ({ ...newSave(), day: 37, rank: 23, money: 1000, stars: known(), ...over });
 const board = (special: string, over: Partial<Save> = {}) => save({ upgrades: ['specials'], recipes: [special], special, ...over });
 
 /** Everyone has been apart from these. */
@@ -56,24 +57,26 @@ function play(s: Save, spoil: (o: Order) => void = () => {}) {
 }
 
 describe('twist nights', () => {
-  it('fall on two of the four nights between festivals, clear of anything new', () => {
-    const news = [BALANCE.party.day, BALANCE.xl.day, ...DRINK_PARTS.map((p) => p.day), ...GUESTS.flatMap((g) => [g.day, g.back])];
-    for (let day = 1; day <= 60; day++) if (twistOn(day)) expect([day, festivalOn(day), news.includes(day)]).toEqual([day, null, false]);
-    expect([7, 9, 11, 13, 17, 19].map((d) => twistOn(d)!.id)).toEqual(TWISTS.map((t) => t.id));
-    for (let block = 1; block < 12; block++) expect([1, 2, 3, 4].filter((i) => twistOn(block * 5 + i))).toHaveLength(2);
-    const order = Array.from({ length: 60 }, (_, i) => twistOn(i + 1)?.id).filter(Boolean);
-    expect(order.every((id, i) => id !== order[i - 1])).toBe(true);
+  it('each come round in the 30 nights, clear of guests', () => {
+    const news = [BALANCE.party.day, BALANCE.xl.day, ...GUESTS.flatMap((g) => [g.day, g.back])];
+    const nights = Array.from({ length: NIGHTS }, (_, i) => i + 1);
+    for (const day of nights) if (twistOn(day)) expect([day, festivalOn(day), news.includes(day)]).toEqual([day, null, false]);
+    expect(nights.filter((d) => twistOn(d)?.id === 'quiet')).toEqual([10, 14, 17, 24, 27]);
+    for (const { id } of [...TWISTS, ...FESTIVALS]) expect(nights.map(nightOf)).toContain(id);
+    for (const day of [31, 36, 60, 85]) expect(nightOf(day)).toBe(nightOf(day - 25));
+    // Never the same thing two nights running.
+    for (let day = 2; day < 90; day++) if (nightOf(day)) expect(nightOf(day)).not.toBe(nightOf(day - 1));
   });
 
   it('change the crowd, the bonuses and what people ask for', () => {
-    const base = crowdFor(save({ day: 32 })).people;
-    const on = (id: string) => { let day = 7; while (twistOn(day)?.id !== id || day < 25) day++; return save({ day }); };
+    const base = crowdFor(save({ day: 37 })).people;
+    const on = (id: string) => { let day = 7; while (twistOn(day)?.id !== id || day < 30) day++; return save({ day }); };
     expect(crowdFor(on('stroll')).people).toBe(base + 2);
     expect(crowdFor(on('quick')).people).toBe(base - 2);
-    expect(crowdFor(on('quiet')).people).toBe(base - 3);
+    expect(crowdFor(on('quiet')).people).toBe(base - 2);
     expect(perksFor(on('stroll')).wait).toBe(1.5);
     expect(perksFor(on('quick'))).toMatchObject({ wait: 0.7, tip: 1.4 });
-    expect(perksFor(on('quiet')).tip).toBeCloseTo(1.6);
+    expect(perksFor(on('quiet'))).toMatchObject({ tip: 1.4, wait: 1.25, points: 1.3 });
     expect(perksFor(on('crispy'))).toMatchObject({ green: 0.75, tip: 1.25 });
     expect(perksFor(on('picky')).points).toBe(1.5);
     expect(play(on('crispy')).shift.orders.every((o) => o.ticket.fry === 'extra')).toBe(true);
@@ -105,13 +108,13 @@ describe('twist nights', () => {
 
 describe('specials', () => {
   it('are shared by a regular who had a great dog, one a night, once you can make it', () => {
-    const s = save({ day: 32, rank: 23, stars: known(5) });
+    const s = save({ day: 37, rank: 23, stars: known(5) });
     const { report } = play(s);
     expect(s.recipes).toEqual([report.recipe]);
     expect(play(save({ stars: known(5) }), (o) => { o.dog.cook = [0, 0]; }).report.recipe).toBeNull();
     expect(play(save({ stars: known(3) })).report.recipe).toBeNull();
     expect([canMake('jun', 4), canMake('jun', 3), canMake('lucia', 14), canMake('lucia', 15)]).toEqual([true, false, false, true]);
-    expect(Object.keys(RECIPES).sort()).toEqual([...everyone.map((c) => c.id), 'stranger'].sort());
+    expect(Object.keys(RECIPES).sort()).toEqual([...everyone.map((c) => c.id), 'founders', 'stranger'].sort());
   });
 
   it('need the board, which is only sold after the first recipe', () => {
@@ -145,15 +148,15 @@ describe('specials', () => {
     expect(withSpecial(base, 'jun')).toEqual({ ...base, green: 1.4 });
     expect(withSpecial(base, 'goh')).toEqual({ ...base, tip: 1.5, points: 2 });
     expect(crowdFor(board('lucia')).people).toBe(crowdFor(board('minji')).people + 1);
-    // On a blackout the bonus is added to the doubled tips, not multiplied.
-    expect(withSpecial(perksFor(save({ day: 40 })), 'minji').tip).toBe(2.5);
+    // The bonus is added to what a hurried night gives, not multiplied.
+    expect(withSpecial(perksFor(save({ day: 40 })), 'minji').tip).toBeCloseTo(1.9);
     const { shift } = play(board('minji'));
     for (const o of shift.orders) expect([o.special, o.perks.tip]).toEqual([o.special, o.special ? 1.5 : 1]);
     expect(shift.orders.filter((o) => o.special).every((o) => o.ticket.batter === 'classic' && o.ticket.top === 'mozzarella')).toBe(true);
   });
 
   it('give double rank points on their own dogs only', () => {
-    const s = board('dae', { rank: 22, points: 0, day: 32 });
+    const s = board('dae', { rank: 22, points: 0, day: 37 });
     const { shift, report } = play(s);
     expect(report.points).toBe(shift.orders.reduce((sum, o) => sum + o.result!.total * (o.special ? 2 : 1), 0));
   });
@@ -173,7 +176,7 @@ describe('drinks', () => {
   };
 
   it('arrive a few parts at a time, with something new in the first one of its day', () => {
-    expect([7, 8, 12, 14, 16, 20, 24, 26].map((d) => [partsOn(d, FLAVORS).length, partsOn(d, TOPS).length])).toEqual([[0, 0], [3, 0], [3, 2], [4, 2], [4, 3], [5, 3], [5, 4], [6, 4]]);
+    expect([7, 8, 12, 14, 17, 22, 25, 28].map((d) => [partsOn(d, FLAVORS).length, partsOn(d, TOPS).length])).toEqual([[0, 0], [3, 0], [3, 2], [4, 2], [4, 3], [5, 3], [5, 4], [6, 4]]);
     for (const { id, day } of DRINK_PARTS) if (day > 12) for (let i = 0; i < 20; i++) expect(planDay(save({ day })).some((v) => v.drink && [v.drink.flavor, v.drink.top].includes(id)), id).toBe(true);
     for (let day = 1; day < 8; day++) expect(planDay(save({ day })).some((v) => v.drink)).toBe(false);
   });
@@ -258,7 +261,7 @@ describe('drinks', () => {
   });
 
   it('must be ready before the order is served', () => {
-    const shift = new Shift(save({ day: 8 }));
+    const shift = new Shift(save({ day: 8 })); shift.started = true;
     let o: Order | undefined;
     while (!(o = shift.orders.find((x) => x.drink))) shift.update(0.5);
     expect(toMake(o)).toBeNull();
@@ -280,21 +283,25 @@ describe('drinks', () => {
 });
 
 describe('two-dog orders', () => {
-  const find = (s: Save) => { for (let i = 0; i < 400; i++) { const shift = new Shift(s); while (shift.toCome) shift.update(5); const o = shift.orders.find((x) => x.party); if (o) return { shift, o }; } throw new Error('none'); };
+  const find = (s: Save) => { for (let i = 0; i < 400; i++) { const shift = new Shift(s); shift.started = true; while (shift.toCome) shift.update(5); const o = shift.orders.find((x) => x.party); if (o) return { shift, o }; } throw new Error('none'); };
 
-  it('come from day 18, at most one a night, and stay away from busy nights', () => {
+  it('come every night once they have been introduced, now and then twice, but never on a hurried one', () => {
     for (let day = 1; day <= 60; day++) for (let i = 0; i < 12; i++) {
-      const n = planDay(save({ day })).filter((v) => v.second && !v.closer);
-      expect(n.length).toBeLessThanOrEqual(day < 18 || festivalOn(day) || twistOn(day)?.id === 'quick' ? 0 : 1);
-      expect(n.every((v) => !v.closer && !v.critic && !v.special)).toBe(true);
-      expect(planDay(save({ day })).filter((v) => v.second).length).toBeLessThanOrEqual(1);
+      const all = planDay(save({ day })).filter((v) => v.second), n = all.filter((v) => !v.closer);
+      const none = day < 19 || twistOn(day)?.id === 'quick';
+      expect(n.length, String(day)).toBeGreaterThanOrEqual(none ? 0 : 1);
+      expect(all.length, String(day)).toBeLessThanOrEqual(none ? 1 : 2);
+      if (none) expect(n).toHaveLength(0);
+      expect(n.every((v) => !v.critic && !v.special && !v.xl)).toBe(true);
     }
-    const nights = Array.from({ length: 600 }, () => planDay(save({ day: 32 })).some((v) => v.second && !v.closer)).filter(Boolean).length / 600;
-    expect(nights).toBeGreaterThan(0.24); expect(nights).toBeLessThan(0.44);
+    // Nobody but him on the night he shows them off.
+    expect(planDay(save({ day: 19, stars: without('pyo') })).filter((v) => v.second).map((v) => v.who.id)).toEqual(['pyo']);
+    const twice = Array.from({ length: 600 }, () => planDay(save({ day: 37 })).filter((v) => v.second && !v.closer).length > 1).filter(Boolean).length / 600;
+    expect(twice).toBeLessThan(0.35);
   });
 
   it('are taken and served together, with one verdict', () => {
-    const { shift, o } = find(save({ day: 18, stars: known(2) }));
+    const { shift, o } = find(save({ day: 19, stars: known(2) }));
     const [a, b] = o.party!;
     expect([a, isLead(a), isLead(b), orderOf(b)]).toEqual([o, true, false, [a, b]]);
     shift.take(a);
@@ -324,31 +331,32 @@ describe('two-dog orders', () => {
   it('may have one special in them, on top of the usual ones', () => {
     let both = 0;
     for (let i = 0; i < 300; i++) {
-      const visits = planDay(board('jun', { day: 18 }));
+      const visits = planDay(board('jun', { day: 19 }));
       if (visits.some((v) => v.second === 'special')) both++;
       expect(visits.filter((v) => v.special)).toHaveLength(3);
     }
     expect(both).toBeGreaterThan(25);
     let found: Order | undefined;
-    while (!found) { const { o } = find(board('minji', { day: 18 })); if (o.party![1].special) found = o; }
+    while (!found) { const { o } = find(board('minji', { day: 19 })); if (o.party![1].special) found = o; }
     expect(found.party!.map((x) => [x.special, x.perks.tip])).toEqual([[false, 1], [true, 1.5]]);
   });
 });
 
 describe('XL dogs', () => {
-  it('come from day 22, now and then, on ordinary orders only', () => {
+  it('come every night once they have been introduced, on ordinary orders only', () => {
     let n = 0;
     for (let day = 1; day <= 60; day++) for (let i = 0; i < 20; i++) {
       const xl = planDay(board('jun', { day })).filter((v) => v.xl);
       expect(xl.every((v) => !v.closer && !v.critic && !v.special && !v.second)).toBe(true);
-      if (day < 22) expect(xl).toHaveLength(0);
-      if (day > 22) n += xl.length;
+      if (day < 21) expect(xl).toHaveLength(0);
+      if (day > 21) { n += xl.length; expect(xl.length, String(day)).toBeGreaterThan(0); }
     }
-    expect(n / (38 * 20)).toBeGreaterThan(0.2); expect(n / (38 * 20)).toBeLessThan(0.9);
+    expect(n / (39 * 20)).toBeLessThan(1.6);
+    expect(planDay(save({ day: 21, stars: without('titan') })).some((v) => v.xl)).toBe(false);
   });
 
   it('need all three fillings in the right order, and tip more', () => {
-    const shift = new Shift(save({ day: 22, stars: without('titan') }));
+    const shift = new Shift(save({ day: 21, stars: without('titan') })); shift.started = true;
     while (shift.toCome) shift.update(5);
     const o = shift.orders.at(-1)!;
     expect([o.who.id, o.closer, o.dog.xl]).toEqual(['titan', true, true]);
@@ -399,16 +407,16 @@ describe('guests', () => {
 
   it('bring what they want every time, and one of them returns with something new to put on it', () => {
     const back = GUESTS.filter((g) => g.back);
-    expect(back.map((g) => [g.id, g.back])).toEqual([['luna', 24]]);
+    expect(back.map((g) => [g.id, g.back])).toEqual([['luna', 25]]);
     for (const g of back) for (let i = 0; i < 30; i++) {
       const visits = planDay(save({ day: g.back }));
       expect(visits.at(-1)!.who.id).toBe(g.id);
       expect(visits.at(-1)!.drink!.top).toBe('whipped_cream');
       expect(visits.slice(0, -1).some((v) => v.drink)).toBe(false);
     }
-    const [o] = play(save({ day: 22, stars: without('titan') })).shift.orders.filter((x) => x.closer);
+    const [o] = play(save({ day: 21, stars: without('titan') })).shift.orders.filter((x) => x.closer);
     expect(o.ticket).toMatchObject({ top: 'sausage', middle: 'cheddar', bottom: 'sausage' });
-    const pair = play(save({ day: 18, stars: without('pyo', 'titan') })).shift.orders.filter((x) => x.closer);
+    const pair = play(save({ day: 19, stars: without('pyo', 'titan') })).shift.orders.filter((x) => x.closer);
     expect(pair.map((x) => [x.who.id, x.ticket.top])).toEqual([['pyo', 'fish_cake'], ['pyo', 'rice_cake']]);
   });
 
@@ -420,10 +428,14 @@ describe('guests', () => {
   });
 
   it('take turns with the other closers, and nobody closes two nights running', () => {
-    const s = save({ day: 6, stars: without(...GUESTS.map((g) => g.id)) });
+    const s = save({ day: 6, stars: without(...GUESTS.map((g) => g.id)), tales: { bribe: { at: 'fair', day: 5 }, band: { at: 'luna', day: 5 }, street: { at: 'saved', day: 5 } } });
     const order: string[] = [];
-    while (s.day <= 70) {
-      const { who } = closerOn(s)!;
+    while (s.day <= 74) {
+      const closer = closerOn(s);
+      // The critic comes instead.
+      expect(!closer, String(s.day)).toBe(festivalOn(s.day) === 'critic');
+      if (!closer) { s.day++; continue; }
+      const { who } = closer;
       order.push(who.id);
       s.stars[who.id] ??= 1; s.closers = [...s.closers.filter((id) => id !== who.id), who.id]; s.day++;
     }
@@ -465,7 +477,7 @@ describe('the stamp book', () => {
 
   it('has a page for everything, and prizes the cats never bring', () => {
     for (const p of PAGES) { expect(new Set(p.entries).size).toBe(p.entries.length); expect(decor(p.prize)).toMatchObject({ page: p.id }); }
-    expect(PAGES.map((p) => p.entries.length)).toEqual([32, 39, 10, 32, 32, 4]);
+    expect(PAGES.map((p) => p.entries.length)).toEqual([32, 39, 9, 33, 32, 9]);
     expect(page('food').entries).not.toContain('plain');
     expect(PLUSHIES.some((id) => decor(id)!.page)).toBe(false);
     expect(DECOR.filter((d) => d.page)).toHaveLength(PAGES.length);
@@ -487,7 +499,7 @@ describe('the stamp book', () => {
 describe('the boards at Build and Finish', () => {
   /** A night with its first customers in, all with a fried dog, and nobody wanting more than one plain order. */
   const night = () => {
-    const shift = new Shift(save({ day: 6 }));
+    const shift = new Shift(save({ day: 6 })); shift.started = true;
     while (shift.orders.length < 4) shift.update(1);
     const orders = shift.orders.slice(0, 4);
     for (const o of orders) { o.stage = 'finish'; o.drink = null; }

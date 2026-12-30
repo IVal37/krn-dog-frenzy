@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/data/balance';
-import { CATS, HELPS, NEONS, STEPS_UP, THINGS } from '../src/data/cats';
+import { CATS, EVERY_CAT, HELPS, NEONS, STEPS_UP, THINGS } from '../src/data/cats';
 import { DECOR, PLUSHIES } from '../src/data/decor';
 import { adopt, canTreat, catsBefore, catsOvernight, cleanName, comfort, feed, fishFor, heartsOf, helpFrom, improve, isFed, mealFor, mend, neonDue, newcomer, nextCat, nextStep, openPresent, pet, presentOf, strayDue, treat } from '../src/logic/cats';
 import { hasBoost, perksFor } from '../src/logic/perks';
@@ -161,9 +161,9 @@ describe('the strays', () => {
   });
 
   it('are all there, each with its own way of helping', () => {
-    expect(new Set(CATS.map((c) => c.help)).size).toBe(Object.keys(HELPS).length);
+    expect(new Set(EVERY_CAT.map((c) => c.help)).size).toBe(Object.keys(HELPS).length);
     expect(CATS.length - 1).toBeLessThanOrEqual(STEPS_UP);
-    for (const c of CATS) expect(new Set(c.names).size).toBe(3);
+    for (const c of EVERY_CAT) expect(new Set(c.names).size).toBe(3);
     for (const { steps } of THINGS) expect(steps).toHaveLength(STEPS_UP + 1);
     expect(DECOR.filter((d) => d.price === undefined && !d.page && !d.story && !PLUSHIES.includes(d.id))).toEqual([]);
     for (let day = 1; day < 40; day++) expect(parseSave(JSON.stringify({ ...on(day), cats: catsBefore(day) }))!.cats).toEqual(catsBefore(day));

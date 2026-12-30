@@ -112,6 +112,18 @@ const PICTURES: Record<Picture, (ctx: Ctx, flash: number, t: number) => Cue | nu
     drawRepair(ctx, 'sign', 100, 76, 0.92, !on);
     return null;
   },
+  // The clock stands still until somebody is seen to.
+  start(ctx, _, t) {
+    const k = t % 4.2, going = k > 1.9, turn = going ? (k - 1.9) * 2.6 : 0;
+    drawCustomer(ctx, customer('minji').look, 62, 156, 0.46, going ? 'happy' : 'calm');
+    ellipse(ctx, 162, 72, 45, 45, INK); ellipse(ctx, 162, 72, 40, 40, going ? CREAM : '#b9b3cf');
+    ctx.save(); ctx.translate(162, 72); ctx.strokeStyle = INK; ctx.lineCap = 'round';
+    for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); ctx.lineWidth = i % 3 === 2 ? 4 : 2; ctx.beginPath(); ctx.moveTo(0, -35); ctx.lineTo(0, -30); ctx.stroke(); }
+    for (const [a, len, wide] of [[turn, 26, 4], [turn / 12 - 1.6, 17, 6]]) { ctx.save(); ctx.rotate(a); ctx.lineWidth = wide; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -len); ctx.stroke(); ctx.restore(); }
+    ctx.restore();
+    if (!going) { ellipse(ctx, 194, 108, 19, 19, INK); drawSymbol(ctx, 'pause', 194, 108, 20, AMBER); }
+    return k > 0.9 && k < 2.3 ? { kind: 'tap', at: at(74, 84) } : null;
+  },
   take(ctx) {
     drawCustomer(ctx, customer('minji').look, 100, 156, 0.52, 'calm');
     return { kind: 'tap', at: at(118, 84) };

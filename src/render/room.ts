@@ -1,16 +1,20 @@
 import type { StallLook } from '../data/decor';
 import type { Stage } from '../data/fixup';
-import { at, form, halo, oval, rod, rr } from './art';
-import { AMBER, CREAM, DISPLAY, ellipse, H, INK, mix, neon, noise, PINK, TEAL, text, W } from './draw';
+import { at, halo, oval, rod, rr } from './art';
+import { AMBER, DISPLAY, ellipse, H, INK, mix, neon, noise, PINK, TEAL, text, W } from './draw';
 import type { Ctx } from './draw';
 import { COUNTER_TOP, drawBuddy, signColor } from './decor';
+import { customer, STRANGER } from '../data/customers';
+import { drawCustomer, heightOf } from './customer';
+import { myLook } from './me';
+import { framedReview, streetFlags, wholePhoto } from './tales';
 import { across, down, glow, mass, shadow, sheet, soften, texture } from './paint';
 
 /**
  * The shop from the inside, painted like the alley behind it. It starts out worn and gets better a state at a time, and
  * whatever has been bought for it can be seen in it. Both views take a while, so they are painted once and kept.
  */
-export interface Room { stage: Stage; has: string[]; look: StallLook; charms: string[]; photo: boolean; /** As it was found, before anybody had swept. */ found?: boolean }
+export interface Room { stage: Stage; has: string[]; look: StallLook; charms: string[]; photo: boolean; /** There are three people in it. */ trio?: boolean; /** The old one is in the frame, in one piece, and the review is up beside it. */ mended?: boolean; review?: boolean; /** The street has its flags up. */ flags?: boolean; /** As it was found, before anybody had swept. */ found?: boolean }
 
 /** The way out to the street, between the two posts. */
 const GAP = { left: 118, right: 898, top: 110 };
@@ -104,24 +108,23 @@ function jar(d: Ctx, x: number, y: number, h: number, color: string): void {
   mass(d, rr(x - 11, y - h, 22, h, 5), mix(color, '#dfe8f6', 0.25), 0.4, () => { d.fillStyle = color; d.fillRect(x - 11, y - h * 0.72, 22, h); d.fillStyle = 'rgba(255,255,255,.4)'; d.fillRect(x - 8, y - h + 4, 3, h - 10); });
   mass(d, rr(x - 10, y - h - 5, 20, 7, 2), '#b98a4c', 0.3);
 }
-/** Whoever had the shop before, and whoever has it now, in front of it. Or only the frame. */
-export function photograph(d: Ctx, x: number, y: number, w: number, h: number, full: boolean): void {
+/** What is in the frame on the wall. The old one stays in the corner once there is a new one. */
+function framed(d: Ctx, x: number, y: number, w: number, h: number, room: Room): void {
+  photograph(d, x, y, w, h, room.photo, room.trio);
+  if (!room.mended) return;
+  if (room.photo) at(d, x + w - 2, y + h + 2, 0.86, 0.12, () => wholePhoto(d));
+  else at(d, x + w / 2, y + h / 2, w / 52, -0.02, () => wholePhoto(d));
+}
+/** Whoever had the shop before, and whoever has it now, in front of it. `trio` has both of the old partners in it. Without `full` it is only the frame. */
+export function photograph(d: Ctx, x: number, y: number, w: number, h: number, full: boolean, trio = false): void {
   mass(d, rr(x - 7, y - 7, w + 14, h + 14, 4), '#c08a3e', 0.7);
   d.fillStyle = full ? down(d, y, y + h, '#8a7ab0', '#e2b890') : '#5a4c5e'; d.fillRect(x, y, w, h);
   if (!full) { d.fillStyle = 'rgba(255,255,255,.12)'; d.fill(new Path2D(`M${x + w * 0.2} ${y}H${x + w * 0.5}L${x + w * 0.2} ${y + h}H${x}V${y + h * 0.7}z`)); return; }
   d.save(); d.beginPath(); d.rect(x, y, w, h); d.clip();
-  const [a, b, foot] = [x + w * 0.32, x + w * 0.7, y + h];
-  for (const [px, c, skin] of [[a, '#6d5a48', '#e8bd98'], [b, PINK, '#f0c9a4']] as const) { mass(d, `M${px - 17} ${foot + 4}C${px - 17} ${foot - 25} ${px + 17} ${foot - 25} ${px + 17} ${foot + 4}z`, c, 0.3); form(d, oval(px, foot - 27, 11, 12), skin, { line: 0.8, unit: 0.25, shade: 0.8, warm: true }); }
-  mass(d, `M${a - 10} ${foot - 27}Q${a} ${foot - 22} ${a + 10} ${foot - 27}Q${a + 10} ${foot - 8} ${a} ${foot - 6}Q${a - 10} ${foot - 8} ${a - 10} ${foot - 27}z`, '#f4f0ee', 0.3);
-  drawHat(d, a, foot - 37, 0.44);
-  mass(d, `M${b - 12} ${foot - 33}Q${b} ${foot - 37} ${b + 12} ${foot - 33}L${b + 9} ${foot - 47}Q${b} ${foot - 51} ${b - 9} ${foot - 47}z`, CREAM, 0.3); rod(d, `M${b - 11} ${foot - 35}Q${b} ${foot - 39} ${b + 11} ${foot - 35}`, PINK, 2);
-  // Both of them beaming, with a corn dog each.
-  for (const px of [a, b]) {
-    for (const s of [-1, 1]) { rod(d, `M${px + s * 4.4 - 2} ${foot - 28}q2-3 4 0`, INK, 1.1); ellipse(d, px + s * 7.2, foot - 25, 1.8, 1.2, 'rgba(255,110,120,.6)'); }
-    if (px === a) { for (const s of [-1, 1]) { d.strokeStyle = '#d8c890'; d.lineWidth = 0.7; d.beginPath(); d.arc(px + s * 4.4, foot - 29, 3.5, 0, 7); d.stroke(); } rod(d, `M${px - 6} ${foot - 22}Q${px - 3} ${foot - 26} ${px} ${foot - 23}Q${px + 3} ${foot - 26} ${px + 6} ${foot - 22}`, '#ffffff', 2.6); }
-    d.fillStyle = '#a02c40'; d.beginPath(); d.arc(px, foot - (px === a ? 20.6 : 23), 2.5, 0, Math.PI); d.fill();
-  }
-  for (const [px, s] of [[a - 17, -0.2], [b + 17, 0.2]] as const) at(d, px, foot - 12, 0.5, s, () => { rod(d, 'M0 0V22', '#e8c890', 3); mass(d, rr(-7, -26, 14, 30, 7), '#d98a2b', 0.4); rod(d, 'M-4-20L4-16L-4-11L4-6L-4-2', '#e0302b', 2.2); });
+  const [a, b, foot] = trio ? [x + w * 0.21, x + w * 0.5, y + h] : [x + w * 0.32, x + w * 0.7, y + h], her = x + w * 0.79;
+  // She is on the other side, in the same sleeves as ever.
+  for (const [who, px] of [[STRANGER.look, a], ...(trio ? [[customer('halmoni').look, her] as const] : []), [myLook(), b]] as const) drawCustomer(d, who, px, foot + 3, Math.min(0.2, 58 / heightOf(who)), 'glad');
+  for (const [px, s] of (trio ? [[a - 14, -0.2], [her + 14, 0.2]] : [[a - 17, -0.2], [b + 17, 0.2]]) as [number, number][]) at(d, px, foot - 12, 0.5, s, () => { rod(d, 'M0 0V22', '#e8c890', 3); mass(d, rr(-7, -26, 14, 30, 7), '#d98a2b', 0.4); rod(d, 'M-4-20L4-16L-4-11L4-6L-4-2', '#e0302b', 2.2); });
   d.restore();
 }
 
@@ -217,7 +220,8 @@ function sideWall(at_: Paint, room: Room): void {
     });
     if (!stage) cobweb(d, 1046, y + 12, 50, 1, 0.5);
   }
-  if (stage > 1) photograph(d, 1096, 128, 92, 66, room.photo);
+  if (stage > 1) framed(d, 1096, 128, 92, 66, room);
+  if (room.review) framedReview(d, 1234, 168, 1);
   if (stage > 2) glow(g, 'M1040 346H1250', PINK, 4);
 }
 
@@ -246,6 +250,7 @@ export function paintFront(ctx: Ctx, room: Room): void {
   d.fillStyle = '#3a2438'; d.fillRect(0, 482, W, H);
   g.clearRect(0, 0, GAP.left, H); g.clearRect(GAP.right, 0, W, H); g.clearRect(0, 0, W, GAP.top);
   if (!stage) { plank(d, 700, 136, 908, 118, 30, '#8f6e58', 3); plank(d, 742, 176, 906, 190, 26, '#7a5c4e', 9); }
+  if (room.flags) streetFlags(d, GAP.left - 6, GAP.right + 6, 178);
   post(both, -6, GAP.left + 6, stage, 100); post(both, GAP.right, 112, stage, 300);
   sideWall(both, room);
   // The edges that turn away from us, and the beam over it all.
@@ -357,7 +362,8 @@ function kitchenWall([d, g]: Paint, room: Room): void {
   if (stage > 2) { glow(g, `M334 ${y + 17}H652`, signColor(look), 4); }
   // The hat was there all along.
   if (stage) drawHat(d, 706, 158, 1.15, stage > 1 ? 0.95 : 0.6); else drawHat(d, 706, 158, 1.15, 0.1);
-  if (stage > 1) photograph(d, 768, 118, 92, 70, room.photo);
+  if (stage > 1) framed(d, 768, 118, 92, 70, room);
+  if (room.review) framedReview(d, 902, 153, 1.04);
   if (has.includes('bell')) { mass(d, oval(706, 118, 13), '#d8323c', 0.5); mass(d, oval(706, 118, 4.5), '#f0c050', 0.3); mass(d, rr(716, 124, 14, 5, 2), '#8a8ea8', 0.3); }
   if (has.includes('baskets')) { halo(g, 744, 118, 18, '190,40,40'); mass(d, rr(735, 118, 18, 8, 2), '#8a8ea8', 0.3); g.fillStyle = '#ff6a5a'; g.beginPath(); g.arc(744, 118, 7, Math.PI, 0); g.fill(); }
   if (has.includes('sign')) { mass(d, rr(214, 128, 100, 42, 8), '#15132e', 0.5); neon(g, '영업중', 264, 150, 27, signColor(look)); }

@@ -12,6 +12,10 @@ const PHRASES = [[0.1, 0.78], [0.88, 1.3], [2.25, 0.95], [3.2, 1.05]];
 export class Sound {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
+  /** Everything that the stall makes goes through here, so that a cutscene can shut it out. Music and the cutscene's own sounds don't. */
+  private stall: GainNode | null = null;
+  private shut = false;
+  private aside = false;
   private loops = new Map<string, GainNode>();
   private shookAt = 0;
   private purredAt = -9;
@@ -35,6 +39,9 @@ export class Sound {
       this.out = this.ctx.createGain();
       this.out.gain.value = this.muted ? 0 : 0.5;
       this.out.connect(this.ctx.destination);
+      this.stall = this.ctx.createGain();
+      this.stall.gain.value = this.shut ? 0 : 1;
+      this.stall.connect(this.out);
       this.hum('sizzle', 4200, 0.6);
       this.hum('pour', 900, 1.4);
       void this.load(sauceUrl).then((x) => { if (x) this.loop('sauce', x); });
@@ -52,6 +59,19 @@ export class Sound {
     if (this.ctx && this.out) this.out.gain.setTargetAtTime(muted ? 0 : 0.5, this.ctx.currentTime, 0.02);
   }
 
+  /** Silences the stall for as long as a cutscene lasts, whatever is ringing or sizzling. Only what goes through `over` can be heard. */
+  shutOut(on: boolean): void {
+    if (this.shut === on) return;
+    this.shut = on;
+    if (this.ctx && this.stall) this.stall.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, on ? 0.03 : 0.12);
+  }
+  /** The cutscene's own sounds. */
+  over(make: () => void): void {
+    this.aside = true;
+    try { make(); } finally { this.aside = false; }
+  }
+  private get to(): GainNode { return (this.aside ? this.out : this.stall)!; }
+
   setMusic(song: Song | null): void {
     this.song = song;
     this.music?.setSong(song);
@@ -61,6 +81,7 @@ export class Sound {
   /** Silent while the page is out of sight. */
   sleep(away: boolean): void {
     if (this.ctx) void (away ? this.ctx.suspend() : this.ctx.resume());
+    this.music?.sleep(away);
   }
 
   private noise(seconds = 1): AudioBufferSourceNode {
@@ -97,7 +118,7 @@ export class Sound {
     src.loop = true;
     const gain = this.ctx!.createGain();
     gain.gain.value = 0;
-    (through ? src.connect(through) : src).connect(gain).connect(this.out!);
+    (through ? src.connect(through) : src).connect(gain).connect(this.stall!);
     src.start();
     this.loops.set(name, gain);
   }
@@ -118,7 +139,7 @@ export class Sound {
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(volume, t + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    osc.connect(gain).connect(this.out);
+    osc.connect(gain).connect(this.to);
     osc.start(t);
     osc.stop(t + length + 0.02);
   }
@@ -133,7 +154,7 @@ export class Sound {
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(volume, t);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    src.connect(filter).connect(gain).connect(this.out);
+    src.connect(filter).connect(gain).connect(this.to);
     src.start(t);
     src.stop(t + length);
   }
@@ -157,7 +178,7 @@ export class Sound {
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(volume, t + swell);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    src.connect(filter).connect(soft).connect(gain).connect(this.out);
+    src.connect(filter).connect(soft).connect(gain).connect(this.to);
     src.start(t, Math.random() * 0.5);
     src.stop(t + length);
   }
@@ -178,7 +199,7 @@ export class Sound {
     gain.gain.linearRampToValueAtTime(0.8, t + 0.05);
     gain.gain.setValueAtTime(0.8, end - 0.12);
     gain.gain.linearRampToValueAtTime(0, end);
-    src.connect(gain).connect(this.out);
+    src.connect(gain).connect(this.to);
     src.start(t, from, length);
   }
 
@@ -190,7 +211,7 @@ export class Sound {
     src.buffer = buffer;
     src.playbackRate.value = rate;
     gain.gain.value = volume;
-    src.connect(gain).connect(this.out);
+    src.connect(gain).connect(this.to);
     src.start();
   }
   /** `voice` is 1 for a big cat, and higher for a smaller one. */
@@ -217,6 +238,12 @@ export class Sound {
   sweep(): void { for (let i = 0; i < 4; i++) this.puff(0.4 + i * 0.32, 0.08, 0.24, i % 2 ? 2100 : 1700, 0.5, 0.2); [1047, 1319, 1568].forEach((f, i) => this.tone(f, 1.7 + i * 0.09, 0.5, 'sine', 0.12)); }
   /** A camera. */
   snap(): void { this.puff(0, 0.005, 0.05, 3000, 0.7, 0.35); this.puff(0.08, 0.005, 0.07, 1800, 0.7, 0.25); [784, 1175].forEach((f, i) => this.tone(f, 0.35 + i * 0.1, 0.5, 'sine', 0.14)); }
+  /** A band counting itself in: three taps, and one big soft chord. */
+  riff(): void { [0, 0.16, 0.32].forEach((at) => this.tone(1300, at, 0.05, 'triangle', 0.14)); [220, 330, 440, 554].forEach((f, i) => this.tone(f, 0.5 + i * 0.012, 1.3, 'triangle', 0.15)); }
+  /** Something very small, trying not to be heard. */
+  sneak(): void { [0.62, 0.8, 0.98].forEach((at, i) => this.tone(340 + i * 40, at, 0.05, 'sine', 0.14)); this.tone(1900, 1.85, 0.14, 'sine', 0.16); this.tone(2650, 1.87, 0.16, 'sine', 0.08); }
+  /** Water coming through a roof, into a bucket. */
+  drip(): void { [0.6, 1.7, 2.8].forEach((at, i) => { this.tone(760 + i * 50, at, 0.09, 'sine', 0.2, 1250); this.tone(420, at + 0.03, 0.22, 'sine', 0.07, 380); }); }
   /** What is in the parcel. */
   boxHum(): void { [196, 247, 294].forEach((f, i) => this.tone(f, i * 0.16, 0.42, 'sine', 0.13)); }
   tap(): void { this.tone(520, 0, 0.05, 'triangle', 0.18); }
@@ -252,7 +279,7 @@ export class Sound {
       gain.gain.linearRampToValueAtTime(0.17, t + 0.005);
       gain.gain.setValueAtTime(0.17, t + 0.1);
       gain.gain.linearRampToValueAtTime(0, t + 0.115);
-      osc.connect(soft).connect(gain).connect(this.out);
+      osc.connect(soft).connect(gain).connect(this.to);
       osc.start(t);
       osc.stop(t + 0.13);
     }

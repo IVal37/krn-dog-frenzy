@@ -28,7 +28,7 @@ export function cutsceneScreen(scene: Cutscene, { scale, calm, room, cut, end }:
     if (n === scene.shots.length - 1) { over = true; forget(); end(); return; }
     t = 0;
     const shot = scene.shots[++n];
-    line.replaceChildren(...(shot.say ? [h('b', {}, shot.by ?? name), h('p', { 'aria-label': shot.say }, ...shot.say.split(' ').flatMap((w, i) => [h('span', { 'aria-hidden': 'true', style: `animation-delay:${0.12 + i * 0.07}s` }, w), ' ']))] : []));
+    line.replaceChildren(...(shot.say ? [h('b', {}, shot.by ?? name), h('p', { 'aria-label': shot.say }, ...shot.say.split(' ').flatMap((w, i) => [h('span', { 'aria-hidden': 'true', style: `animation-delay:${0.12 + i * 0.07}s` }, w), ' ']))] : shot.alt ? [h('p', { class: 'unseen', 'aria-label': shot.alt })] : []));
     cut(shot);
   };
   const el = h('section', { class: 'cutscene', role: 'dialog', 'aria-modal': 'true', 'aria-label': name || 'The old shop' }, canvas, line,
@@ -43,7 +43,7 @@ export function cutsceneScreen(scene: Cutscene, { scale, calm, room, cut, end }:
     if (!over) {
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       const shot = scene.shots[n];
-      if (shot.view === 'both' || shot.view === 'prop' || shot.view === 'face') drawShot(ctx, scene, shot, t, calm);
+      if (['both', 'prop', 'face', 'stage', 'read', 'gift', 'tape', 'two'].includes(shot.view)) drawShot(ctx, scene, shot, t, calm);
       else drawPlace(ctx, shot, t, calm, scale, shot.room ? { from: shot.from && rooms.get(shot.from), to: rooms.get(shot.room)! } : null);
       requestAnimationFrame(frame);
     }

@@ -11,7 +11,7 @@ export const GUIDED: { who: string; ticket: Ticket } = {
 };
 
 export type StepId =
-  | 'take' | 'ticket'
+  | 'start' | 'take' | 'ticket'
   | 'top' | 'bottom' | 'batter' | 'swirl' | 'coating' | 'roll' | 'send'
   | 'drop' | 'cook1' | 'flip' | 'cook2' | 'pull'
   | 'board' | 'sauce' | 'drizzle' | 'plate'
@@ -19,7 +19,7 @@ export type StepId =
 
 /** The little moving pictures that do most of the explaining. They are drawn in `ui/motion.ts`. */
 export type Picture =
-  | 'take' | 'read' | 'juggle' | 'serve'
+  | 'start' | 'take' | 'read' | 'juggle' | 'serve'
   | 'fill' | 'swirl' | 'rub' | 'map'
   | 'drop' | 'bar' | 'again' | 'flip' | 'pull'
   | 'line' | 'shake' | 'dust'
@@ -30,6 +30,7 @@ export type Picture =
 export interface Step { title: string; text?: string; picture?: Picture }
 /** In the order they are taught. The hand on the stage shows how, so the words only say what. */
 export const STEPS: Record<StepId, Step> = {
+  start: { title: 'No rush yet', text: 'The night starts when you take the first order.', picture: 'start' },
   take: { title: 'Tap your customer' },
   ticket: { title: 'Their order', picture: 'read' },
   top: { title: 'Tap the sausage' },
@@ -86,12 +87,12 @@ export const HELP: Record<Exclude<HelpTab, 'scoring'>, { name: string; cards: { 
   order: {
     name: 'Order',
     cards: [
+      { picture: 'start', title: 'Your first order starts the night' },
       { picture: 'take', title: 'Tap to take an order' },
       { picture: 'read', title: 'Each colour is a step' },
       { picture: 'juggle', title: 'Tap a ticket to swap' },
       { picture: 'serve', title: 'It goes straight out' },
-      { picture: 'exact', title: 'Closers want it exact' },
-      { picture: 'double', title: 'And tip double' },
+      { picture: 'double', title: 'Closers want it exact, and tip double' },
     ],
   },
   prep: {

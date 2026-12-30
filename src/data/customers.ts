@@ -48,7 +48,7 @@ export const CUSTOMERS: Customer[] = [
   c('lucia', 'Lucía', { skin: '#c98a5e', face: 'heart', nose: 'long', eyes: 'lashes', lips: 'painted', hair: '#5a2d1a', style: 'curls', fit: 'dress', top: '#f2a03d', trim: '#fff0d0', pattern: 'floral', extras: ['hoops', 'mole'], build: 'slim', temper: 'sunny' },
     ['sausage', 'mozzarella', 'classic', 'panko', 'light', 'sugar', ['ketchup'], ['green_onion']]),
 
-  c('jun', 'Jun', { skin: '#f0c49c', face: 'round', eyes: 'round', brows: 'thick', hair: '#3b2a22', style: 'spiky', fit: 'track', top: '#3aa66a', trim: '#dcffe8', extras: ['plaster', 'freckles'], build: 'small', size: 0.93, grime: 1, temper: 'sunny', means: 'street' },
+  c('jun', 'Teo', { skin: '#f0c49c', face: 'round', eyes: 'round', brows: 'thick', hair: '#3b2a22', style: 'spiky', fit: 'track', top: '#3aa66a', trim: '#dcffe8', extras: ['plaster', 'freckles'], build: 'small', size: 0.93, grime: 1, temper: 'sunny', means: 'street' },
     ['sausage', 'mozzarella', 'classic', 'potato', 'golden', 'sugar', ['ketchup', 'mustard'], ['parmesan']]),
   c('bex', 'Bex', { skin: '#f7d7c0', face: 'heart', nose: 'pointy', eyes: 'lidded', brows: 'thick', lips: 'painted', lipColor: '#5b1c4a', hair: '#ff3d86', style: 'mohawk', fit: 'leather', top: '#2b2b38', trim: '#ff4f9a', extras: ['piercing', 'studs'], build: 'slim', temper: 'grumpy', means: 'street' },
     ['sausage', 'sausage', 'classic', 'panko', 'extra', null, ['wasabi_mayo', 'ketchup'], ['crispy_onion', 'green_onion']]),
@@ -115,8 +115,13 @@ export const CLOSERS: Customer[] = [
 const PARROT: Customer = c('parrot', 'Kimchi the parrot', {}, ['rice_cake', 'cheddar', 'classic', 'cornflakes', 'light', 'sugar', ['nacho_cheese'], ['sesame']]);
 
 /** Used to run the stall. He only comes for his usual, in one of the stories in `stories.ts`. */
+/** What he is called once he has said so. The space keeps it on one line. */
+export const MOON = 'Mr.\u00a0Moon';
 export const STRANGER: Customer = c('stranger', 'Stranger', { skin: '#d9a47c', face: 'long', nose: 'hook', eyes: 'baggy', brows: 'bushy', beard: 'long', hair: '#e9e6ef', style: 'messy', hat: 'bucket', hatColor: '#4f6b57', specs: 'round', fit: 'denim', top: '#5b4a3a', trim: '#d9b06a', extras: ['scarf'], build: 'slim', size: 1.04, age: 2, grime: 1, temper: 'content', means: 'costume' },
   ['mozzarella', 'sausage', 'classic', 'potato', 'golden', 'sugar', ['mustard'], ['parmesan']]);
+
+/** The two who opened the shop, for the dog that is half his and half hers. Nobody orders it but off the board. */
+const FOUNDERS: Customer = c('founders', 'Halmoni Park and her old partner', {}, ['mozzarella', 'rice_cake', 'classic', 'potato', 'golden', 'sugar', ['mustard', 'gochujang'], ['parmesan']]);
 
 /** Visits only on food critic nights. */
 export const CRITIC: Customer = c('critic', 'Critic Oh', { skin: '#f1cfae', face: 'long', nose: 'pointy', eyes: 'lidded', beard: 'handlebar', hair: '#15151d', style: 'slick', hat: 'fedora', hatColor: '#2a2138', fit: 'turtleneck', top: '#4d1f3d', trim: '#ffd36b', extras: ['sparkle', 'chain'], build: 'slim', size: 1.08, age: 1, temper: 'snooty', means: 'rich' },
@@ -124,7 +129,7 @@ export const CRITIC: Customer = c('critic', 'Critic Oh', { skin: '#f1cfae', face
 
 export const STARTERS = ['minji', 'dae', 'lucia'];
 
-const all = new Map([...CUSTOMERS, ...CLOSERS, CRITIC, PARROT, STRANGER].map((x) => [x.id, x]));
+const all = new Map([...CUSTOMERS, ...CLOSERS, CRITIC, PARROT, STRANGER, FOUNDERS].map((x) => [x.id, x]));
 export function customer(id: string): Customer {
   const found = all.get(id);
   if (!found) throw new Error(`Unknown customer: ${id}`);

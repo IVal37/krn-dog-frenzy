@@ -99,7 +99,8 @@ export class Chatter {
   constructor(private shift: Shift, private rng: Rng = Math.random) {}
 
   /** Seconds a line stays up, by how long it takes to read. */
-  static readonly lasts = (text: string): number => BALANCE.chatter.read.base + text.length * BALANCE.chatter.read.letter;
+  /** A silence needs longer than it takes to read. */
+  static readonly lasts = (text: string): number => (text === '…' ? 1.5 : 0) + BALANCE.chatter.read.base + text.length * BALANCE.chatter.read.letter;
 
   get saying(): Saying | null {
     const { talk } = this;

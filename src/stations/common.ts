@@ -166,8 +166,6 @@ export interface BarLook {
   /** How long each side has had, and which one is in the oil. */
   cook: [number, number]; side: 0 | 1;
   level: FryLevel; zones: FryZones;
-  /** With the lights out it only shows what was ordered, and the colour of each side. */
-  dark?: boolean;
   /** Lights the green up, from 0 to 1, to point it out. */
   flash?: number;
   /** Swells the mark for what to do now. */
@@ -200,7 +198,7 @@ function drawPin(ctx: Ctx, r: Rect, x: number, u: number): void {
  * The one thing to watch on a fryer. It runs from left to right: the first side as far as the flip, then the second as
  * far as done. What is filled is the very colour the dog has reached, and the green is where they ordered it.
  */
-export function drawBar(ctx: Ctx, r: Rect, { cook, side: now, level, zones, dark = false, flash, pulse = 0, bare = false, still = false }: BarLook): void {
+export function drawBar(ctx: Ctx, r: Rect, { cook, side: now, level, zones, flash, pulse = 0, bare = false, still = false }: BarLook): void {
   const { target, end } = BALANCE.fry;
   const u = r.h / 24;
   const half = (r.w - 6) / 2;
@@ -214,21 +212,18 @@ export function drawBar(ctx: Ctx, r: Rect, { cook, side: now, level, zones, dark
     const corners = side ? [8 * u, 2 * u, 2 * u, 8 * u] : [2 * u, 8 * u, 8 * u, 2 * u];
     ctx.save();
     ctx.beginPath(); ctx.roundRect(shape.x, shape.y, shape.w, shape.h, corners); ctx.clip();
-    ctx.fillStyle = dark ? cookColor(RAW, cook[side]) : '#2a1f3c'; ctx.fillRect(x, r.y, half, r.h);
-    if (!dark) {
-      const run = ctx.createLinearGradient(x, 0, x + half, 0);
-      for (let i = 0; i <= 12; i++) run.addColorStop(i / 12, cookColor(RAW, (i / 12) * end));
-      ctx.fillStyle = run;
-      // What is still to come is faint, and red where it burns.
-      ctx.globalAlpha = 0.5; ctx.fillRect(x, r.y, half, r.h);
-      const burn = barSpot(r, side, BURNT);
-      ctx.globalAlpha = 0.85; ctx.fillStyle = '#b3213a'; ctx.fillRect(burn, r.y, x + half - burn, r.h);
-      ctx.globalAlpha = 1; ctx.fillStyle = cookColor(RAW, cook[side]); ctx.fillRect(x, r.y, barSpot(r, side, cook[side]) - x, r.h);
-      ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(x, r.y + 3 * u, half, 4 * u);
-    }
+    ctx.fillStyle = '#2a1f3c'; ctx.fillRect(x, r.y, half, r.h);
+    const run = ctx.createLinearGradient(x, 0, x + half, 0);
+    for (let i = 0; i <= 12; i++) run.addColorStop(i / 12, cookColor(RAW, (i / 12) * end));
+    ctx.fillStyle = run;
+    // What is still to come is faint, and red where it burns.
+    ctx.globalAlpha = 0.5; ctx.fillRect(x, r.y, half, r.h);
+    const burn = barSpot(r, side, BURNT);
+    ctx.globalAlpha = 0.85; ctx.fillStyle = '#b3213a'; ctx.fillRect(burn, r.y, x + half - burn, r.h);
+    ctx.globalAlpha = 1; ctx.fillStyle = cookColor(RAW, cook[side]); ctx.fillRect(x, r.y, barSpot(r, side, cook[side]) - x, r.h);
+    ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(x, r.y + 3 * u, half, 4 * u);
     ctx.restore();
   }
-  if (dark) { drawLevels(ctx, r.x + r.w / 2, r.y + r.h / 2, r.h * 4, r.h * 1.5, level); ctx.restore(); return; }
   for (const side of [1, 0] as const) {
     const other = side ? 0 : 1;
     const inOil = side === now;

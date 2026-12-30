@@ -5,22 +5,18 @@ import type { Bests } from '../logic/best';
 import type { RunReport } from '../logic/run';
 import { picture, symbol } from '../render/icons';
 import { h, statBar } from './h';
-import { portrait } from './screens';
+import { newMark, portrait } from './screens';
 
 const plain = (n: number): string => n.toLocaleString('en-US');
 const scored = (mode: Mode, n: number): string => `${plain(n)} ${mode.unit[n === 1 ? 0 : 1]}`;
 
-/** The way into each mode, on the title screen. They stay locked until the player's stall has the `rank` for them. */
-export const modeButtons = (rank: number, bests: Bests, open: (id: ModeId) => void): HTMLElement => h('div', { class: 'row modes', role: 'group', 'aria-label': 'Other ways to play' },
+/** The way into each mode, on the title screen. They stay locked until the player's stall has the `rank` for them, and are marked as new until they have been opened. */
+export const modeButtons = (rank: number, bests: Bests, seen: readonly string[], open: (id: ModeId) => void): HTMLElement => h('div', { class: 'row modes', role: 'group', 'aria-label': 'Other ways to play' },
   ...MODES.map((m) => {
     const ready = isOpen(m.id, rank);
     return h('button', { disabled: !ready, onclick: () => open(m.id) }, picture(ready ? m.picture : 'lock', 42),
-      h('span', {}, h('b', {}, m.name), h('small', {}, !ready ? `Unlocks at rank ${BALANCE.modes[m.id].unlock}` : bests[m.id] ? `Best: ${scored(m, bests[m.id])}` : m.goal)));
+      h('span', {}, h('b', {}, m.name), h('small', {}, !ready ? `Unlocks at rank ${BALANCE.modes[m.id].unlock}` : bests[m.id] ? `Best: ${scored(m, bests[m.id])}` : m.goal)), ready && !bests[m.id] && !seen.includes(`mode:${m.id}`) && newMark());
   }));
-
-/** News of any modes that these new ranks opened. */
-export const modeNotes = (ranks: number[]): HTMLElement[] => MODES.filter((m) => ranks.includes(BALANCE.modes[m.id].unlock)).map((m) =>
-  h('p', { class: 'note' }, picture(m.picture, 34), `${m.name} is unlocked! Play it from the main menu.`));
 
 /** The rules, before a run starts. */
 export function modeScreen(id: ModeId, best: number, on: { start(): void; back(): void }): HTMLElement {

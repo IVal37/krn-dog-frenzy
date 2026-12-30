@@ -64,7 +64,6 @@ export const CHATTER: Chat[] = [
   on('rain', 'wet-socks', 'any', 'any', 'My socks are soaked.', 'Hot food fixes socks.', 'Does it?', 'No, but you stop caring.'),
   on('lantern', 'wish', 'any', 'any', 'Did you make a wish on a lantern?', 'I wished for a shorter line.'),
   on('critic', 'act-natural', 'any', 'any', 'I heard there’s a food critic about.', 'Act natural.', 'This IS how I stand.'),
-  on('blackout', 'dark', 'any', 'any', 'Who turned the lights off?', 'It’s romantic.', 'I’m standing on someone’s foot.', 'Mine.'),
   on('stroll', 'nowhere', 'any', 'any', 'I’ve got nowhere to be tonight.', 'Then you’re right on time.'),
   on('quick', 'four-minutes', 'any', 'any', 'I’ve only got four minutes.', 'Then why are we chatting?'),
   on('craving', 'same-thing', 'any', 'any', 'Is everybody ordering the same thing?', 'I dreamt about it last night.', '…So did I.'),
