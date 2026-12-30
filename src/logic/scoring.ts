@@ -26,15 +26,16 @@ export function falloff(value: number, full: number, zero: number): number {
 
 /** How far from the target a side can be. The score and the bar both use this. */
 export interface FryZones { perfect: number; near: number; zero: number }
-/** `green` widens only the perfect part. */
-export function fryZones(exact: boolean, green = 1): FryZones {
-  const z = exact ? BALANCE.fry.closerZones : BALANCE.fry.zones;
-  return { ...z, perfect: Math.min(z.near, z.perfect * green) };
+/** `green` widens only the perfect part, and so does the thermostat, which is `wide`. */
+export function fryZones(exact: boolean, green = 1, wide = false): FryZones {
+  const { zones, closerZones, widePerfect } = BALANCE.fry;
+  const z = exact ? closerZones : zones;
+  return { ...z, perfect: Math.min(z.near, (wide && !exact ? widePerfect : z.perfect) * green) };
 }
 
-export function fryScore(dog: Dog, level: FryLevel, exact = false, green = 1): number {
+export function fryScore(dog: Dog, level: FryLevel, exact = false, green = 1, wide = false): number {
   const target = BALANCE.fry.target[level];
-  const { perfect, near, zero } = fryZones(exact, green);
+  const { perfect, near, zero } = fryZones(exact, green, wide);
   const { nearScore } = BALANCE.fry;
   const side = (s: number) => {
     const off = Math.abs(s - target);
@@ -142,10 +143,10 @@ export function findMistakes(ticket: Ticket, dog: Dog): Mistake[] {
 
 export function scoreOrder(
   ticket: Ticket, dog: Dog, takeWait: number, fulfilWait: number,
-  opts: { exact?: boolean; perks?: Pick<Perks, 'wait' | 'queue' | 'green'>; weights?: typeof BALANCE.weights; drink?: number | null } = {},
+  opts: { exact?: boolean; perks?: Pick<Perks, 'wait' | 'queue' | 'green' | 'wide'>; weights?: typeof BALANCE.weights; drink?: number | null } = {},
 ): Score {
   const spread = spreadScore(ticket, dog);
-  const fry = fryScore(dog, ticket.fry, opts.exact, opts.perks?.green);
+  const fry = fryScore(dog, ticket.fry, opts.exact, opts.perks?.green, opts.perks?.wide);
   const speed = speedScore(takeWait, fulfilWait, opts.perks?.wait, opts.perks?.queue);
   const mistakes = findMistakes(ticket, dog);
   const w = opts.weights ?? BALANCE.weights;

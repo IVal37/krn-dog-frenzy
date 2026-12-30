@@ -15,7 +15,9 @@ export const BALANCE = {
     part: 5,
     end: 30,
     /** Seconds away from the target, either way: full marks, then nearly right, then raw or burnt. */
-    zones: { perfect: 3.25, near: 6, zero: 11 },
+    zones: { perfect: 2.25, near: 6, zero: 11 },
+    /** Full marks with the thermostat. It does nothing for closers. */
+    widePerfect: 3.25,
     closerZones: { perfect: 1.1, near: 4.5, zero: 9 },
     /** What is left of the score at the edge of nearly right. */
     nearScore: 70,
@@ -29,7 +31,7 @@ export const BALANCE = {
   usedThreshold: 0.06,
   tips: { max: 5, minScore: 50, closer: 2, regular: 1.2 },
   /** Lasting bonuses, each a share on top of normal. Decorations count once for every one owned. */
-  perks: { stools: 0.25, sign: 0.1, awning: 0.03, lights: 0.02, counter: 0.02, closer: 0.05, buddy: 0.04, gift: 0.01 },
+  perks: { stools: 0.25, sign: 0.1, reader: 0.15, awning: 0.03, lights: 0.02, counter: 0.02, closer: 0.05, buddy: 0.04, gift: 0.01 },
   /** One-night boosts. `samples` and `oil` multiply, `jar` adds, `smooth` is per pixel of swirling. */
   boosts: { most: 2, samples: 2, jar: 0.2, oil: 1.5, flyers: 1, smooth: 0.0008 },
   festival: { every: 5, lanternGuests: 2, lanternTip: 0.15, pairGap: 2, criticPoints: 3 },
@@ -72,7 +74,7 @@ export const BALANCE = {
    * good enough. Each opens on the title screen once the player's own stall reaches the rank in `unlock`.
    */
   modes: {
-    day: 4, crowd: 6, upgrades: ['fryer3', 'fryer4', 'bell', 'baskets'],
+    day: 4, crowd: 6, upgrades: ['fryer3', 'fryer4', 'bell', 'baskets', 'thermo'],
     // The counter fills up over the first minute instead of all at once. There is always somebody waiting after that.
     time: { unlock: 5, rank: 10, seconds: 300, gap: 8, pass: 80, weights: { spread: 0.5, fry: 0.5, speed: 0 } },
     /**

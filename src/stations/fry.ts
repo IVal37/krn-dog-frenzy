@@ -63,7 +63,7 @@ export class FryStation implements Station {
     return o && !(this.carry?.o === o && this.carry.moved) ? 0 : 1;
   }
 
-  private zones(o: Order): FryZones { return fryZones(o.exact, o.perks.green); }
+  private zones(o: Order): FryZones { return fryZones(o.exact, o.perks.green, o.perks.wide); }
 
   private rackSpot(i: number): Point { const n = this.app.shift.at('rack').length; return { x: RACK.x + 86, y: RACK.y + 92 + i * Math.min(72, (RACK.h - 132) / Math.max(1, n - 1)) }; }
 

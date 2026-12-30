@@ -451,7 +451,7 @@ export class Shift {
 
   /** Where the green window starts for this order. */
   greenFrom(o: Order): number {
-    return BALANCE.fry.target[o.ticket.fry] - fryZones(o.exact, o.perks.green).perfect;
+    return BALANCE.fry.target[o.ticket.fry] - fryZones(o.exact, o.perks.green, o.perks.wide).perfect;
   }
 
   /** Whether the side in the oil has reached the green, so it wants flipping or taking out. */

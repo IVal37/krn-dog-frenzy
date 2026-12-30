@@ -36,7 +36,7 @@ export function marksFor(o: Order, green: number): Marks {
     batter,
     // Nothing to put on, so it is done along with the batter.
     coating: t.coating === 'plain' ? (dog.coating ? 'wrong' : batter === 1 ? 1 : 0) : layer(t.coating, dog.coating),
-    fry: fried ? (fryScore(dog, t.fry, o.exact, o.perks.green) >= FRIED ? 1 : 'wrong') : Math.min(0.95, side(dog.cook[0]) + side(dog.cook[1])),
+    fry: fried ? (fryScore(dog, t.fry, o.exact, o.perks.green, o.perks.wide) >= FRIED ? 1 : 'wrong') : Math.min(0.95, side(dog.cook[0]) + side(dog.cook[1])),
     finish: t.finish.map((id) => layerDone(dog, id)),
   };
 }

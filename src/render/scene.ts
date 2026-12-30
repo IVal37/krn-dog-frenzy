@@ -38,7 +38,7 @@ function kept(name: string, of: string, scale: number, paint: (ctx: Ctx) => void
 }
 /** What is seen past the counter. Trying on decorations doesn't change it, so it is kept by itself. */
 const front = (r: Room, scale: number): HTMLCanvasElement =>
-  kept('front', [r.stage, r.photo && myVersion(), r.photo, r.trio, r.mended, r.review, r.flags, r.has.filter((id) => id === 'chime' || id === 'stools'), r.stage > 2 && r.look.sign].join(), scale, (c) => paintFront(c, r));
+  kept('front', [r.stage, r.photo && myVersion(), r.photo, r.trio, r.mended, r.review, r.flags, r.has.filter((id) => id === 'chime' || id === 'stools' || id === 'reader'), r.stage > 2 && r.look.sign].join(), scale, (c) => paintFront(c, r));
 
 export function backdrop(ctx: Ctx, name: Place, scale: number, power?: Power): void {
   const { look, charms } = room;

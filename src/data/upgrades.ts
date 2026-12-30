@@ -23,9 +23,11 @@ export const UPGRADES: Upgrade[] = [
   { id: 'steady', name: 'Steady bottle', text: 'Sauce flows evenly even if your hand doesn’t.', price: 20 },
   { id: 'shaker', name: 'Wide shaker', text: 'Each shake covers more of the dog.', price: 20 },
   { id: 'bell', name: 'Fryer alarm', text: 'Beeps and shows a red ! on Fry when a side reaches the green.', price: 25 },
+  { id: 'thermo', name: 'Fryer thermostat', text: 'The green part of the fryer bar is wider, except for closers.', price: 35 },
   { id: 'baskets', name: 'Basket alarm', text: 'Goes with the Fryer alarm. Puts a red ! on the very fryer that needs you.', price: 45, needs: 'bell' },
   { id: 'fryer3', name: 'Third fryer', text: 'Fry three dogs at once.', price: 30 },
-  { id: 'sign', name: 'Neon sign', text: 'All tips are 10% bigger.', price: 60 },
+  { id: 'sign', name: 'Neon sign', text: 'All tips are 10% bigger, for good.', price: 60 },
+  { id: 'reader', name: 'Card reader', text: 'All tips are 15% bigger, for good.', price: 90 },
   { id: 'fryer4', name: 'Fourth fryer', text: 'Fry four dogs at once.', price: 100, needs: 'fryer3' },
   { id: 'specials', name: 'Specials board', text: 'Put a regular’s recipe on the board. At least two customers order it each night, and it brings a bonus.', price: 65, recipe: true },
 ];

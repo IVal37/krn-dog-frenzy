@@ -83,14 +83,19 @@ describe('scoring', () => {
 
   it('handles the edges of the frying window', () => {
     const dog = perfect(ticket);
-    const at = (s: number, closer = false) => {
+    const at = (s: number, closer = false, wide = false) => {
       dog.cook = [s, s];
-      return fryScore(dog, 'golden', closer);
+      return fryScore(dog, 'golden', closer, 1, wide);
     };
     // Golden aims for 20 seconds.
-    expect([at(20), at(23.25), at(16.75)]).toEqual([100, 100, 100]);
-    expect(at(23.4)).toBeLessThan(100);
-    expect(at(24)).toBeCloseTo(91.8, 1);
+    expect([at(20), at(22.25), at(17.75)]).toEqual([100, 100, 100]);
+    expect(at(22.4)).toBeLessThan(100);
+    expect(at(24)).toBeCloseTo(86, 1);
+    // The thermostat gives everybody but the closers more room.
+    expect([at(23.25, false, true), at(16.75, false, true)]).toEqual([100, 100]);
+    expect(at(23.4, false, true)).toBeLessThan(100);
+    expect([at(26, false, true), at(28.5, false, true)]).toEqual([at(26), at(28.5)]);
+    expect(at(22, true, true)).toBe(at(22, true));
     expect([at(26), at(14)]).toEqual([70, 70]);
     expect(at(28.5)).toBeCloseTo(35);
     expect([at(31), at(9), at(0)]).toEqual([0, 0, 0]);
@@ -115,10 +120,11 @@ describe('scoring', () => {
   });
 
   it('gives each level its own part of the bar, with a green window that is wide for everyone but the closers', () => {
-    const { target, part, end, zones } = BALANCE.fry;
+    const { target, part, end, zones, widePerfect } = BALANCE.fry;
     expect([target.golden - target.light, target.extra - target.golden]).toEqual([part, part]);
-    expect(zones.perfect * 2).toBeLessThan(part * 1.5);
-    expect(target.extra + zones.perfect).toBeLessThan(end);
+    expect(widePerfect * 2).toBeLessThan(part * 1.5);
+    expect(target.extra + widePerfect).toBeLessThan(end);
+    expect(zones.perfect).toBeLessThan(widePerfect * 0.75);
     expect(BALANCE.fry.closerZones.perfect * 2).toBeLessThan(zones.perfect);
     const dog = perfect({ ...ticket, fry: 'light' });
     expect(fryScore(dog, 'light')).toBe(100);
@@ -305,7 +311,7 @@ describe('days', () => {
         o.dog.cook = [0, 0];
         expect(shift.sendToFry(o)).toBe(true);
         expect(shift.drop(o, 0)).toBe(true);
-        const target = BALANCE.fry.target[o.ticket.fry];
+        const target = BALANCE.fry.target[o.ticket.fry] * BALANCE.fry.slow;
         for (let t = 0; t < target; t += 0.1) shift.update(0.1);
         shift.flip(o);
         for (let t = 0; t < target; t += 0.1) shift.update(0.1);
@@ -344,6 +350,9 @@ describe('days', () => {
     o.exact = true;
     expect(shift.greenFrom(o)).toBe(BALANCE.fry.target[o.ticket.fry] - BALANCE.fry.closerZones.perfect);
     o.exact = false;
+    // The thermostat brings it sooner.
+    o.perks = { ...o.perks, wide: true };
+    expect(shift.greenFrom(o)).toBe(BALANCE.fry.target[o.ticket.fry] - BALANCE.fry.widePerfect);
     shift.flip(o); expect(shift.due).toBe(false);
     cook(6); expect(shift.due).toBe(true);
     shift.pull(o); expect(shift.due).toBe(false);

@@ -262,6 +262,7 @@ export function paintFront(ctx: Ctx, room: Room): void {
   if (stage) drawHat(d, 58, 424, 1.25, stage > 1 ? 1 : 0.75);
   if (has.includes('chime')) { rod(d, 'M888 112V132', '#e2b04e', 2.4); mass(d, 'M876 156C876 140 880 132 888 132C896 132 900 140 900 156L904 160H872z', '#f0c050', 0.5); ellipse(d, 888, 163, 3.6, 3.6, '#a8701e'); }
   if (has.includes('stools')) for (const [x, c] of [[164, '#e0486a'], [840, '#35b6c4']] as const) { for (const o of [0, 7, 14]) mass(d, `M${x - 21} ${424 - o}H${x + 21}L${x + 24} ${431 - o}H${x - 24}z`, mix(c, '#ffffff', o / 40), 0.5); for (const o of [-17, 17]) mass(d, `M${x + o - 4} 430h8l${o / 5} 50h-8z`, mix(c, INK, 0.2), 0.4); }
+  if (has.includes('reader')) { mass(d, 'M935 482L941 462H965L971 482z', '#4a50a0', 0.4); mass(d, rr(933, 418, 40, 52, 6), '#6a70c8', 0.5); halo(g, 953, 434, 26, '80,255,170'); d.fillStyle = g.fillStyle = '#7dffb0'; d.fillRect(939, 425, 28, 17); g.globalAlpha = 0.6; g.fillRect(939, 425, 28, 17); g.globalAlpha = 1; for (const c of both) text(c, '$', 953, 434, 15, '#0f3d22', { weight: 700 }); for (let i = 0; i < 6; i++) { d.fillStyle = i === 5 ? '#2fbf71' : '#f4ead8'; d.fillRect(939 + (i % 3) * 10, 448 + Math.floor(i / 3) * 8, 7, 5); } }
   if (stage > 1) for (const x of [140, 868]) plant(d, x, 480, 1.1, x, stage > 3 ? '#e2b04e' : '#c46a4a');
   texture(d, 0, 0, W, 482, stage ? 0.2 : 0.34, 1);
   if (!stage) { d.save(); d.globalCompositeOperation = 'saturation'; d.globalAlpha = 0.35; d.fillStyle = '#808080'; d.fillRect(0, 0, W, 482); d.restore(); cobweb(d, GAP.left, GAP.top, 78, 1); cobweb(d, GAP.right, GAP.top, 62, -1); }
@@ -365,6 +366,7 @@ function kitchenWall([d, g]: Paint, room: Room): void {
   if (stage > 1) framed(d, 768, 118, 92, 70, room);
   if (room.review) framedReview(d, 902, 153, 1.04);
   if (has.includes('bell')) { mass(d, oval(706, 118, 13), '#d8323c', 0.5); mass(d, oval(706, 118, 4.5), '#f0c050', 0.3); mass(d, rr(716, 124, 14, 5, 2), '#8a8ea8', 0.3); }
+  if (has.includes('thermo')) { mass(d, oval(674, 124, 14), '#a8aec4', 0.4); ellipse(d, 674, 124, 10.5, 10.5, '#fff2d8'); d.lineWidth = 4; for (const [a, b, c] of [[-3, -2.3, '#ffb84d'], [-2.3, -0.8, '#2fbf71'], [-0.8, -0.1, '#e0402e']] as const) { d.strokeStyle = c; d.beginPath(); d.arc(674, 126, 7.5, a, b); d.stroke(); } rod(d, 'M674 127L673 118', INK, 2); }
   if (has.includes('baskets')) { halo(g, 744, 118, 18, '190,40,40'); mass(d, rr(735, 118, 18, 8, 2), '#8a8ea8', 0.3); g.fillStyle = '#ff6a5a'; g.beginPath(); g.arc(744, 118, 7, Math.PI, 0); g.fill(); }
   if (has.includes('sign')) { mass(d, rr(214, 128, 100, 42, 8), '#15132e', 0.5); neon(g, '영업중', 264, 150, 27, signColor(look)); }
   if (has.includes('specials')) { mass(d, rr(884, 110, 104, 84, 4), '#a8683a', 0.7); d.fillStyle = '#2a3a3c'; d.fillRect(892, 118, 88, 68); for (let i = 0; i < 4; i++) rod(d, `M${902} ${146 + i * 10}h${40 + noise(i + 5) * 26}`, ['#f0e8d8', '#ffb0c8', '#a8f0e0', '#ffe08a'][i], 2.4); text(d, '★', 936, 131, 15, AMBER); }

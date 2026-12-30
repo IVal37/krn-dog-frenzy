@@ -19,7 +19,7 @@ import { isFresh } from '../src/logic/book';
 import { closeDay, closerOn, crowdFor, planDay, Shift } from '../src/logic/shift';
 
 const save = (over: Partial<Save> = {}): Save => ({ ...newSave(), day: 6, rank: 6, money: 1000, ...over });
-const PLAIN = { wait: 1, queue: 1, tip: 1, closerTip: 1, points: 1, green: 1, smooth: false };
+const PLAIN = { wait: 1, queue: 1, tip: 1, closerTip: 1, points: 1, green: 1, wide: false, smooth: false };
 
 /** Serves everyone at once with a dog that scores whatever it scores. */
 function finishDay(s: Save, set: (o: Shift['orders'][number]) => void = () => {}) {
@@ -41,6 +41,9 @@ describe('perks', () => {
     const only = (over: Partial<Save>) => perksFor(save(over));
     expect(only({ upgrades: ['stools'] })).toEqual({ ...PLAIN, wait: 1.25 });
     expect(only({ upgrades: ['sign'] })).toEqual({ ...PLAIN, tip: 1.1 });
+    expect(only({ upgrades: ['reader'] })).toEqual({ ...PLAIN, tip: 1.15 });
+    expect(only({ upgrades: ['sign', 'reader'] }).tip).toBeCloseTo(1.25);
+    expect(only({ upgrades: ['thermo'] })).toEqual({ ...PLAIN, wide: true });
     expect(only({ decor: ['awning_pink'] })).toEqual({ ...PLAIN, wait: 1.03 });
     expect(only({ decor: ['lights_star'] })).toEqual({ ...PLAIN, tip: 1.02 });
     expect(only({ decor: ['counter_marble'] })).toEqual({ ...PLAIN, points: 1.02 });
@@ -63,13 +66,13 @@ describe('perks', () => {
   });
 
   it('stay reasonable all together', () => {
-    const p = perksFor(save({ day: 20, decor: DECOR.map((d) => d.id), gifts: Object.keys(GIFTS), upgrades: ['stools', 'sign'], boosts: ['jar', 'oil'] }));
+    const p = perksFor(save({ day: 20, decor: DECOR.map((d) => d.id), gifts: Object.keys(GIFTS), upgrades: ['stools', 'sign', 'reader', 'thermo'], boosts: ['jar', 'oil'] }));
     expect(p.wait).toBeCloseTo(1.37);
-    expect(p.tip).toBeCloseTo(1.84);
+    expect(p.tip).toBeCloseTo(1.99);
     expect(p.green).toBeCloseTo(1.92);
     const dog = newDog();
     dog.cook = [20 + 2.5 * 1.86, 20];
-    expect(fryScore(dog, 'golden', false, p.green)).toBeCloseTo(100);
+    expect(fryScore(dog, 'golden', false, p.green, p.wide)).toBeCloseTo(100);
     expect(fryScore(dog, 'golden')).toBeLessThan(100);
   });
 

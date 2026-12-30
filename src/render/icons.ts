@@ -155,6 +155,20 @@ const PICTURES = {
     ctx.translate(-1, 2); basket(ctx, () => cornDog(ctx, -8, -8, 0.7, 1.75));
     form(ctx, oval(15, -14, 11), ALERT); text(ctx, '!', 15, -13.4, 18, '#ffffff', { weight: 700 });
   },
+  thermo(ctx) {
+    form(ctx, oval(0, 0, 21.5), STEEL); form(ctx, oval(0, 0, 16.5), CREAM, { line: 1.4 });
+    // The green is wide, and the needle is in it.
+    for (const [a, b, c] of [[-3.35, -2.7, AMBER], [-2.7, -0.44, '#2fbf71'], [-0.44, 0.21, ALERT]] as const) { ctx.beginPath(); ctx.arc(0, 3, 11.5, a, b); ctx.strokeStyle = c; ctx.lineWidth = 6; ctx.stroke(); }
+    rod(ctx, 'M0 5L-1-4', INK, 2.6); form(ctx, oval(0, 5, 3.6), PINK, { line: 1.3 });
+    shine(ctx, 'M-17-7Q-13-15-5-18', 2.2);
+  },
+  reader(ctx) {
+    at(ctx, 5, -11, 1, 0.12, () => { form(ctx, rr(-12, -12, 24, 20, 3), '#8b5cf6'); ctx.fillStyle = '#2a1f5c'; ctx.fillRect(-11, -7, 22, 4.5); });
+    form(ctx, rr(-16, -8, 30, 31, 5), '#3a3f78'); form(ctx, rr(-12, -4, 22, 11, 2), '#7dffb0', { line: 1.3 });
+    text(ctx, '$', -1, 2, 11, '#14532d', { weight: 700 });
+    for (let i = 0; i < 6; i++) form(ctx, rr(-11.5 + (i % 3) * 7.6, 11 + Math.floor(i / 3) * 5.6, 5.6, 3.8, 1.2), i === 5 ? '#2fbf71' : CREAM, { line: 0.9 });
+    shine(ctx, 'M-13.5-3V10', 1.4, 0.5);
+  },
   fryer3(ctx) { ctx.translate(-1, 2); basket(ctx, () => cornDog(ctx, -8, -8, 0.7, 1.75)); badge(ctx, '3'); },
   fryer4(ctx) { ctx.translate(-1, 2); basket(ctx, () => cornDog(ctx, -8, -8, 0.7, 1.75)); badge(ctx, '4'); },
   sign(ctx) {
