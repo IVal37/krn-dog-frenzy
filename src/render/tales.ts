@@ -1,5 +1,6 @@
 import { customer } from '../data/customers';
 import { at, form, halo, oval, rod, rr, shine } from './art';
+import { drawCat } from './cats';
 import { drawCustomer } from './customer';
 import { AMBER, box, CREAM, DISPLAY, ellipse, H, INK, neon, noise, PINK, TEAL, text, W } from './draw';
 import type { Ctx } from './draw';
@@ -208,11 +209,11 @@ export function clue(ctx: Ctx, n: number, seen: boolean): void {
     for (const [x, y] of [[60, 52], [69, 60], [77, 51], [87, 58]]) { ctx.fillStyle = 'rgba(20,10,40,.85)'; ctx.fill(oval(x, y, 2.9, 2.3)); for (const d of [-2.8, 0, 2.8]) ctx.fill(oval(x + d, y - 3.7 + Math.abs(d) * 0.3, 1, 1.2)); }
     at(ctx, 80, 29, 0.9, -0.4, () => { rod(ctx, 'M-11 0H8M-6-4V4M-1-5V5M4-4V4', '#f4f0ff', 1.7); form(ctx, 'M8-4L15 0L8 4z', '#f4f0ff', { line: 0.8 }); rod(ctx, 'M-11 0L-15-4M-11 0L-15 4', '#f4f0ff', 1.7); });
   } else {
-    // Gone round the corner, all but the tail.
-    at(ctx, 20, 44, 0.78, -0.12, () => tipJar(ctx, 0.12));
-    const tail = 'M100 52C78 56 64 46 66 30C67 20 74 16 79 19';
-    rod(ctx, tail, '#7d6cd0', 9.5, INK); ctx.save(); ctx.setLineDash([5, 8]); ctx.lineCap = 'butt'; ctx.strokeStyle = '#231a4e'; ctx.lineWidth = 9.5; ctx.stroke(new Path2D(tail)); ctx.restore();
-    coins(ctx, [[54, 60, 0], [64, 63, 0.4], [51, 30, 1]]);
+    // Caught in the flash, with a paw in the jar.
+    const f = ctx.createRadialGradient(60, 30, 4, 60, 34, 46); f.addColorStop(0, 'rgba(255,244,206,.85)'); f.addColorStop(1, 'rgba(255,244,206,0)'); ctx.fillStyle = f; ctx.fillRect(0, 0, 96, 72);
+    at(ctx, 21, 47, 0.78, -0.1, () => tipJar(ctx, 0.2));
+    drawCat(ctx, 'bandit', 62, 66, 'play', 0.5, { scale: 0.58, flip: true, face: 'wide', shadow: false });
+    coins(ctx, [[40, 60, 0], [33, 24, 0.9], [88, 62, 0.4]]);
   }
   ctx.restore();
 }

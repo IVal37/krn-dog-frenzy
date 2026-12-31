@@ -6,15 +6,15 @@ export const FLAVORS: DrinkPart[] = [
   { id: 'banana_milk', kind: 'flavor', name: 'Banana milk', short: 'Banana', color: '#ffdc4a', day: 8 },
   { id: 'strawberry_milk', kind: 'flavor', name: 'Strawberry milk', short: 'Strawberry', color: '#ff86ab', day: 8 },
   { id: 'milk_tea', kind: 'flavor', name: 'Milk tea', short: 'Milk tea', color: '#c08a55', day: 8 },
-  { id: 'matcha', kind: 'flavor', name: 'Matcha', short: 'Matcha', color: '#7cbc3f', day: 14 },
-  { id: 'taro', kind: 'flavor', name: 'Taro milk', short: 'Taro', color: '#a878dc', day: 22 },
+  { id: 'matcha', kind: 'flavor', name: 'Matcha', short: 'Matcha', color: '#7cbc3f', day: 15 },
+  { id: 'taro', kind: 'flavor', name: 'Taro milk', short: 'Taro', color: '#a878dc', day: 21 },
   { id: 'blue_soda', kind: 'flavor', name: 'Blue lemon soda', short: 'Blue soda', color: '#35a9f2', day: 28 },
 ];
 /** And each of these a shape of its own. */
 export const TOPS: DrinkPart[] = [
-  { id: 'boba', kind: 'top', name: 'Boba pearls', short: 'Boba', color: '#3d1f17', day: 12 },
-  { id: 'rainbow_jelly', kind: 'top', name: 'Rainbow jelly', short: 'Jelly', color: '#3fc46a', day: 12 },
-  { id: 'star_jelly', kind: 'top', name: 'Star jelly', short: 'Stars', color: '#ffc91f', day: 17 },
+  { id: 'boba', kind: 'top', name: 'Boba pearls', short: 'Boba', color: '#3d1f17', day: 18 },
+  { id: 'rainbow_jelly', kind: 'top', name: 'Rainbow jelly', short: 'Jelly', color: '#3fc46a', day: 18 },
+  { id: 'star_jelly', kind: 'top', name: 'Star jelly', short: 'Stars', color: '#ffc91f', day: 23 },
   { id: 'whipped_cream', kind: 'top', name: 'Whipped cream', short: 'Cream', color: '#fffaf2', day: 25 },
 ];
 export const DRINK_PARTS = [...FLAVORS, ...TOPS];

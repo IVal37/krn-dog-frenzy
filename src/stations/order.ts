@@ -7,7 +7,7 @@ import type { Order, Shift } from '../logic/shift';
 import { drinkLines } from '../data/drinks';
 import { fillingsOn } from '../logic/tickets';
 import { at } from '../render/art';
-import { AMBER, box, clamp, CREAM, DISPLAY, ease, ellipse, INK, mix, PINK, TEAL, text } from '../render/draw';
+import { AMBER, box, clamp, CREAM, DISPLAY, ease, ellipse, INK, inside, mix, PINK, TEAL, text } from '../render/draw';
 import type { Ctx, Point, Rect } from '../render/draw';
 import { BALANCE } from '../data/balance';
 import { drawBubble, placeBubble, rowsOf } from '../render/bubble';
@@ -30,7 +30,7 @@ import { drawLevels } from './common';
 import { Caller, PUT_DOWN } from './caller';
 import { drawNapkin } from './napkin';
 import { customer } from '../data/customers';
-import { PARTS, REVIEW, STRANGER, USUAL } from '../data/stories';
+import { CAPTIONS, PARTS, REVIEW, STRANGER, USUAL } from '../data/stories';
 import type { KeepsakeId } from '../data/stories';
 import type { CutsceneId } from '../data/cutscenes';
 import { hummer, playsTonight, teaTonight } from '../logic/tale';
@@ -56,6 +56,9 @@ const SIGN = 0.7;
 
 /** What stands on the counter: a dog on its plate, or a finished drink. */
 interface Placed { o: Order; drink: Made | null; at: Point }
+
+/** Where a photo of the thief goes to be looked at properly, over the strip that it came from. */
+const LARGE: Rect = { x: 362, y: 134, w: 452, h: 384 };
 
 export class OrderStation implements Station {
   private spots = new Map<number, number>();
@@ -95,6 +98,10 @@ export class OrderStation implements Station {
   /** What a story has left on the counter, where each thing is now, and the one the player has picked up to look at. */
   private kept = new Map<KeepsakeId, Point>();
   private lifted: KeepsakeId | null = null;
+  /** Photos of the thief: the one that the mouse is over, one that was tapped and stays up, and one that was just put away while the mouse is still over it. */
+  private over: number | null = null;
+  private pinned: number | null = null;
+  private away: number | null = null;
   /** Something on its way to a customer. */
   /** Whoever has something to tell, and how long until they do. */
   private telling: { o: Order; in: number } | null = null;
@@ -107,7 +114,7 @@ export class OrderStation implements Station {
 
   constructor(private app: App) {}
 
-  enter(): void { this.chatter?.again(); this.lifted = null; }
+  enter(): void { this.chatter?.again(); this.lifted = this.pinned = this.over = null; }
 
   // What a story leaves on the counter
 
@@ -118,6 +125,7 @@ export class OrderStation implements Station {
 
   /** Picks something up, puts it down again, or gives it to whoever was tapped. */
   private keepsake(p: Point): boolean {
+    if (this.lookCloser(p)) return true;
     const hit = this.items.find((id) => { const at = this.kept.get(id); return at && Math.abs(p.x - at.x) < 50 && Math.abs(p.y - at.y) < 48; });
     const { lifted, app } = this;
     if (hit) {
@@ -217,6 +225,7 @@ export class OrderStation implements Station {
       drawKeepsake(ctx, given.id, given.from.x + (to - given.from.x) * k, given.from.y + (400 - given.from.y) * k - Math.sin(k * Math.PI) * 60, 1.12 - k * 0.5);
     }
     if (this.lifted) this.look(ctx, this.lifted);
+    if (this.enlarged !== null) this.drawLarge(ctx, this.enlarged);
   }
 
   private panel(id: KeepsakeId, at: Point): Rect { const w = id === 'napkin' ? 420 : 372; return { x: at.x - 72 - w, y: 536, w, h: 112 }; }
@@ -242,7 +251,41 @@ export class OrderStation implements Station {
     text(ctx, 'O.', r.x + r.w - 26, mid + 30, 24, '#3f55c8', { font: DISPLAY, weight: 400 });
   }
   /** Every photo so far, and room for the rest. */
-  private lookThief(ctx: Ctx, r: Rect): void { for (const n of [0, 1, 2]) at(ctx, r.x + 22 + n * 117, r.y + 11, 0.95, 0, () => clue(ctx, n, n < this.app.shift.tale!.photos)); }
+  private lookThief(ctx: Ctx, r: Rect): void {
+    const { photos } = this.app.shift.tale!, big = this.enlarged;
+    for (const n of [0, 1, 2]) {
+      const seen = n < photos, x = r.x + 22 + n * 117, y = r.y + 11;
+      if (n === big) box(ctx, { x: x - 9, y: y - 9, w: 110, h: 95 }, 6, AMBER);
+      at(ctx, x, y, 0.95, 0, () => clue(ctx, n, seen));
+      // It can be looked at more closely.
+      if (seen) { ellipse(ctx, x + 85, y + 64, 11.5, 11.5, INK); ctx.strokeStyle = AMBER; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(x + 83.5, y + 62.5, 4.6, 0, 7); ctx.moveTo(x + 87, y + 66); ctx.lineTo(x + 91, y + 70); ctx.stroke(); }
+    }
+  }
+  /** Which photo is under `p`, if they are out. */
+  private photoAt(p: Point): number | null {
+    const spot = this.lifted === 'thief' && this.kept.get('thief');
+    if (!spot) return null;
+    const r = this.panel('thief', spot), n = Math.floor((p.x - r.x - 12) / 117);
+    return p.y > r.y && p.y < r.y + r.h - 22 && n >= 0 && n < this.app.shift.tale!.photos && p.x < r.x + 12 + n * 117 + 112 ? n : null;
+  }
+  /** The one that is shown large. */
+  private get enlarged(): number | null { return this.lifted !== 'thief' ? null : this.pinned ?? (this.over === this.away ? null : this.over); }
+  /** A tap on a photo keeps it up, and another, or one on the large one, puts it away. */
+  private lookCloser(p: Point): boolean {
+    const n = this.photoAt(p), up = this.pinned;
+    this.pinned = null;
+    // A tap on the strip itself, such as on a photo that hasn't been taken yet, doesn't put the jar down.
+    if (n === null) { const spot = this.lifted === 'thief' && this.kept.get('thief'); return (up !== null && inside(p, LARGE)) || (!!spot && inside(p, this.panel('thief', spot))); }
+    if (n === up) this.away = n; else { this.pinned = n; this.away = null; }
+    this.app.sound.tap();
+    return true;
+  }
+  private drawLarge(ctx: Ctx, n: number): void {
+    ctx.save(); ctx.shadowColor = 'rgba(8,4,30,.7)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 12; box(ctx, LARGE, 8, '#fffaf0'); ctx.restore();
+    const s = LARGE.w / 106;
+    at(ctx, LARGE.x + 5 * s, LARGE.y + 5 * s, s, 0, () => clue(ctx, n, true));
+    text(ctx, CAPTIONS[n], LARGE.x + LARGE.w / 2, LARGE.y + 83.6 * s, 27, INK, { font: DISPLAY, weight: 400 });
+  }
   /** Who is in the band, and what they are still missing. */
   private lookBand(ctx: Ctx, r: Rect, mid: number): void {
     const { band, sought } = this.app.shift.tale!;
@@ -407,7 +450,7 @@ export class OrderStation implements Station {
     }
   }
 
-  move(): void {}
+  move(p: Point): void { this.over = this.photoAt(p); if (this.over !== this.away) this.away = null; }
   up(): void {}
 
   /** Sticks already in the tin, counting those from anyone who left while you were elsewhere. */

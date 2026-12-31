@@ -4,6 +4,7 @@ import type { Stage } from '../data/fixup';
 import { UPGRADES } from '../data/upgrades';
 import type { Room } from '../render/room';
 import type { Save } from './save';
+import { tooSoon } from './progress';
 import { ALL_THREE, hasReview, reunited, streetSaved } from './tale';
 import { NIGHTS } from '../data/calendar';
 
@@ -31,7 +32,7 @@ export const roomOf = (save: Save): Room => ({ stage: stageOf(save), has: [...sa
 
 /** Buys what it takes to be in some state, cheapest first, for looking at it in development. */
 export function fixTo(save: Save, stage: Stage): void {
-  const all = [...UPGRADES.filter((u) => !u.recipe).map((u) => ({ id: u.id as string, price: u.price, to: save.upgrades })), ...DECOR.filter((d) => d.price).map((d) => ({ id: d.id, price: d.price!, to: save.decor }))].sort((a, b) => a.price - b.price);
+  const all = [...UPGRADES.filter((u) => !u.recipe && !tooSoon(save, u)).map((u) => ({ id: u.id as string, price: u.price, to: save.upgrades })), ...DECOR.filter((d) => d.price).map((d) => ({ id: d.id, price: d.price!, to: save.decor }))].sort((a, b) => a.price - b.price);
   for (const { id, to } of all) if (fixesOf(save) < STAGES[stage].fixes && !to.includes(id)) to.push(id);
   for (const id of save.decor) { const { spot } = decor(id)!; if (stage) save.wearing[spot] ??= id; }
 }

@@ -54,13 +54,15 @@ export const pay = (save: Save, price: number): boolean => {
 };
 
 /** Some things only turn up once they are of use. */
-export const onSale = (save: Save, u: Upgrade): boolean => (!u.recipe || save.recipes.length > 0) && save.day >= (u.day ?? 0);
+export const onSale = (save: Save, u: Upgrade): boolean => !u.recipe || save.recipes.length > 0;
+/** And others are there from the start, but can't be bought yet. */
+export const tooSoon = (save: Save, u: Upgrade): boolean => !!u.after && !(u.after in save.stars);
 
 export function buy(save: Save, id: string): boolean {
   const u = UPGRADES.find((x) => x.id === id);
   if (!u || save.upgrades.includes(id)) return false;
   if (u.needs && !save.upgrades.includes(u.needs)) return false;
-  if (!onSale(save, u)) return false;
+  if (!onSale(save, u) || tooSoon(save, u)) return false;
   if (!pay(save, u.price)) return false;
   save.upgrades.push(id);
   return true;

@@ -1,3 +1,4 @@
+import { customer } from '../data/customers';
 import type { Shot } from '../data/cutscenes';
 import { at, halo, oval, rod, rr } from '../render/art';
 import { clamp, DISPLAY, ellipse, H, INK, mix, noise, text, W } from '../render/draw';
@@ -5,7 +6,9 @@ import type { Ctx } from '../render/draw';
 import { drawKeepsake } from '../render/keepsake';
 import { across, down, mass, shadow, sheet, soften, texture } from '../render/paint';
 import { drawCat, drawHeart } from '../render/cats';
+import { drawCustomer } from '../render/customer';
 import { drawHat, photograph } from '../render/room';
+import { COUNTER_Y } from '../render/scene';
 import { coins, tipJar } from '../render/tales';
 import { drawKeys } from './keys';
 import { drawThen } from './then';
@@ -207,6 +210,16 @@ function emptyFrame(ctx: Ctx, t: number, calm: boolean, scale: number, behind: H
   dust(ctx, t, calm);
 }
 
+/** Everybody who loves it here, along the counter, each hopping in their own time. */
+function regulars(ctx: Ctx, t: number, calm: boolean): void {
+  ctx.save(); ctx.beginPath(); ctx.rect(-40, -40, W + 80, COUNTER_Y + 40); ctx.clip();
+  ['minji', 'gus', 'lucia', 'omar'].forEach((id, i) => {
+    const k = calm ? 1 : out((t - 0.1 - i * 0.12) / 0.35), hop = calm ? 0 : Math.abs(Math.sin(t * 4.6 + i * 1.1)) * 12;
+    drawCustomer(ctx, customer(id).look, 452 + i * 142, COUNTER_Y + 6 + (1 - k) * 260 - hop * k, 0.98, i % 2 ? 'happy' : 'glad', !calm && (t + i * 0.7) % 2.8 < 0.12);
+  });
+  ctx.restore();
+}
+
 /** Draws a shot with nobody in it. */
 export function drawPlace(ctx: Ctx, shot: Shot, t: number, calm: boolean, scale: number, rooms: Rooms | null): void {
   ctx.save();
@@ -220,6 +233,7 @@ export function drawPlace(ctx: Ctx, shot: Shot, t: number, calm: boolean, scale:
   else if (shot.view === 'frame') emptyFrame(ctx, t, calm, scale, rooms!.to);
   else if (shot.view === 'photo') photo(ctx, t, calm, rooms!.to);
   else room(ctx, t, rooms!, !!shot.mend, calm);
+  if (shot.crowd) regulars(ctx, t, calm);
   if (shot.you) drawMe(ctx, shot, t, calm);
   ctx.restore();
 }

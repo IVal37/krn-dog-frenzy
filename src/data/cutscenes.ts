@@ -6,21 +6,24 @@ import { TAPES, track } from './tracks';
 import type { TrackId } from './tracks';
 import { REVIEW } from './stories';
 
-/** The napkin being drawn, a busy night, the sign going up, when it got too much for him, the critic who left without a word, the last night, the years after it, and the night that somebody new got his envelope. */
-export type Moment = 'sketch' | 'busy' | 'sign' | 'tired' | 'critic' | 'leaving' | 'watching' | 'chosen';
+/** The napkin being drawn, a busy night, the sign going up, when it got too much for him, the critic who left without a word, the last night, the years after it, and the night that somebody new got his envelope.
+ * The last three are of the street: its lights going out, the tower that could stand there, and all of the lights on again. */
+export type Moment = 'sketch' | 'busy' | 'sign' | 'tired' | 'critic' | 'leaving' | 'watching' | 'chosen' | 'fading' | 'tower';
 /** A state of the shop for a shot of it: as it was found, as it is once swept, as it was before the last repair, and as it is now. */
 export type RoomId = 'found' | 'worn' | 'before' | 'now';
 
 /**
  * One cut of a cutscene. Some have nobody in them: `door` is an envelope coming under it, `shut` is the old shutter being
  * unlocked, `room` is the shop, `photo` is a picture being taken, `jar` is the tip jar late at night,
- * and `caught` is whoever was at it. `frame` is the empty frame on the wall, and `read` is the letter, close enough to read. `gift` is a customer sliding a tape over the counter, and `tape` is the tape, playing. `stage` is Burnt Batter, with the customer singing. `then` is a memory of whoever had the shop before. `you` is whoever has the shop now, opening the envelope. `two` is the customer with `beside` next to them. Of the others, `both` is the customer behind the counter with whatever they were given, `prop` is a close-up of it
+ * and `caught` is whoever was at it. `frame` is the empty frame on the wall, and `read` is the letter, close enough to read. `gift` is a customer sliding a tape over the counter, and `tape` is the tape, playing. `stage` is Burnt Batter, with the customer singing. `then` is a memory of whoever had the shop before. `you` is whoever has the shop now, opening the envelope. `two` is the customer with `beside` next to them. `suspect` is the customer picturing whoever they think did it. Of the others, `both` is the customer behind the counter with whatever they were given, `prop` is a close-up of it
  * being opened, and `face` is a close-up of them.
  */
 export interface Shot {
-  view: 'both' | 'prop' | 'face' | 'door' | 'shut' | 'room' | 'photo' | 'stage' | 'jar' | 'caught' | 'frame' | 'read' | 'gift' | 'tape' | 'two' | 'then' | 'you';
+  view: 'both' | 'prop' | 'face' | 'door' | 'shut' | 'room' | 'photo' | 'stage' | 'jar' | 'caught' | 'frame' | 'read' | 'gift' | 'tape' | 'two' | 'then' | 'you' | 'suspect' | 'sneak';
   /** Whoever has the shop now is in the picture as well. */
   you?: boolean;
+  /** The counter is full of happy regulars. */
+  crowd?: boolean;
   /** It goes on from where the shot before left off. */
   on?: boolean;
   /** Which memory, for `then`. */
@@ -45,7 +48,7 @@ export interface Shot {
 }
 /** A few seconds of story in the middle of a night, with the whole stall paused. `prop` is what it is about. */
 /** `who` is the customer in it, if there is one. */
-export interface Cutscene { who?: string; /** Somebody else in it. */ beside?: string; prop: StoryId | 'tape'; /** The one that is given. */ tape?: TrackId; shots: Shot[] }
+export interface Cutscene { who?: string; /** Somebody else in it. */ beside?: string; prop: StoryId | 'tape'; /** Which photo of the thief they bring, and who they blame for it. */ photo?: number; suspect?: string; /** The one that is given. */ tape?: TrackId; shots: Shot[] }
 
 /** The two of them at the counter. It says in the frame on the wall what he never knew, if it is up there. */
 const PARTNERS = (framed: boolean): Shot[] => [
@@ -151,14 +154,21 @@ export const CUTSCENES = {
   // As the stall opens.
   offer: { who: 'goh', prop: 'street', shots: [
     { view: 'both', mood: 'calm', say: 'I’m buying this street. All of it.' },
-    { view: 'prop', mood: 'calm', lasts: 2 },
-    { view: 'face', mood: 'calm', say: 'Unless anybody would miss it. Would they?' },
-    { view: 'both', mood: 'calm', say: 'Seven names by closing time, and I’ll tear it up.', open: true },
+    { view: 'prop', mood: 'calm', say: 'Forty floors of offices. The plans are ready.', lasts: 3.2 },
+    // Why he wants to.
+    { view: 'then', moment: 'fading', mood: 'calm', say: 'These shops have all been closing, one by one.', lasts: 4.6 },
+    { view: 'then', moment: 'tower', mood: 'calm', say: 'An empty street makes no money. A tower would.', lasts: 4.2 },
+    { view: 'room', room: 'now', mood: 'glad', say: 'But look at mine! People love it here!', by: 'You', you: true, crowd: true, lasts: 3.8 },
+    { view: 'face', mood: 'calm', say: 'A few good nights. Is it really worth saving?' },
+    { view: 'both', mood: 'calm', say: 'Then prove it. Seven names by closing time.', open: true },
+    { view: 'face', mood: 'calm', say: 'Get them all, and I’ll tear up the plans myself.' },
   ] },
   street: { who: 'goh', prop: 'street', shots: [
     { view: 'both', mood: 'calm', say: 'So many names. For corn dogs?', open: true, signed: true },
-    { view: 'face', mood: 'sad', say: 'My office thinks I’m in a meeting. Every night.' },
-    { view: 'prop', mood: 'wow', open: true, lasts: 2 },
+    { view: 'face', mood: 'sad', say: 'My office pressured me into closing this street.', lasts: 3.4 },
+    { view: 'sneak', mood: 'happy', say: 'They don’t know I sneak out every night to eat here.', lasts: 3.8 },
+    { view: 'sneak', mood: 'happy', on: true, say: 'They think I’m in meetings!', lasts: 3.4 },
+    { view: 'prop', mood: 'wow', open: true, say: 'I’m happy to keep it open.', lasts: 3 },
     { view: 'face', mood: 'glad', say: '…Is there room for one more name?' },
   ] },
   // As the stall opens. Everything about it is on the page.
@@ -185,6 +195,29 @@ export const CUTSCENES = {
     { view: 'stage', mood: 'wow', lasts: 2.4 },
     { view: 'stage', mood: 'glad', say: 'We’re BURNT BATTER! See you at the next festival!', by: 'Bex' },
     { view: 'face', mood: 'glad', say: '…Can we do that again?' },
+  ] },
+  // As the stall opens, a photo a night. Each of them is sure that it was somebody they can't stand.
+  photoOne: { who: 'mei', prop: 'thief', photo: 0, suspect: 'bex', shots: [
+    { view: 'both', mood: 'calm', say: 'You’ve been robbed! Farah’s camera caught something.' },
+    { view: 'prop', mood: 'calm', say: 'Look at that hair! Standing straight up!', lasts: 3.4 },
+    { view: 'suspect', mood: 'happy', say: 'It’s Bex! Proof? I can’t stand that mohawk!', lasts: 3.8 },
+    { view: 'face', mood: 'calm', say: 'I asked about it once. The answer was VERY rude.' },
+    { view: 'prop', mood: 'calm', on: true, say: 'That’s a grudge, not proof. Is that even hair?', by: 'You', lasts: 3 },
+  ] },
+  photoTwo: { who: 'viktor', prop: 'thief', photo: 1, suspect: 'ruby', shots: [
+    { view: 'both', mood: 'calm', say: 'Your thief came back. I bring another photo.' },
+    { view: 'prop', mood: 'calm', say: 'Tiny feet. And they ate the good fish.', lasts: 3.4 },
+    { view: 'suspect', mood: 'happy', say: 'It is my ex-wife, Ruby. I blame her for everything.', lasts: 3.8 },
+    { view: 'face', mood: 'sad', say: 'She took my house. My boat. Even my good spoons.' },
+    { view: 'prop', mood: 'calm', on: true, say: 'So, no proof. Does Ruby walk on four feet?', by: 'You', lasts: 3 },
+  ] },
+  photoThree: { who: 'bok', prop: 'thief', photo: 2, suspect: 'halmoni', shots: [
+    { view: 'both', mood: 'calm', say: 'Aha! I have your thief, clear as broth!' },
+    { view: 'prop', mood: 'wow', say: 'A mask! Whiskers! What a clever costume!', lasts: 3.4 },
+    { view: 'suspect', mood: 'happy', say: 'It’s Halmoni Park! She’s after my secret recipes!', lasts: 3.8 },
+    { view: 'face', mood: 'sad', say: 'I offered to improve her kimchi. Twice! She hates me.' },
+    { view: 'prop', mood: 'calm', on: true, say: 'Chef… that’s a cat.', by: 'You', lasts: 2.6 },
+    { view: 'face', mood: 'wow', say: 'That’s what she WANTS you to think!' },
   ] },
   // After closing, with the lights off.
   caught: { prop: 'thief', shots: [

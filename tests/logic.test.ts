@@ -267,7 +267,7 @@ describe('days', () => {
   it('starts with 2, 4, 5 and 6 customers, then follows rank', () => {
     const count = (day: number, rank: number) => planDay({ ...newSave(), day, rank, stars: met }).length;
     expect([count(1, 1), count(2, 2), count(3, 2), count(4, 3)]).toEqual([2, 4, 5, 6]);
-    expect([[6, 3], [6, 4], [8, 7], [28, 16], [43, 23]].map(([d, r]) => count(d, r))).toEqual([6, 6, 7, 9, 10]);
+    expect([[6, 3], [6, 4], [8, 7], [28, 16], [42, 23]].map(([d, r]) => count(d, r))).toEqual([6, 6, 7, 9, 10]);
     // Still at rank 1: only three people know about the stall.
     expect([count(3, 1), count(8, 1)]).toEqual([3, 3]);
     for (let day = 1; day < 30; day++) if (!festivalOn(day) && !twistOn(day)) for (let rank = 1; rank <= 23; rank++) expect(count(day, rank)).toBe(customersPerDay(day, rank));

@@ -65,7 +65,7 @@ export function drinksArt(ctx: Ctx, day: number): (() => void)[] {
 
 /**
  * Drinks, made in one big cup. Everything is a tap: a flavour starts it, and the check at the line stops it. So does a tap
- * anywhere else but on the toppings and the ice. A scoop of those goes in, and the same tap takes it out again. The big button under the ticket puts the lid on.
+ * anywhere else but on the toppings and the ice. With the Auto-fill cup it stops at the line by itself instead. A scoop of those goes in, and the same tap takes it out again. The big button under the ticket puts the lid on.
  */
 export class DrinksStation implements Station {
   private tubs: Bin[] = [];
@@ -75,6 +75,8 @@ export class DrinksStation implements Station {
   private since = { drop: -9, fall: -9, lid: -9 };
   private tapped = { what: '', at: -9 };
   private orderId = -1;
+  /** The cup that was filling itself a moment ago. */
+  private filling: Drink | null = null;
 
   constructor(private app: App) {}
 
@@ -84,6 +86,7 @@ export class DrinksStation implements Station {
     const lead = o && o.stage !== 'queue' && o.stage !== 'served' ? leadOf(o) : null;
     return lead?.drink ? lead : null;
   }
+  private get auto(): boolean { return this.app.has('autofill'); }
   private get drink(): Drink | null { return this.order?.drink ?? null; }
 
   enter(): void {
@@ -113,7 +116,7 @@ export class DrinksStation implements Station {
     this.orderId = id;
     this.held = null;
     this.since = { drop: -9, fall: -9, lid: -9 };
-    for (const o of this.app.shift.tickets) if (o.drink && o !== this.order) o.drink.flowing = false;
+    if (!this.auto) for (const o of this.app.shift.tickets) if (o.drink && o !== this.order) o.drink.flowing = false;
   }
 
   private get cup(): Rect { return { x: FOOT.x - 88, y: FOOT.y - 262, w: 176, h: 278 }; }
@@ -130,6 +133,11 @@ export class DrinksStation implements Station {
     if (what) this.tapped = { what, at: this.app.clock };
     if (slip) return;
     // It shuts off at the first touch, so that it stops right where the player meant it to.
+    if (d?.flowing && !tub && !ice && this.auto) {
+      // Nothing to stop, but the wrong drink can still be thrown out.
+      if (cup) this.held = { d, from: p, at: p, on: true, moved: false };
+      return;
+    }
     if (d?.flowing && !tub && !ice) {
       d.flowing = false;
       this.app.sound.tap();
@@ -155,7 +163,7 @@ export class DrinksStation implements Station {
   }
 
   private pour(d: Drink, id: string): void {
-    const did = tapFlavor(d, id);
+    const did = tapFlavor(d, id, this.auto);
     if (did === 'other' || did === 'full') this.app.refuse(); else this.app.sound.tap();
   }
 
@@ -163,7 +171,7 @@ export class DrinksStation implements Station {
     const { held } = this;
     if (!held) return;
     held.at = p;
-    if (Math.hypot(p.x - held.from.x, p.y - held.from.y) > DRAG && begun(held.d)) held.moved = true;
+    if (Math.hypot(p.x - held.from.x, p.y - held.from.y) > DRAG && begun(held.d)) { held.moved = true; held.d.flowing = false; }
     this.app.trash.hover = held.moved && inside(p, BIN, 6);
   }
 
@@ -178,15 +186,21 @@ export class DrinksStation implements Station {
       redo(d);
       return;
     }
+    // Put back down, it goes on filling itself.
+    if (moved && this.auto && d.flavor && !isRipe(d)) d.flowing = true;
     // Way off the stage means it was cut short, such as by pausing.
     if (moved || p.x < -100 || d.score !== null) return;
     // A tap on the cup does the same as one on its flavour.
-    if (d.flavor && !on && d.fill < 1) d.flowing = true;
+    if (d.flavor && !on && (this.auto ? !isRipe(d) : d.fill < 1)) d.flowing = true;
   }
 
   update(): void {
     this.sync();
-    this.app.sound.setLoop('pour', this.drink?.flowing ? 0.13 : 0);
+    const { drink: d } = this;
+    this.app.sound.setLoop('pour', d?.flowing ? 0.13 : 0);
+    if (!this.auto) return;
+    if (d && d === this.filling && !d.flowing && isRipe(d)) { this.app.sound.plink(); this.app.fx.burst(CHECK.x, CHECK.y, 10); }
+    this.filling = d?.flowing ? d : null;
   }
 
   prompt(): Cue | null {
@@ -196,7 +210,7 @@ export class DrinksStation implements Station {
     const tap = (r: Rect | undefined): Cue | null => (r ? { kind: 'tap', at: middle(r) } : null);
     const tank = this.flavors.find((f) => f.id === want.flavor)?.r;
     if ((d.flavor && d.flavor !== want.flavor) || (isOver(d) && !d.flowing)) return { kind: 'drag', from: { x: FOOT.x, y: FOOT.y - 110 }, to: middle(BIN) };
-    if (d.flowing) return isRipe(d) ? { kind: 'tap', at: CHECK } : null;
+    if (d.flowing) return isRipe(d) && !this.auto ? { kind: 'tap', at: CHECK } : null;
     if (!isRipe(d)) return tap(tank);
     if (d.top !== want.top) return tap(this.tubs.find((b) => b.id === (want.top ?? d.top))?.r);
     return d.ice !== want.ice ? tap(ICE) : null;
@@ -234,7 +248,7 @@ export class DrinksStation implements Station {
     if (!d || !order) { drawEmpty(ctx, app.active, STAND.x + STAND.w / 2 + app.sway, FOOT.y - 120); return; }
     if (away || (app.flying && leadOf(app.flying) === leadOf(order))) return;
     const lid = d.score === null ? 0 : this.far(this.since.lid, FALL);
-    cupAt(ctx, d, FOOT.x + app.sway, FOOT.y, SIZE, { glow: 0.5 + wave / 2, sway: d.flowing ? wave * 2 : 0, drop: this.far(this.since.drop, FALL), fall: this.far(this.since.fall, FALL + 0.1), lid });
+    cupAt(ctx, d, FOOT.x + app.sway, FOOT.y, SIZE, { glow: 0.5 + wave / 2, sway: d.flowing ? wave * 2 : 0, drop: this.far(this.since.drop, FALL), fall: this.far(this.since.fall, FALL + 0.1), lid, auto: this.auto });
     drawNumber(ctx, app, order, STAND.x + 36, STAND.y + STAND.h - 36);
     if (d.score === null || lid < 1) return;
     // Where the button at the line was.

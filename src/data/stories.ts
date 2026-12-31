@@ -24,7 +24,7 @@ export interface Story {
   who: string;
   lines: string[];
   /** A cutscene that is played instead of them saying anything at the counter. */
-  scene?: 'dug' | 'letter' | 'offer';
+  scene?: 'dug' | 'letter' | 'offer' | 'photoOne' | 'photoTwo' | 'photoThree';
   /** Nothing has to be done about it on the night, so it can begin on a hurried one as well. */
   light?: boolean;
   /** Part of how the game ends, so nothing else gets in its way once it is due. */
@@ -35,14 +35,16 @@ export interface Story {
 export const STORIES: Story[] = [
   { id: 'parcel', name: 'The humming box', day: 4, met: ['dae'], needs: ['lucia', 'minji', 'dae'], who: 'dash', lines: ['Parcel for you! There’s no name on it.', 'It just says “For the one who’s always listening”.'] },
   { id: 'napkin', name: 'The usual', day: 6, met: ['omar'], needs: [], who: 'omar', lines: [], scene: 'dug', light: true },
-  { id: 'bribe', name: 'Ruby’s envelope', day: 14, met: ['viktor', 'ruby'], needs: ['viktor'], who: 'ruby', lines: ['Viktor eats here tonight. My second husband, darling.', 'Burn his dog, and this is yours.'] },
-  { id: 'letter', name: 'Fifteen years late', day: 15, met: [], needs: [], who: 'dash', lines: [], scene: 'letter', light: true },
-  { id: 'band', name: 'Burnt Batter', day: 17, met: ['bex', 'kofi', 'sooah'], needs: [], who: 'bex', lines: ['My band needs beats and records.', 'Play our tape to anyone who’s got them.'] },
-  { id: 'thief', name: 'The tip jar thief', day: 22, met: [], needs: [], who: 'farah', lines: ['Somebody’s been at your tip jar.', 'I left my camera running. Have a look.'], light: true },
-  { id: 'half', name: 'Half a photo', day: 26, met: ['halmoni', 'nari'], needs: [], who: 'nari', lines: ['…This fell out of a library book.', 'Isn’t that your shop behind him?'], light: true, last: true },
+  { id: 'band', name: 'Burnt Batter', day: 10, met: ['bex', 'kofi', 'sooah'], needs: [], who: 'bex', lines: ['My band needs beats and records.', 'Play our tape to anyone who’s got them.'] },
+  { id: 'letter', name: 'Fifteen years late', day: 13, met: [], needs: [], who: 'dash', lines: [], scene: 'letter', light: true },
+  { id: 'half', name: 'Half a photo', day: 16, met: ['halmoni', 'nari'], needs: ['halmoni'], who: 'nari', lines: ['…This fell out of a library book.', 'Isn’t that your shop behind him?'] },
+  { id: 'thief', name: 'The tip jar thief', day: 21, met: ['mei', 'bex'], needs: ['bex'], who: 'mei', lines: [], scene: 'photoOne', light: true },
+  { id: 'bribe', name: 'Ruby’s envelope', day: 26, met: ['viktor', 'ruby'], needs: ['viktor'], who: 'ruby', lines: ['Viktor eats here tonight. My second husband, darling.', 'Burn his dog, and this is yours.'] },
   { id: 'street', name: 'Save the street', day: 29, met: ['goh'], needs: [], who: 'goh', lines: [], scene: 'offer', light: true, last: true },
 ];
 export const story = (id: KeepsakeId): Story => STORIES.find((s) => s.id === id)!;
+/** Who brings the second and third photos of the thief. Whoever they blame is there on the night, to be asked about it. */
+export const PHOTOS: Pick<Story, 'who' | 'needs' | 'scene'>[] = [{ who: 'viktor', needs: ['ruby'], scene: 'photoTwo' }, { who: 'bok', needs: ['halmoni'], scene: 'photoThree' }];
 /** Every story in the order of the stamp book. */
 export const TOLD: { id: StoryId; name: string }[] = [{ id: 'shop', name: 'The old shop' }, ...STORIES];
 
@@ -65,6 +67,10 @@ export const REMARKS: Partial<Record<KeepsakeId, Record<string, string>>> = {
   thief: {
     minji: 'It wasn’t me! …Why did I say that?',
     bex: 'Everyone looks at the one with the mohawk.',
+    mei: 'It was Bex. I don’t need proof, I have a grudge.',
+    viktor: 'Count your spoons when Ruby leaves.',
+    ruby: 'Viktor said WHAT? I only steal husbands, darling.',
+    bok: 'Ask Halmoni Park where she was last night!',
     gus: 'Something had half my bait, too. Left the hook.',
     halmoni: 'In my day, thieves had two legs.',
     sooah: '…I heard little footsteps. Very little.',
@@ -139,6 +145,9 @@ export const HINTS: Record<KeepsakeId, { own: Record<string, string>; any: strin
       gus: 'With these hands? I’d never fit in the jar.',
       dash: 'I was across town. Ask the ducks.',
       ruby: 'Darling, I tip in rubies. Look lower down.',
+      mei: 'ME? I’m the one who brought you the photo!',
+      viktor: 'I do not take tips. I own a restaurant.',
+      halmoni: 'I feed people, dear. I don’t rob them.',
       farah: 'I took the pictures! Look at them properly.',
     },
     any: ['Me?! I’m too tall to be in that photo!', 'I’d never! Whoever it is has very small hands.', 'It wasn’t me. Does it look like it has… ears?'],
@@ -177,8 +186,8 @@ export const SHY = { who: 'sooah', line: '…Me? No, no. …Is it a sad song?' }
 /** Halmoni Park always wears this when she is asked about the photo, as it is the sleeve in it. */
 export const WITNESS = 'halmoni';
 export const PAIR = {
-  /** On the night that it turns up, and once it is in one piece. */
-  busy: 'What’s that you’ve got… Not tonight, dear. Tomorrow.', joined: ['It fits! Who are those two?', 'They look so happy. Are they still friends?'],
+  /** Once it is in one piece. */
+  joined: ['It fits! Who are those two?', 'They look so happy. Are they still friends?'],
   /** If it is one of them who is shown it. */
   own: { stranger: '…You found the rest of it.', halmoni: 'Not now, dear. He’s looking.' } as Record<string, string>,
   /** Whoever has eaten first. */
@@ -278,6 +287,17 @@ const TASKS: Record<KeepsakeId, string> = { parcel: 'Tap the person it’s for',
 /** For the photo: on the night there is somebody to ask, and on the night that they both come. */
 export const PHOTO_TASKS = { ask: 'Tap somebody who might know him', both: 'Get both of their orders right' };
 export const signTask = (names: number): string => `Happy customers sign it. ${Math.min(names, BALANCE.stories.names)} of ${BALANCE.stories.names}`;
+/** The third photo of the thief leaves no doubt about it. */
+export const CAT_TASK = 'It’s a cat! Catch it after closing';
+/** What people say if they are still accused then. */
+export const CLEARLY = ['Me? That’s clearly a cat!', 'With those ears? That’s a cat!', 'I don’t have a tail. That’s a cat!'];
+/** Whoever has already been blamed for it has more to say. */
+export const CLEARLY_OWN: Record<string, string> = { bex: 'Ears! I TOLD you it wasn’t hair!', ruby: 'It’s a cat, darling. And it dresses better than Viktor.', halmoni: 'I’m eighty-one, dear. I don’t fit in a cat costume.', bok: 'I still say it’s a costume!', viktor: 'So it is a cat. I will not be telling Ruby.' };
+/** What somebody says once they really have been accused, which is always a mistake. They say so, and why. */
+export const WRONGLY = 'It wasn’t me! …I’m going to remember this.';
+export const WRONGLY_OWN: Record<string, string> = { bex: 'It wasn’t me! Mei just hates my hair!', ruby: 'It wasn’t me, darling. Viktor blames me for rain.', halmoni: 'It wasn’t me, dear. Did Chef Bok put you up to this?' };
+/** Under each photo, close up. */
+export const CAPTIONS = ['Night one', 'Night two', 'Night three: it’s a cat!'];
 const NEEDED: Record<Part, string> = { beats: 'beats', records: 'records', voice: 'a voice' };
 /** `parts` is what the band is looking for tonight. */
 export const taskOf = (id: KeepsakeId, parts: Part[]): string => (id === 'band' ? `Play the tape to find ${parts.map((p) => NEEDED[p]).join(', ').replace(/, ([^,]*)$/, ' and $1')}` : TASKS[id]);

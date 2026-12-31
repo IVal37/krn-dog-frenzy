@@ -31,7 +31,7 @@ export const BALANCE = {
   usedThreshold: 0.06,
   tips: { max: 5, minScore: 50, closer: 2, regular: 1.2 },
   /** Lasting bonuses, each a share on top of normal. Decorations count once for every one owned. */
-  perks: { stools: 0.25, sign: 0.1, reader: 0.15, awning: 0.03, lights: 0.02, counter: 0.02, closer: 0.05, buddy: 0.04, gift: 0.01 },
+  perks: { stools: 0.25, reader: 0.15, awning: 0.03, lights: 0.02, counter: 0.02, closer: 0.05, buddy: 0.04, gift: 0.01 },
   /** One-night boosts. `samples` and `oil` multiply, `jar` adds, `smooth` is per pixel of swirling. */
   boosts: { most: 2, samples: 2, jar: 0.2, oil: 1.5, flyers: 1, smooth: 0.0008 },
   festival: { every: 5, lanternGuests: 2, lanternTip: 0.15, pairGap: 2, criticPoints: 3 },
@@ -58,9 +58,9 @@ export const BALANCE = {
     wrong: { flavor: 45, top: 30, ice: 25 },
   },
   /** Customers who want two dogs. There is one every night once they have been introduced, and `chance` is of another. */
-  party: { day: 19, chance: 0.25, seconds: 75, bonus: 0.2, goodAt: 80 },
+  party: { day: 24, chance: 0.25, seconds: 75, bonus: 0.2, goodAt: 80 },
   /** An XL dog, with a third filling in the middle. `length` is next to a normal one, and `tip` multiplies what it earns. There is one every night once they have been introduced, and `chance` is of each customer wanting one. */
-  xl: { day: 21, chance: 0.15, length: 1.3, tip: 1.4, seconds: 25 },
+  xl: { day: 20, chance: 0.15, length: 1.3, tip: 1.4, seconds: 25 },
   /**
    * Chatter in the line. Seconds before the first conversation and between them, how long a line stays up, how much
    * likelier a conversation is for naming somebody, for suiting a mood or the night, and for earning a stamp, and how
@@ -95,7 +95,7 @@ export const BALANCE = {
    * `names` of them to save the street, which adds `street` to tips. Halmoni Park pours tea every `helps` nights, for `tea` times the patience.
    * On the night that they both come, he is `behind` her by a few seconds.
    */
-  stories: { back: 1, retry: 3, grace: 60, friend: 1.5, ally: 1.75, foe: 0.8, away: 4, photo: 1.1, most: 3, review: 1.1, critic: 3, loved: 70, gig: 2, live: 0.1, livelier: 1.15, stolen: 4, fine: 60, sign: 60, names: 7, street: 0.1, helps: 3, tea: 1.2, behind: 5 },
+  stories: { back: 1, retry: 2, grace: 60, friend: 1.5, ally: 1.75, foe: 0.8, away: 2, photo: 1.1, most: 3, review: 1.1, critic: 3, loved: 70, gig: 2, live: 0.1, livelier: 1.15, stolen: 4, fine: 60, sign: 60, names: 7, street: 0.1, helps: 3, tea: 1.2, behind: 5 },
   /** What earns a stamp in the book. */
   book: { good: 90, uses: 5, night: 85, special: 3 },
   /** The first day whose shop, the evening before it, has each part. */

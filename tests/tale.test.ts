@@ -3,7 +3,7 @@ import { BALANCE } from '../src/data/balance';
 import { customer, MOON } from '../src/data/customers';
 import { festivalOn } from '../src/data/festivals';
 import { twistOn } from '../src/data/nights';
-import { AFTERWARDS, ANYBODY, GOH_WAITS, PAIR, endingOf, ENDINGS, endingSlot, HINTS, rewardsOf, JOINING, REMARKS, SHY, STORIES, story, STRANGER, TOLD, THANKS, USUAL, VIKTOR, VOICE_HINTS, VOICE_WANTED } from '../src/data/stories';
+import { AFTERWARDS, ANYBODY, CAPTIONS, CAT_TASK, CLEARLY, CLEARLY_OWN, GOH_WAITS, PAIR, endingOf, ENDINGS, endingSlot, HINTS, rewardsOf, JOINING, REMARKS, SHY, STORIES, STRANGER, TOLD, THANKS, USUAL, VIKTOR, VOICE_HINTS, VOICE_WANTED, WRONGLY, WRONGLY_OWN } from '../src/data/stories';
 import { unlockedItems } from '../src/data/unlocks';
 import { newsFor } from '../src/logic/news';
 import { unlockedCustomers } from '../src/logic/progress';
@@ -12,14 +12,14 @@ import { newSave, parseSave } from '../src/logic/save';
 import type { Save } from '../src/logic/save';
 import { closeDay, closerOn, crowdFor, eatTime, isLead, orderOf, planDay, Shift } from '../src/logic/shift';
 import type { Order } from '../src/logic/shift';
-import { stamped } from '../src/logic/book';
+import { stampAll, stamped } from '../src/logic/book';
 import { CUTSCENES } from '../src/data/cutscenes';
 import type { Cutscene } from '../src/data/cutscenes';
 import { decor } from '../src/data/decor';
 import { RECIPES } from '../src/data/recipes';
 import { recipeTicket } from '../src/logic/tickets';
 import { page } from '../src/data/book';
-import { awayFrom, favour, gohDue, hasBandit, hasReview, reunited, streetSaved, teaTonight, hasSong, holding, hummer, settle, singer, talesBefore, talesOn } from '../src/logic/tale';
+import { awayFrom, favour, gohDue, hasBandit, hasReview, reunited, streetSaved, teaTonight, hasSong, holding, hummer, knowsMoon, settle, singer, talesBefore, talesOn } from '../src/logic/tale';
 import { fixTo, photoDue } from '../src/logic/fixup';
 import { NIGHTS } from '../src/data/calendar';
 import { catsBefore, foundCoins, newcomer, nextCat } from '../src/logic/cats';
@@ -27,8 +27,8 @@ import { perksFor } from '../src/logic/perks';
 import { itemsOn } from '../src/logic/tickets';
 
 const met = (rank: number, more: string[] = []) => Object.fromEntries([...unlockedCustomers(rank), ...more].map((id) => [id, 3]));
-const guests = ['goh', 'ruby', 'luna', 'bok', 'pyo', 'titan'];
-const on = (day: number, rank: number, over: Partial<Save> = {}): Save => ({ ...newSave(), day, rank, stars: met(rank, guests.slice(0, day > 21 ? 6 : day > 19 ? 5 : day > 12 ? 4 : day > 8 ? 3 : day > 3 ? 2 : 0)), tales: talesBefore(day), ...over });
+const guests = ['goh', 'ruby', 'luna', 'bok', 'titan', 'pyo'];
+const on = (day: number, rank: number, over: Partial<Save> = {}): Save => ({ ...newSave(), day, rank, stars: met(rank, guests.slice(0, day > 24 ? 6 : day > 20 ? 5 : day > 18 ? 4 : day > 8 ? 3 : day > 3 ? 2 : 0)), tales: talesBefore(day), ...over });
 
 /** Opens the stall and brings everybody in. */
 function open(save: Save): Shift {
@@ -58,8 +58,9 @@ describe('stories', () => {
     expect(talesOn(on(4, 4)).opens?.id).toBe('parcel');
     expect(talesOn(on(6, 5)).opens?.id).toBe('napkin');
     expect(talesOn(on(7, 7))).toMatchObject({ opens: null, stranger: true });
-    for (const day of [9, 10, 13]) expect(talesOn(on(day, day))).toMatchObject({ opens: null, stranger: false, critic: false });
-    expect(talesOn(on(14, 14)).opens?.id).toBe('bribe');
+    // One story at most between the thief and the ending.
+    for (const day of [9, 15, 20, 24, 25, 27, 28]) expect(talesOn(on(day, Math.min(day, 23)))).toMatchObject({ opens: null, stranger: false, critic: false, asking: false, pair: false });
+    expect([talesOn(on(16, 16)).opens?.id, talesOn(on(26, 23)).opens?.id]).toEqual(['half', 'bribe']);
     for (let day = 1; day < 60; day++) for (const tales of [{}, talesBefore(day), { napkin: { at: 'held', day: 1 } }]) {
       const { opens, stranger, critic } = talesOn(on(day, 23, { tales }));
       expect([!!opens, stranger, critic].filter(Boolean).length).toBeLessThan(2);
@@ -67,15 +68,25 @@ describe('stories', () => {
     }
   });
 
+  it('are spread over the game, with as much in one half as in the other', () => {
+    // How many nights of a typical game have a story in them.
+    const busy = Array.from({ length: NIGHTS }, (_, i) => i + 1).filter((day) => { const t = talesOn(on(day, Math.min(23, day + 1), { cats: catsBefore(day) })); return t.opens || t.again || t.stranger || t.asking || t.pair || day === NIGHTS || (festivalOn(day) === 'critic') || (day > 21 && day < 24); });
+    expect(busy).toEqual([4, 6, 7, 10, 11, 13, 14, 16, 17, 21, 22, 23, 26, 29, 30]);
+    // Never long without one.
+    for (let i = 1; i < busy.length; i++) expect(busy[i] - busy[i - 1]).toBeLessThan(5);
+  });
+
   it('bring whoever they need, without changing how many come', () => {
-    for (let i = 0; i < 60; i++) for (const [day, rank] of [[4, 4], [6, 5], [7, 7], [14, 14], [17, 17], [18, 18], [27, 21], [28, 21], [29, 22]]) {
+    for (let i = 0; i < 60; i++) for (const [day, rank] of [[4, 4], [6, 5], [7, 7], [10, 10], [11, 11], [16, 16], [17, 17], [26, 23], [29, 23]]) {
       const save = on(day, rank);
       const ids = planDay(save).map((v) => v.who.id);
       expect(ids).toHaveLength(crowdFor(save).people);
       expect(new Set(ids).size).toBe(ids.length);
       for (const id of talesOn(save).needs) expect(ids).toContain(id);
       if (day === 4) expect(ids[0]).not.toBe('dae');
-      if (day === 7 || day === 28) expect(ids.indexOf('stranger')).toBeGreaterThan(0);
+      // She would give it away.
+      if (day === 16) expect(ids[0]).not.toBe('halmoni');
+      if (day === 7 || day === 17) expect(ids.indexOf('stranger')).toBeGreaterThan(0);
       else expect(ids).not.toContain('stranger');
     }
   });
@@ -85,7 +96,7 @@ describe('stories', () => {
     for (const c of cuts) if (c.who) expect(customer(c.who).id).toBe(c.who);
     for (const { own } of Object.values({ ...HINTS, VOICE_HINTS })) for (const id of Object.keys(own)) expect(customer(id).id).toBe(id);
     for (const r of Object.values(REMARKS)) for (const id of Object.keys(r!)) expect(customer(id).id).toBe(id);
-    const said = [...cuts.flatMap((c) => c.shots.flatMap((s) => s.say ?? [])), ...Object.values({ ...HINTS, VOICE_HINTS }).flatMap((h) => [...Object.values(h.own), ...h.any]), ...STORIES.flatMap((s) => s.lines), ...VOICE_WANTED, ...Object.values(REMARKS).flatMap((r) => Object.values(r!)), ...Object.values(JOINING), SHY.line, PAIR.busy, ...PAIR.joined, ...Object.values({ ...PAIR.first }).flat(), ...Object.values(PAIR.wrong).flat(), ...GOH_WAITS, ...Object.values(THANKS).flat(), ...ANYBODY, STRANGER.order, ...STRANGER.hint, ...STRANGER.silent, ...STRANGER.right, ...STRANGER.wrong, ...Object.values(PAIR.own), ...Object.values(VIKTOR).flat(), ...Object.values(AFTERWARDS).flat()];
+    const said = [...cuts.flatMap((c) => c.shots.flatMap((s) => s.say ?? [])), ...Object.values({ ...HINTS, VOICE_HINTS }).flatMap((h) => [...Object.values(h.own), ...h.any]), ...STORIES.flatMap((s) => s.lines), ...VOICE_WANTED, ...Object.values(REMARKS).flatMap((r) => Object.values(r!)), ...Object.values(JOINING), SHY.line, ...PAIR.joined, ...Object.values({ ...PAIR.first }).flat(), ...Object.values(PAIR.wrong).flat(), ...GOH_WAITS, ...Object.values(THANKS).flat(), ...ANYBODY, STRANGER.order, ...STRANGER.hint, ...STRANGER.silent, ...STRANGER.right, ...STRANGER.wrong, ...Object.values(PAIR.own), ...Object.values(VIKTOR).flat(), ...Object.values(AFTERWARDS).flat()];
     for (const line of said) expect(line.length, line).toBeLessThanOrEqual(60);
     for (const e of [endingOf('parcel', 'dae', 'Dae'), endingOf('parcel', 'jun', 'Teo'), endingOf('napkin', 'right', ''), endingOf('napkin', 'wrong', ''), ...['burnt', 'fair', 'told'].map((at) => endingOf('bribe', at, '')), endingOf('half', 'mended', ''), endingOf('street', 'saved', ''), endingOf('letter', 'sealed', ''), endingOf('band', 'luna', ''), endingOf('band', 'sooah', ''), endingOf('thief', 'cat', ''), endingOf('thief', 'bex', 'Bex')]) for (const id of e.who) expect(customer(id).id).toBe(id);
     // Omar comes at rank 4, and by then everything on the napkin can be made.
@@ -124,7 +135,7 @@ describe('stories', () => {
 
   it('pay for burning Viktor’s dog, or for not burning it, but not for telling him', () => {
     const night = (cook: number, tell = false) => {
-      const save = on(14, 14);
+      const save = on(26, 23);
       const shift = open(save);
       const viktor = who(shift, 'viktor');
       expect(shift.tale!.give('bribe', shift.orders.find((o) => o !== viktor)!).took).toBe(false);
@@ -136,6 +147,14 @@ describe('stories', () => {
     expect(night(20)).toMatchObject({ at: 'fair', end: { pay: 10, star: 'viktor' } });
     expect(night(30, true).at).toBe('told');
     expect(night(30, true).end.pay).toBeUndefined();
+  });
+
+  it('stamp Mr. Moon in the book once he has had his usual, and not before', () => {
+    const save = on(9, 9), stamps = () => stampAll(save).stamps.filter((s) => s.id === 'stranger' && s.page === 'customers');
+    save.tales.napkin = { at: 'held', day: 7, n: 2 };
+    expect([knowsMoon(save), stamps()]).toEqual([true, []]);
+    save.tales.napkin = { at: 'right', day: 8 };
+    expect([stamps().length, stamps().length]).toEqual([1, 0]);
   });
 
   it('give nothing away about the usual, and bring the stranger back if it is wrong', () => {
@@ -166,7 +185,7 @@ describe('stories', () => {
     expect(save.tales.napkin).toEqual({ at: 'held', day: 7, n: 2 });
     expect(parseSave(JSON.stringify(save))!.tales.napkin).toEqual(save.tales.napkin);
     // He is known by name from then on, and has his napkin, so the ticket says what to make.
-    const back = open({ ...save, day: 10, stars: met(10, guests.slice(0, 3)), tales: { ...talesBefore(10), napkin: save.tales.napkin } }), him = who(back, 'stranger');
+    const back = open({ ...save, day: 9, stars: met(9, guests.slice(0, 3)), tales: { ...talesBefore(9), napkin: save.tales.napkin } }), him = who(back, 'stranger');
     expect([him.who.name, him.secret, back.tale!.items]).toEqual([MOON, 'read', []]);
     // Somebody who never showed him the napkin still finds out who he is, if they make it right.
     const lucky = open(on(7, 7)), o = who(lucky, 'stranger');
@@ -174,7 +193,7 @@ describe('stories', () => {
     expect([[...lucky.tale!.telling.values()], o.who.name]).toEqual([['guessed'], MOON]);
     // He leaves a couple of nights, and doesn't get in the way of anything else.
     const then = (day: number) => talesOn({ ...save, day, stars: met(17, guests), tales: { ...talesBefore(day), napkin: save.tales.napkin } });
-    expect([8, 9, 10, 13, 14, 17].map((d) => then(d).stranger)).toEqual([false, false, true, true, false, false]);
+    expect([8, 9, 10, 11, 13, 15].map((d) => then(d).stranger)).toEqual([false, true, false, false, false, true]);
   });
 
   it('all leave a stamp and something that can’t be had any other way', () => {
@@ -219,19 +238,19 @@ describe('stories', () => {
   });
 
   it('keep what was done about the bribe', () => {
-    const after = (at: string, day = 15) => on(day, 14, { tales: { ...talesBefore(14), bribe: { at, day: 14 } } });
+    const after = (at: string, day = 15) => on(day, 14, { tales: { ...talesBefore(15), bribe: { at, day: 14 } } });
     const both = (at: string) => ['ruby', 'viktor', 'dae'].map((id) => favour(after(at), id));
     expect(both('burnt')).toEqual([1.5, 1, 1]);
     expect(both('fair')).toEqual([0.8, 1.5, 1]);
     expect(both('told')).toEqual([0.8, 1.75, 1]);
     expect(both('held')).toEqual([1, 1, 1]);
-    expect([15, 18, 19].map((d) => awayFrom(after('burnt', d)).filter((id) => id !== SHY.who))).toEqual([['viktor'], ['viktor'], []]);
+    expect([15, 16, 17].map((d) => awayFrom(after('burnt', d)).filter((id) => id !== SHY.who))).toEqual([['viktor'], ['viktor'], []]);
     expect(awayFrom(after('fair'))).toEqual([]);
     for (let i = 0; i < 40; i++) {
-      const save = after('burnt', 15 + (i % 4));
+      const save = after('burnt', 15 + (i % 2));
       const ids = planDay(save).map((v) => v.who.id);
       expect(ids).toHaveLength(crowdFor(save).people);
-      if (i % 4 < 4) expect(ids).not.toContain('viktor');
+      expect(ids).not.toContain('viktor');
     }
     // It reaches the tip, and only theirs.
     const shift = new Shift(after('fair', 20)); shift.started = true;
@@ -244,16 +263,14 @@ describe('stories', () => {
   /** Shuts the stall, and comes to the next night that is wanted. */
   const night = (save: Save, day = save.day): Shift => { save.day = day; return open(save); };
 
-  it('put the photo back together over three nights in a row, and the two who are in it', () => {
-    const save = later(26);
-    expect(talesOn(save).opens?.id).toBe('half');
-    // On the first there is no time to ask anybody.
-    const first = night(save);
-    const early = first.orders.find((o) => o.who.id === 'halmoni');
-    if (early) expect(first.tale!.give('half', early)).toEqual({ took: false, lines: [PAIR.busy] });
-    expect(closeDay(first).paper).toEqual([]);
-    // She always comes on the second, but never first, which would give it away.
-    expect([save.day, talesOn(save).asking, talesOn(save).opens]).toEqual([27, true, null]);
+  it('put the photo back together over two nights in a row, and the two who are in it', () => {
+    const save = later(16);
+    expect(talesOn(save)).toMatchObject({ opens: { id: 'half' }, asking: true });
+    // Somebody who forgets to ask can do it on the next night with time for it.
+    const forgot = later(16);
+    expect(closeDay(night(forgot)).paper).toEqual([]);
+    expect([talesOn(forgot).asking, talesOn(forgot).opens]).toEqual([true, null]);
+    // She always comes, but never first, which would give it away.
     for (let i = 0; i < 80; i++) expect(planDay(save).findIndex((v) => v.who.id === 'halmoni')).toBeGreaterThan(0);
     const second = night(save), her = who(second, 'halmoni');
     // The sleeve in it has to be the one that she is wearing.
@@ -263,8 +280,8 @@ describe('stories', () => {
     expect(second.tale!.quests[0]).toMatchObject({ id: 'half', art: 'half', ask: true, done: false });
     expect(second.tale!.give('half', her)).toMatchObject({ took: true, scene: 'half' });
     expect(second.tale!.quests[0]).toMatchObject({ art: 'bothHalves', done: true });
-    expect([second.tale!.items, closeDay(second).paper, save.tales.half]).toEqual([['half'], [], { at: 'held', day: 27, n: 1 }]);
-    // On the third they both come, one right behind the other.
+    expect([second.tale!.items, closeDay(second).paper, save.tales.half]).toEqual([['half'], [], { at: 'held', day: 16, n: 1 }]);
+    // On the second they both come, one right behind the other.
     for (let i = 0; i < 80; i++) {
       const plan = planDay(save), ids = plan.map((v) => v.who.id), at = ids.indexOf('halmoni');
       expect([at > 0, ids[at + 1], plan[at + 1].gap, ids.length]).toEqual([true, 'stranger', BALANCE.stories.behind, crowdFor(save).people]);
@@ -282,13 +299,15 @@ describe('stories', () => {
     expect([...good.shift.tale!.telling]).toEqual([[good.b, 'together']]);
     expect(good.report.paper.map((p) => [p.id, p.at])).toEqual([['half', 'mended']]);
     expect([reunited(good.copy), good.copy.recipes.includes('founders'), 'stranger' in good.copy.stars]).toEqual([true, true, false]);
-    // One bad dog, and they try again the next night, whatever else is on.
+    // One bad dog, and they try again on the next night without a new guest, whatever else is on.
     const poor = play(0);
     expect([poor.shift.tale!.lingers(poor.a), poor.shift.tale!.after(poor.b), poor.report.paper]).toEqual([false, PAIR.wrong.stranger, []]);
-    expect(talesOn(poor.copy)).toMatchObject({ pair: true, opens: { id: 'street' } });
+    expect([18, 19].map((day) => talesOn({ ...poor.copy, day, stars: { ...poor.copy.stars, ...(day > 18 ? { bok: 3 } : {}) } }).pair)).toEqual([false, true]);
     // She pours tea every third night, and isn't in the line then.
-    const tea = { ...good.copy, day: 30 };
-    expect([28, 29, 30, 31, 33].map((day) => teaTonight({ ...good.copy, day }))).toEqual([false, false, true, false, true]);
+    const tea = { ...good.copy, day: 19 };
+    expect([17, 18, 19, 20, 21, 22].map((day) => teaTonight({ ...good.copy, day }))).toEqual([false, false, true, false, false, true]);
+    // Chef Bok says that she is the thief, so she is in the line that night to answer him.
+    expect(teaTonight({ ...good.copy, day: 23 })).toBe(false);
     for (let i = 0; i < 30; i++) expect(planDay(tea).some((v) => v.who.id === 'halmoni')).toBe(false);
     expect(perksFor(tea).wait / perksFor({ ...tea, tales: { ...tea.tales, half: undefined } }).wait).toBeCloseTo(BALANCE.stories.tea);
     // It was once over in one night, without an answer.
@@ -326,10 +345,10 @@ describe('stories', () => {
 
   it('bring the critic back for his letter the night after, once the dog is as good as it was', () => {
     const play = (cook = 20) => {
-      const save = later(15);
+      const save = later(13);
       expect(talesOn(save).opens).toMatchObject({ id: 'letter', scene: 'letter' });
       closeDay(night(save));
-      const shift = night(save, 16);
+      const shift = night(save, 14);
       expect(shift.tale!.items).toContain('letter');
       const critic = shift.orders.find((o) => o.critic)!;
       expect(shift.tale!.give('letter', critic).took).toBe(false);
@@ -356,11 +375,11 @@ describe('stories', () => {
   it('put a band together over two nights in a row, with nothing else in between, and either singer', () => {
     // The first is for beats and records, and nobody who could sing is there.
     for (let i = 0; i < 30; i++) {
-      const start = later(17), here = planDay(start).map((v) => v.who.id);
+      const start = later(10), here = planDay(start).map((v) => v.who.id);
       expect(here).toEqual(expect.arrayContaining(['dae', 'kofi']));
       expect(here.filter((id) => ['luna', 'sooah'].includes(id))).toEqual([]);
     }
-    const start = later(17), one = night(start);
+    const start = later(10), one = night(start);
     expect(one.tale!.sought).toEqual(['beats', 'records']);
     const quest = (shift: Shift) => shift.tale!.quests.find((q) => q.id === 'band')!;
     expect(quest(one)).toMatchObject({ ask: true, done: false, task: 'Play the tape to find beats and records' });
@@ -369,7 +388,7 @@ describe('stories', () => {
     closeDay(one);
     // Then she comes back to ask for a voice, whatever else is waiting.
     const waiting = { ...start, tales: { ...start.tales, napkin: { at: 'held', day: 6 }, letter: { at: 'held', day: 15 }, thief: undefined, bribe: undefined } };
-    expect(start.day).toBe(18);
+    expect(start.day).toBe(11);
     for (const s of [start, waiting]) expect(talesOn(s)).toMatchObject({ opens: null, stranger: false, critic: false, again: { id: 'band' } });
     for (let i = 0; i < 30; i++) expect(planDay(start).map((v) => v.who.id)).toEqual(expect.arrayContaining(['luna', 'sooah']));
     const two = new Shift(start);
@@ -380,7 +399,7 @@ describe('stories', () => {
     // She only asks once.
     expect([start.tales.band!.n, talesOn({ ...start, day: 24 }).again]).toEqual([1, null]);
 
-    const save = later(17);
+    const save = later(10);
     expect(talesOn(save).opens?.id).toBe('band');
     const first = night(save);
     const audition = (shift: Shift, id: string) => shift.tale!.give('band', { who: customer(id), id: 1 } as Order);
@@ -390,7 +409,7 @@ describe('stories', () => {
     closeDay(first);
     expect(save.tales.band).toMatchObject({ at: 'held', has: ['dae'] });
     expect(parseSave(JSON.stringify(save))!.tales.band).toEqual(save.tales.band);
-    for (const [day, singing, scene] of [[18, 'luna', 'bandLuna'], [18, 'sooah', 'bandSooah']] as const) {
+    for (const [day, singing, scene] of [[11, 'luna', 'bandLuna'], [11, 'sooah', 'bandSooah']] as const) {
       const copy = parseSave(JSON.stringify(save))!;
       const next = night(copy, day);
       expect(audition(next, 'kofi').joined).toBe(true);
@@ -400,20 +419,39 @@ describe('stories', () => {
       expect(singer(copy)).toBe(singing);
       // They play at festivals, and only then.
       const at = (d: number) => ({ ...copy, day: d }), without = (d: number) => ({ ...copy, day: d, tales: {} });
-      expect(perksFor(at(36)).tip - perksFor(without(36)).tip).toBeCloseTo(BALANCE.stories.live);
+      expect(perksFor(at(37)).tip - perksFor(without(37)).tip).toBeCloseTo(BALANCE.stories.live);
       expect(perksFor(at(34)).tip).toBeCloseTo(perksFor(without(34)).tip);
-      expect(crowdFor(at(36)).people - crowdFor(without(36)).people).toBe(singing === 'luna' ? 1 : 0);
-      expect(perksFor(at(36)).wait > perksFor(without(36)).wait).toBe(singing === 'sooah');
+      expect(crowdFor(at(37)).people - crowdFor(without(37)).people).toBe(singing === 'luna' ? 1 : 0);
+      expect(perksFor(at(37)).wait > perksFor(without(37)).wait).toBe(singing === 'sooah');
     }
   });
 
+  it('have somebody new bring each photo of the thief, and whoever they blame come that night', () => {
+    const cast = [[21, 'mei', 'bex', 'photoOne'], [22, 'viktor', 'ruby', 'photoTwo'], [23, 'bok', 'halmoni', 'photoThree']] as const;
+    for (const [i, [day, brings, suspect, scene]] of cast.entries()) {
+      const save = later(day), tale = new Shift(save).tale!;
+      expect(tale.opening).toMatchObject({ id: 'thief', who: brings, scene });
+      expect(CUTSCENES[scene]).toMatchObject({ who: brings, suspect, photo: i });
+      expect(tale.photos).toBe(i + 1);
+      for (let n = 0; n < 20; n++) { const ids = planDay(save).map((v) => v.who.id); expect(ids).toContain(suspect); expect(ids).toHaveLength(crowdFor(save).people); expect(ids[0]).not.toBe(brings); }
+      tale.begin();
+      expect([tale.opening, tale.items]).toEqual([null, ['thief']]);
+    }
+    // Something else that begins on the night comes after the photo, and isn't lost.
+    const both = later(29, { tales: { ...talesBefore(29), thief: { at: 'held', day: 28, n: 1 } } }), { tale } = new Shift(both);
+    expect(tale!.opening!.who).toBe('viktor');
+    tale!.begin(); expect(tale!.opening!.id).toBe('street');
+    tale!.begin(); expect([tale!.opening, tale!.items.includes('street')]).toEqual([null, true]);
+  });
+
   it('catch the thief on the third night, or sooner if somebody is blamed', () => {
-    const start = () => { const s = later(22, { money: 100 }); return s; };
+    const start = () => { const s = later(21, { money: 100 }); return s; };
     const save = start();
     expect(talesOn(save).opens?.id).toBe('thief');
     expect(talesOn({ ...save, cats: catsBefore(3) }).opens?.id).not.toBe('thief');
     const one = night(save);
     expect([one.tale!.photos, one.tale!.stolen]).toEqual([1, 0]);
+    expect(one.tale!.task('thief')).not.toBe(CAT_TASK);
     expect(closeDay(one).paper).toEqual([]);
     // Nobody was served, so all that has changed is what was taken.
     expect(save.money).toBeCloseTo(100 - BALANCE.stories.stolen);
@@ -423,6 +461,11 @@ describe('stories', () => {
     expect(newcomer(save)).toBeNull();
     const three = night(save);
     expect(three.tale!.photos).toBe(3);
+    // The cat is in the picture by now, so nobody can be blamed, however often they are asked.
+    const plain = three.orders.find((x) => !x.exact && !x.secret)!;
+    for (let i = 0; i < 3; i++) { const said = three.tale!.give('thief', plain); expect([said.took, [...CLEARLY, CLEARLY_OWN[plain.who.id]].includes(said.lines[0])]).toEqual([false, true]); }
+    expect(three.tale!.task('thief')).toBe(CAT_TASK);
+    expect([...CLEARLY, ...Object.values(CLEARLY_OWN), WRONGLY, ...Object.values(WRONGLY_OWN), ...CAPTIONS, CAT_TASK].every((l) => l.length <= 60)).toBe(true);
     expect(closeDay(three).paper).toMatchObject([{ id: 'thief', at: 'cat' }]);
     expect([hasBandit(save), newcomer(save)]).toEqual([true, 'bandit']);
 
@@ -431,7 +474,7 @@ describe('stories', () => {
     // Somebody who isn't already a friend, as friends tip more.
     const o = shift.orders.find((x) => !x.exact && favour(hasty, x.who.id) === 1)!;
     expect(shift.tale!.give('thief', o).took).toBe(false);
-    expect(shift.tale!.give('thief', o)).toMatchObject({ took: true, blamed: true });
+    expect(shift.tale!.give('thief', o)).toMatchObject({ took: true, blamed: true, lines: [WRONGLY_OWN[o.who.id] ?? WRONGLY] });
     expect(closeDay(shift).paper).toMatchObject([{ id: 'thief', at: o.who.id }]);
     expect(endingSlot('thief', o.who.id)).toBe('other');
     expect([hasBandit(hasty), favour(hasty, o.who.id)]).toEqual([true, 0.8]);
@@ -448,9 +491,7 @@ describe('stories', () => {
 
   it('keep what takes time for nights that have it', () => {
     const slow = STORIES.filter((s) => !s.light).map((s) => s.id);
-    expect(slow).toEqual(['parcel', 'bribe', 'band']);
-    // She is asked about the photo on a quiet night too.
-    expect(twistOn(story('half').day + 1)?.id).toBe('quiet');
+    expect(slow).toEqual(['parcel', 'band', 'half', 'bribe']);
     for (let day = 4; day <= 90; day++) for (const { id } of STORIES) {
       const s = later(day); delete s.tales[id];
       const { opens } = talesOn(s);
@@ -464,38 +505,36 @@ describe('stories', () => {
     // All but the first of them have a quiet night to themselves.
     for (const s of STORIES) if (!s.light && s.id !== 'parcel') expect([s.id, twistOn(s.day)?.id]).toEqual([s.id, 'quiet']);
     // Something that is still on the counter waits through a hurried night without a word.
-    const rush = night(later(15, { tales: { ...talesBefore(15), napkin: { at: 'held', day: 6 } } }), 15);
+    const rush = night(later(13, { tales: { ...talesBefore(13), napkin: { at: 'held', day: 6 } } }), 13);
     expect(rush.tale!.quests.map((q) => q.id)).not.toContain('napkin');
-    expect(twistOn(15)!.id).toBe('quick');
+    expect(twistOn(13)!.id).toBe('quick');
   });
 
   it('say what there is to do tonight, until it is done', () => {
     const list = (shift: Shift) => shift.tale!.quests.map((q) => [q.id, q.ask, q.done]);
-    const zero = night(later(26));
-    expect(list(zero)).toEqual([['half', false, false]]);
-    const one = later(27), first = night(one);
+    const one = later(16), first = night(one);
     expect(list(first)).toEqual([['half', true, false]]);
     first.tale!.look('half');
     expect(list(first)).toEqual([['half', true, false]]);
     first.tale!.give('half', who(first, 'halmoni'));
     expect(list(first)).toEqual([['half', true, true]]);
     // Whoever wrote the letter comes the night after, so until then it is something to wonder about.
-    const two = later(15), post = night(two);
+    const two = later(13), post = night(two);
     expect(list(post)).toEqual([['letter', false, false]]);
     expect(post.tale!.quests[0].task).toContain('“O.”');
     post.tale!.look('letter');
     expect(list(post)).toEqual([['letter', false, false]]);
     closeDay(post);
-    expect(list(night(two, 17)).find(([id]) => id === 'letter')).toBeUndefined();
-    expect(list(night(later(16), 16))).toContainEqual(['letter', true, false]);
+    expect(list(night(two, 15)).find(([id]) => id === 'letter')).toBeUndefined();
+    expect(list(night(later(14), 14))).toContainEqual(['letter', true, false]);
     // There is a new photo every night.
-    expect(list(night(later(22), 22))).toContainEqual(['thief', false, false]);
+    expect(list(night(later(21), 21))).toContainEqual(['thief', false, false]);
     expect(list(night(later(7), 7))).toEqual([['napkin', true, false]]);
   });
 
   it('never cover the whole counter', () => {
     const held = { at: 'held', day: 1 };
-    const save = later(17, { tales: { parcel: held, band: held, napkin: held, bribe: held } });
+    const save = later(26, { tales: { parcel: held, band: held, napkin: held, bribe: held } });
     expect(talesOn(save).opens).toBeNull();
     // Everybody who is looked for can be found.
     const needs = talesOn(save).needs;

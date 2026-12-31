@@ -11,19 +11,21 @@ The game is **30 nights** long, set in `src/data/calendar.ts`. Anything that tak
 | 4 | Normal | The humming box |
 | 6 | Normal | The usual: the napkin turns up |
 | 7 | Normal | The usual: he comes back for it |
-| 14 | **Quiet** | Ruby's envelope |
-| 15 | Quick bites | The late letter, a scene as the stall opens |
-| 16 | Critic | The critic goes quiet |
-| 17 | **Quiet** | Burnt Batter: beats and records |
-| 18 | Normal | Burnt Batter: a voice |
-| 22 to 24 | Slow stroll, picky, **quiet** | The tip jar thief: a photo each night |
-| 26 | Crispy craze | Half a photo turns up as the stall opens |
-| 27 | **Quiet** | The other half: ask Halmoni Park |
-| 28 | Normal | Two at the counter |
+| 10 | **Quiet** | Burnt Batter: beats and records |
+| 11 | Normal | Burnt Batter: a voice. They first play on night 12, in the rain |
+| 13 | Quick bites | The late letter, a scene as the stall opens |
+| 14 | Critic | The critic goes quiet |
+| 16 | **Quiet** | Half a photo turns up: ask Halmoni Park, who comes the same night |
+| 17 | Normal | Two at the counter |
+| 20 | Normal | None: Titan Baek and XL dogs |
+| 21 to 23 | Slow stroll, picky, **quiet** | The tip jar thief: a photo each night |
+| 24, 25 | Normal | None: Captain Pyo and two dogs, then Luna Vox again |
+| 26 | **Quiet** | Ruby's envelope, the only story between the thief and the ending |
+| 27, 28 | Craving, crispy | None on purpose: a rest before the ending |
 | 29 | Slow stroll | Mr. Goh's offer, and save the street |
 | 30 | Lantern festival | The photo of all three, the envelope again, and the ending |
 
-Night 10 is quiet with no story, on purpose. The stranger's recipe and the torn photo were once both set up early, which was two things to remember about one person for one payoff. Now each is paid off soon after it starts.
+Stories were spread out on 30 and 31 December 2026: 7 story nights in the first half and 8 in the second. The half photo moved from nights 26 to 28 up to 16 and 17, and takes two nights instead of three. To make room, drink toppings are on night 18. XL is on 20 and two dogs on 24, so that both have time to become regular. Nights 9, 15, 25, 27 and 28 are left free of stories on purpose. The stranger's recipe and the torn photo were once both set up early, which was two things to remember about one person for one payoff. Now each is paid off soon after it starts.
 
 ## Main story: "Why did the lights go out?"
 
@@ -37,13 +39,13 @@ The shop closed overnight 15 years ago, and nobody on the street will say why. T
 | 2 | 3 | **The green hat**, found while cleaning | Done |
 | 3 | 6 | **The empty photo frame** | Done |
 | 4 | 6 to 7 | **"The usual."** Omar digs up a napkin. The next night a stranger says "…", then "The usual. …But what was it again?", and nothing more. Shown the napkin, he says that he drew it, that the shop was his, and that he is **Mr. Moon**. Once he has eaten, he tells how he got too old to take care of it, that a critic who never left a review was the last straw, and that this is why he gave it to the player: the envelope was from him | Built, being playtested |
-| 5 | 26 | **Half a photo.** The stranger, young, with somebody's arm around him. The rest is torn off | Built, being playtested |
-| 6 | 15 | **The late letter.** Dash delivers one that's 15 years late, addressed to the shop. You open it and read it: who is "O."? | Built, being playtested |
-| 7 | 16 | **The critic goes quiet.** One bite and Critic Oh says, "I've had this before." He loved the shop. The letter was his rave review | Built, being playtested |
-| 8 | 29 | **An offer.** Mr. Goh wants to buy the whole street, unless anybody would miss it. Plays as the stall opens | Built, being playtested |
-| 9 | 27 | **The other half.** Halmoni Park has had it in her purse for 15 years. No choice to make: tap her with the photo | Built, being playtested |
-| 10 | 28 | **Two at the counter.** They come on the same night. Get both their dogs right and they finally talk. If not, they come back another night | Built, being playtested |
-| 11 | 29 | **Save the street.** Seven happy customers sign the petition, and Mr. Goh, last in line, signs too | Built, being playtested |
+| 5 | 16 | **Half a photo.** The stranger, young, with somebody's arm around him. The rest is torn off | Built, being playtested |
+| 6 | 13 | **The late letter.** Dash delivers one that's 15 years late, addressed to the shop. You open it and read it: who is "O."? | Built, being playtested |
+| 7 | 14 | **The critic goes quiet.** One bite and Critic Oh says, "I've had this before." He loved the shop. The letter was his rave review | Built, being playtested |
+| 8 | 29 | **An offer.** Mr. Goh wants to buy the whole street. The shops here have been closing one by one, and a tower would make money. You tell him to look at yours, full of regulars, so he offers a deal: seven names by closing time, and he tears up the plans. Plays as the stall opens | Built, being playtested |
+| 9 | 16 | **The other half.** Halmoni Park has had it in her purse for 15 years. No choice to make: tap her with the photo | Built, being playtested |
+| 10 | 17 | **Two at the counter.** They come on the same night. Get both their dogs right and they finally talk. If not, they come back another night | Built, being playtested |
+| 11 | 29 | **Save the street.** Seven happy customers sign the petition. Mr. Goh admits that his office pressured him into closing the street. They don't know that he sneaks out every night to eat here while they think he's in meetings. He is happy to keep it open, and signs too | Built, being playtested |
 | 12 | 30 | **The photo.** The stranger, Halmoni Park and the player | Built, being playtested |
 | 13 | 30+ | **The envelope, again.** You find a second set of keys, and leave an envelope for somebody else | Built, being playtested |
 
@@ -69,7 +71,7 @@ The shop closed overnight 15 years ago, and nobody on the street will say why. T
 | 2 | **Pyo's treasure** | Four customers each hold a piece of the map. Put it together and tell Omar where to dig | A treasure chest that pays out a surprise now and then | Idea |
 | 3 | **The rematch** | Halmoni Park and Harabeoji Kim play one move a night, and each asks you to help them cheat | The board stays on the counter, and the winner tips more | Idea |
 | 4 | **Ruby's fifth wedding** | Follows on from the envelope story. Viktor, or somebody new? Titan finally gets invited to a wedding | A big catering night and a wedding photo | Idea |
-| 5 | **The tip jar thief** | Money goes missing, and Farah's photos hold the clues. Accuse somebody, or keep watching. It's a cat | A new cat with a tiny burglar mask | Built, being playtested |
+| 5 | **The tip jar thief** | Money goes missing, and Farah's camera holds the clues. A different customer brings each photo in a short cutscene, sure that it was somebody they can't stand: Mei blames Bex, Viktor blames Ruby, and Chef Bok blames Halmoni Park. It is plainly a grudge, and the player answers that it isn't proof. Whoever is blamed comes that night. Accuse somebody, or keep watching. The third photo shows that it's a cat, so nobody can be accused that night | A new cat with a tiny burglar mask | Built, being playtested |
 | 6 | **Elliot's mural** | He only has brown paint left. Customers bring him colours, and you choose which he uses | Your mural stays on the shop wall for good | Idea |
 | 7 | **The stolen recipe** | Somebody is selling your special down the street. Question three suspects and name one | A duel with Chef Bok for a new sauce | Idea |
 | 8 | **Yeon's lost kite** | It's tangled in your sign. Shy Yeon and shy Soo-ah become friends over it | A hand-sewn shop curtain, and they always visit together | Idea |

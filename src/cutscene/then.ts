@@ -14,6 +14,7 @@ import { drawKeepsake } from '../render/keepsake';
 import { drawHat } from '../render/room';
 import { drawNapkin } from '../stations/napkin';
 import { lightUp, once, out } from './home';
+import { drawStreet, ofStreet } from './street';
 import { drawOpening } from './you';
 
 /**
@@ -298,11 +299,11 @@ function sketching(ctx: Ctx, t: number, scale: number): void {
 
 /** Draws a memory. They are warmer than now, and darker round the edges. */
 export function drawThen(ctx: Ctx, moment: Moment, t: number, calm: boolean, scale: number, shop: () => void): void {
-  const still = { sketch: 3.2, busy: 0.4, sign: 2.2, tired: 0.4, critic: 2.9, leaving: 2.6, watching: 0.4, chosen: MIRROR ? 2.6 : 1.15 }[moment], at = calm ? still : t;
-  if (moment === 'sketch') sketching(ctx, at, scale); else if (moment === 'busy') busy(ctx, at, scale); else if (moment === 'sign') hanging(ctx, at, scale); else if (moment === 'tired') tired(ctx, at, scale); else if (moment === 'critic') tired(ctx, at, scale, true);
+  const still = { sketch: 3.2, busy: 0.4, sign: 2.2, tired: 0.4, critic: 2.9, leaving: 2.6, watching: 0.4, chosen: MIRROR ? 2.6 : 1.15, fading: 9, tower: 9 }[moment], at = calm ? still : t;
+  if (ofStreet(moment)) drawStreet(ctx, moment, at, scale); else if (moment === 'sketch') sketching(ctx, at, scale); else if (moment === 'busy') busy(ctx, at, scale); else if (moment === 'sign') hanging(ctx, at, scale); else if (moment === 'tired') tired(ctx, at, scale); else if (moment === 'critic') tired(ctx, at, scale, true);
   else if (moment === 'leaving') leaving(ctx, at, scale); else if (moment === 'chosen') { if (MIRROR) drawOpening(ctx, at, calm, scale, true); else giving(ctx, at, scale); } else watching(ctx, at, shop);
   ctx.save();
-  if (!['watching', 'leaving', 'tired', 'critic'].includes(moment)) { ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = 'rgba(255,190,110,.4)'; ctx.fillRect(-40, -40, W + 80, H + 80); ctx.globalCompositeOperation = 'source-over'; }
+  if (!['watching', 'leaving', 'tired', 'critic', 'fading', 'tower'].includes(moment)) { ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = 'rgba(255,190,110,.4)'; ctx.fillRect(-40, -40, W + 80, H + 80); ctx.globalCompositeOperation = 'source-over'; }
   const g = ctx.createRadialGradient(W / 2, 330, 380, W / 2, 330, 800); g.addColorStop(0, 'rgba(26,10,40,0)'); g.addColorStop(1, 'rgba(26,10,40,.82)'); ctx.fillStyle = g; ctx.fillRect(-40, -40, W + 80, H + 80);
   if (!calm && t < 0.35) { ctx.fillStyle = `rgba(255,240,210,${0.8 * (1 - t / 0.35)})`; ctx.fillRect(-40, -40, W + 80, H + 80); }
   ctx.restore();

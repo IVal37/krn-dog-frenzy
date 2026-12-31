@@ -14,6 +14,8 @@ const SHAPES: Record<FaceShape, { w: number; j: number; c: number }> = {
 };
 export const shapeOf = (l: Look) => SHAPES[l.face];
 export const MOUTH_X = -18;
+/** Where the middle of each eye is, across. They are at 0 from top to bottom. */
+export const EYES_AT = [-34, 6];
 export const mouthY = (l: Look): number => 15 + (shapeOf(l).c - 15) * 0.56;
 
 export const headPath = (l: Look, grow = 0): Path2D => path((p) => {

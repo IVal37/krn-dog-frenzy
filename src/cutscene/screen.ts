@@ -43,7 +43,7 @@ export function cutsceneScreen(scene: Cutscene, { scale, calm, room, cut, end }:
     if (!over) {
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       const shot = shots[n];
-      if (['both', 'prop', 'face', 'stage', 'read', 'gift', 'tape', 'two'].includes(shot.view)) drawShot(ctx, scene, shot, t, calm);
+      if (['both', 'prop', 'face', 'stage', 'read', 'gift', 'tape', 'two', 'suspect', 'sneak'].includes(shot.view)) drawShot(ctx, scene, shot, t, calm);
       else drawPlace(ctx, shot, t, calm, scale, shot.room ? { from: shot.from && rooms.get(shot.from), to: rooms.get(shot.room)! } : null);
       requestAnimationFrame(frame);
     }

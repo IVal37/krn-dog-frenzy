@@ -314,7 +314,7 @@ button.big { width: 104px; height: 104px; border-radius: 24px; }
 .entries.specials { grid-template-columns: repeat(6, 1fr); }
 .entry-tile { position: relative; display: grid; place-items: center; height: 76px; padding: 0; border-radius: 12px; background: #efe0c2; border-color: #cdb996; }
 .nights .entry-tile { height: 130px; }
-.entries.customers { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.entries.customers { grid-template-columns: repeat(9, minmax(0, 1fr)); }
 .customers .entry-tile { height: 104px; }
 .customers .entry-tile .portrait { width: 74px; height: 82px; }
 .entry-tile .portrait { width: 81px; height: 90px; margin: 0 -8px; }

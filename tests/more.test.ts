@@ -28,7 +28,7 @@ import { canMake, cravingOn, itemsOn, recipeTicket, withCraving } from '../src/l
 
 const everyone = [...CUSTOMERS, ...CLOSERS];
 const known = (n = 3) => Object.fromEntries(everyone.map((c) => [c.id, n]));
-const save = (over: Partial<Save> = {}): Save => ({ ...newSave(), day: 37, rank: 23, money: 1000, stars: known(), ...over });
+const save = (over: Partial<Save> = {}): Save => ({ ...newSave(), day: 42, rank: 23, money: 1000, stars: known(), ...over });
 const board = (special: string, over: Partial<Save> = {}) => save({ upgrades: ['specials'], recipes: [special], special, ...over });
 
 /** Everyone has been apart from these. */
@@ -61,7 +61,7 @@ describe('twist nights', () => {
     const news = [BALANCE.party.day, BALANCE.xl.day, ...GUESTS.flatMap((g) => [g.day, g.back])];
     const nights = Array.from({ length: NIGHTS }, (_, i) => i + 1);
     for (const day of nights) if (twistOn(day)) expect([day, festivalOn(day), news.includes(day)]).toEqual([day, null, false]);
-    expect(nights.filter((d) => twistOn(d)?.id === 'quiet')).toEqual([10, 14, 17, 24, 27]);
+    expect(nights.filter((d) => twistOn(d)?.id === 'quiet')).toEqual([10, 16, 23, 26]);
     for (const { id } of [...TWISTS, ...FESTIVALS]) expect(nights.map(nightOf)).toContain(id);
     for (const day of [31, 36, 60, 85]) expect(nightOf(day)).toBe(nightOf(day - 25));
     // Never the same thing two nights running.
@@ -69,7 +69,7 @@ describe('twist nights', () => {
   });
 
   it('change the crowd, the bonuses and what people ask for', () => {
-    const base = crowdFor(save({ day: 37 })).people;
+    const base = crowdFor(save({ day: 42 })).people;
     const on = (id: string) => { let day = 7; while (twistOn(day)?.id !== id || day < 30) day++; return save({ day }); };
     expect(crowdFor(on('stroll')).people).toBe(base + 2);
     expect(crowdFor(on('quick')).people).toBe(base - 2);
@@ -108,7 +108,7 @@ describe('twist nights', () => {
 
 describe('specials', () => {
   it('are shared by a regular who had a great dog, one a night, once you can make it', () => {
-    const s = save({ day: 37, rank: 23, stars: known(5) });
+    const s = save({ day: 42, rank: 23, stars: known(5) });
     const { report } = play(s);
     expect(s.recipes).toEqual([report.recipe]);
     expect(play(save({ stars: known(5) }), (o) => { o.dog.cook = [0, 0]; }).report.recipe).toBeNull();
@@ -149,14 +149,14 @@ describe('specials', () => {
     expect(withSpecial(base, 'goh')).toEqual({ ...base, tip: 1.5, points: 2 });
     expect(crowdFor(board('lucia')).people).toBe(crowdFor(board('minji')).people + 1);
     // The bonus is added to what a hurried night gives, not multiplied.
-    expect(withSpecial(perksFor(save({ day: 40 })), 'minji').tip).toBeCloseTo(1.9);
+    expect(withSpecial(perksFor(save({ day: 38 })), 'minji').tip).toBeCloseTo(1.9);
     const { shift } = play(board('minji'));
     for (const o of shift.orders) expect([o.special, o.perks.tip]).toEqual([o.special, o.special ? 1.5 : 1]);
     expect(shift.orders.filter((o) => o.special).every((o) => o.ticket.batter === 'classic' && o.ticket.top === 'mozzarella')).toBe(true);
   });
 
   it('give double rank points on their own dogs only', () => {
-    const s = board('dae', { rank: 22, points: 0, day: 37 });
+    const s = board('dae', { rank: 22, points: 0, day: 42 });
     const { shift, report } = play(s);
     expect(report.points).toBe(shift.orders.reduce((sum, o) => sum + o.result!.total * (o.special ? 2 : 1), 0));
   });
@@ -176,8 +176,8 @@ describe('drinks', () => {
   };
 
   it('arrive a few parts at a time, with something new in the first one of its day', () => {
-    expect([7, 8, 12, 14, 17, 22, 25, 28].map((d) => [partsOn(d, FLAVORS).length, partsOn(d, TOPS).length])).toEqual([[0, 0], [3, 0], [3, 2], [4, 2], [4, 3], [5, 3], [5, 4], [6, 4]]);
-    for (const { id, day } of DRINK_PARTS) if (day > 12) for (let i = 0; i < 20; i++) expect(planDay(save({ day })).some((v) => v.drink && [v.drink.flavor, v.drink.top].includes(id)), id).toBe(true);
+    expect([7, 8, 15, 18, 21, 23, 25, 28].map((d) => [partsOn(d, FLAVORS).length, partsOn(d, TOPS).length])).toEqual([[0, 0], [3, 0], [4, 0], [4, 2], [5, 2], [5, 3], [5, 4], [6, 4]]);
+    for (const { id, day } of DRINK_PARTS) if (day > 8 && day !== 18) for (let i = 0; i < 20; i++) expect(planDay(save({ day })).some((v) => v.drink && [v.drink.flavor, v.drink.top].includes(id)), id).toBe(true);
     for (let day = 1; day < 8; day++) expect(planDay(save({ day })).some((v) => v.drink)).toBe(false);
   });
 
@@ -186,13 +186,13 @@ describe('drinks', () => {
       const all = Array.from({ length: 30 }, () => planDay(save({ day }))).flat().flatMap((v) => v.drink ?? []);
       expect(new Set(all.map((d) => d.ice)).size).toBe(2);
       for (const d of all) for (const id of [d.flavor, d.top]) if (id) expect(partsOn(day).some((p) => p.id === id)).toBe(true);
-      if (day > 12) expect(all.every((d) => d.top)).toBe(true);
+      if (day > 18) expect(all.every((d) => d.top)).toBe(true);
     }
   });
 
   it('have no topping until somebody has asked for one', () => {
     for (let i = 0; i < 40; i++) {
-      const visits = planDay(save({ day: 12, stars: without('bok') }));
+      const visits = planDay(save({ day: 18, stars: without('bok') }));
       expect(visits.at(-1)!).toMatchObject({ who: { id: 'bok' }, drink: { top: expect.any(String) } });
       expect(visits.slice(0, -1).every((v) => !v.drink?.top)).toBe(true);
     }
@@ -216,6 +216,25 @@ describe('drinks', () => {
     expect([d.fill, d.flowing, isOver(d), tapFlavor(d, 'taro')]).toEqual([1, false, true, 'full']);
     redo(d);
     expect([begun(d), d.fill]).toEqual([false, 0]);
+  });
+
+  it('stop at the line by themselves with the Auto-fill cup, which has to wait until somebody wants a drink', () => {
+    const { seconds, line } = BALANCE.drinks.pour;
+    const d = newDrink(want());
+    expect(tapFlavor(d, 'taro', true)).toBe('pour');
+    run(d, seconds / 2, true);
+    // Another tap doesn't get in its way.
+    expect([tapFlavor(d, 'taro', true), tapFlavor(d, 'matcha', true), d.flowing]).toEqual(['full', 'full', true]);
+    run(d, 9, true);
+    expect([d.fill, d.flowing, isRipe(d), isOver(d), tapFlavor(d, 'taro', true)]).toEqual([line, false, true, false, 'full']);
+    const s = save({ stars: without('luna') });
+    expect([buy(s, 'autofill'), buy({ ...s, stars: known() }, 'autofill')]).toEqual([false, true]);
+    // It goes on filling in a shift, whatever else is being done.
+    const shift = new Shift(save({ upgrades: ['autofill'] })); shift.started = true;
+    while (shift.toCome) shift.update(5);
+    const o = shift.orders.find((x) => x.drink)!; shift.take(o);
+    tapFlavor(o.drink!, o.drink!.want.flavor, true); shift.update(9);
+    expect(o.drink!.fill).toBe(line);
   });
 
   it('take a topping or ice in and out again', () => {
@@ -275,10 +294,10 @@ describe('drinks', () => {
     expect([report.day, shift.save.book.used[o.drink!.want.flavor]]).toEqual([8, 1]);
   });
 
-  it('pay back the timer that the stove had', () => {
-    const old = parseSave('{"v":1,"day":19,"rank":7,"points":20,"money":40,"upgrades":["sign","timer"]}')!;
-    expect([old.money, old.upgrades]).toEqual([65, ['sign']]);
-    expect(parseSave(JSON.stringify(old))!.money).toBe(65);
+  it('pay back what isn’t sold any more', () => {
+    const old = parseSave('{"v":1,"day":19,"rank":7,"points":20,"money":40,"upgrades":["bell","sign","timer"]}')!;
+    expect([old.money, old.upgrades]).toEqual([125, ['bell']]);
+    expect(parseSave(JSON.stringify(old))!.money).toBe(125);
   });
 });
 
@@ -288,20 +307,20 @@ describe('two-dog orders', () => {
   it('come every night once they have been introduced, now and then twice, but never on a hurried one', () => {
     for (let day = 1; day <= 60; day++) for (let i = 0; i < 12; i++) {
       const all = planDay(save({ day })).filter((v) => v.second), n = all.filter((v) => !v.closer);
-      const none = day < 19 || twistOn(day)?.id === 'quick';
+      const none = day < 24 || twistOn(day)?.id === 'quick';
       expect(n.length, String(day)).toBeGreaterThanOrEqual(none ? 0 : 1);
       expect(all.length, String(day)).toBeLessThanOrEqual(none ? 1 : 2);
       if (none) expect(n).toHaveLength(0);
       expect(n.every((v) => !v.critic && !v.special && !v.xl)).toBe(true);
     }
     // Nobody but him on the night he shows them off.
-    expect(planDay(save({ day: 19, stars: without('pyo') })).filter((v) => v.second).map((v) => v.who.id)).toEqual(['pyo']);
-    const twice = Array.from({ length: 600 }, () => planDay(save({ day: 37 })).filter((v) => v.second && !v.closer).length > 1).filter(Boolean).length / 600;
+    expect(planDay(save({ day: 24, stars: without('pyo') })).filter((v) => v.second).map((v) => v.who.id)).toEqual(['pyo']);
+    const twice = Array.from({ length: 600 }, () => planDay(save({ day: 42 })).filter((v) => v.second && !v.closer).length > 1).filter(Boolean).length / 600;
     expect(twice).toBeLessThan(0.35);
   });
 
   it('are taken and served together, with one verdict', () => {
-    const { shift, o } = find(save({ day: 19, stars: known(2) }));
+    const { shift, o } = find(save({ day: 24, stars: known(2) }));
     const [a, b] = o.party!;
     expect([a, isLead(a), isLead(b), orderOf(b)]).toEqual([o, true, false, [a, b]]);
     shift.take(a);
@@ -331,13 +350,13 @@ describe('two-dog orders', () => {
   it('may have one special in them, on top of the usual ones', () => {
     let both = 0;
     for (let i = 0; i < 300; i++) {
-      const visits = planDay(board('jun', { day: 19 }));
+      const visits = planDay(board('jun', { day: 24 }));
       if (visits.some((v) => v.second === 'special')) both++;
       expect(visits.filter((v) => v.special)).toHaveLength(3);
     }
     expect(both).toBeGreaterThan(25);
     let found: Order | undefined;
-    while (!found) { const { o } = find(board('minji', { day: 19 })); if (o.party![1].special) found = o; }
+    while (!found) { const { o } = find(board('minji', { day: 24 })); if (o.party![1].special) found = o; }
     expect(found.party!.map((x) => [x.special, x.perks.tip])).toEqual([[false, 1], [true, 1.5]]);
   });
 });
@@ -348,15 +367,15 @@ describe('XL dogs', () => {
     for (let day = 1; day <= 60; day++) for (let i = 0; i < 20; i++) {
       const xl = planDay(board('jun', { day })).filter((v) => v.xl);
       expect(xl.every((v) => !v.closer && !v.critic && !v.special && !v.second)).toBe(true);
-      if (day < 21) expect(xl).toHaveLength(0);
-      if (day > 21) { n += xl.length; expect(xl.length, String(day)).toBeGreaterThan(0); }
+      if (day < 20) expect(xl).toHaveLength(0);
+      if (day > 20) { n += xl.length; expect(xl.length, String(day)).toBeGreaterThan(0); }
     }
-    expect(n / (39 * 20)).toBeLessThan(1.6);
-    expect(planDay(save({ day: 21, stars: without('titan') })).some((v) => v.xl)).toBe(false);
+    expect(n / (40 * 20)).toBeLessThan(1.6);
+    expect(planDay(save({ day: 20, stars: without('titan') })).some((v) => v.xl)).toBe(false);
   });
 
   it('need all three fillings in the right order, and tip more', () => {
-    const shift = new Shift(save({ day: 21, stars: without('titan') })); shift.started = true;
+    const shift = new Shift(save({ day: 20, stars: without('titan') })); shift.started = true;
     while (shift.toCome) shift.update(5);
     const o = shift.orders.at(-1)!;
     expect([o.who.id, o.closer, o.dog.xl]).toEqual(['titan', true, true]);
@@ -401,8 +420,8 @@ describe('guests', () => {
     expect(planDay({ ...newSave(), day: 8 }).at(-1)!.who.id).toBe('luna');
     const s = save({ day: 31, stars: { minji: 3, dae: 3 } });
     const seen = Array.from({ length: 5 }, () => { const { shift } = play(s); return shift.orders.filter((o) => o.closer).at(-1)!.who.id; });
-    expect(seen.slice(0, 4)).toEqual(['luna', 'bok', 'pyo', 'titan']);
-    expect(seen[4]).not.toBe('titan');
+    expect(seen.slice(0, 4)).toEqual(['luna', 'bok', 'titan', 'pyo']);
+    expect(seen[4]).not.toBe('pyo');
   });
 
   it('bring what they want every time, and one of them returns with something new to put on it', () => {
@@ -414,9 +433,9 @@ describe('guests', () => {
       expect(visits.at(-1)!.drink!.top).toBe('whipped_cream');
       expect(visits.slice(0, -1).some((v) => v.drink)).toBe(false);
     }
-    const [o] = play(save({ day: 21, stars: without('titan') })).shift.orders.filter((x) => x.closer);
+    const [o] = play(save({ day: 20, stars: without('titan') })).shift.orders.filter((x) => x.closer);
     expect(o.ticket).toMatchObject({ top: 'sausage', middle: 'cheddar', bottom: 'sausage' });
-    const pair = play(save({ day: 19, stars: without('pyo', 'titan') })).shift.orders.filter((x) => x.closer);
+    const pair = play(save({ day: 24, stars: without('pyo') })).shift.orders.filter((x) => x.closer);
     expect(pair.map((x) => [x.who.id, x.ticket.top])).toEqual([['pyo', 'fish_cake'], ['pyo', 'rice_cake']]);
   });
 
@@ -460,6 +479,9 @@ describe('the stamp book', () => {
     expect(stampAll(s).stamps).toEqual([]);
     expect(s.book.stamps).toEqual(['customers:minji']);
     s.stars = known(5); s.book.best.critic = 90;
+    // Mr. Moon has to have had his usual as well.
+    expect(stampAll(s).pages).toEqual([]);
+    s.tales.napkin = { at: 'right', day: 7 };
     expect(stampAll(s).pages).toEqual(['customers']);
     expect([s.decor, s.wearing.awning]).toEqual([['awning_gold'], 'awning_gold']);
     expect(stampAll(s).pages).toEqual([]);
@@ -477,14 +499,14 @@ describe('the stamp book', () => {
 
   it('has a page for everything, and prizes the cats never bring', () => {
     for (const p of PAGES) { expect(new Set(p.entries).size).toBe(p.entries.length); expect(decor(p.prize)).toMatchObject({ page: p.id }); }
-    expect(PAGES.map((p) => p.entries.length)).toEqual([32, 39, 9, 33, 32, 9]);
+    expect(PAGES.map((p) => p.entries.length)).toEqual([33, 39, 9, 33, 32, 9]);
     expect(page('food').entries).not.toContain('plain');
     expect(PLUSHIES.some((id) => decor(id)!.page)).toBe(false);
     expect(DECOR.filter((d) => d.page)).toHaveLength(PAGES.length);
   });
 
   it('survives old and damaged saves', () => {
-    const old = parseSave('{"v":1,"day":9,"rank":7,"points":20,"money":40,"served":30,"stars":{"dae":5},"upgrades":["sign"]}')!;
+    const old = parseSave('{"v":1,"day":9,"rank":7,"points":20,"money":40,"served":30,"stars":{"dae":5},"upgrades":["bell"]}')!;
     expect(old).toMatchObject({ recipes: [], special: null, book: newBook(), seen: [] });
     expect(stampAll(old).stamps).toEqual([{ page: 'customers', id: 'dae' }]);
     const bad = parseSave(JSON.stringify({ ...save(), recipes: ['jun', 'jun', 'nobody', 4], special: 'minji', book: { visits: { jun: 'x', dae: 2 }, stamps: ['customers:jun', 'no:no', 3], pages: ['food', 'x'], best: [] } }))!;

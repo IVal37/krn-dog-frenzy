@@ -689,21 +689,25 @@ class Game implements App {
     const scale = Math.min(2, this.scale);
     const now = roomOf(this.save), bare: Room = { stage: 0, has: [], look: {}, charms: [], photo: false };
     const room = (id: RoomId) => paintRoom(id === 'now' ? now : id === 'before' ? before ?? now : { ...bare, found: id === 'found' }, scale);
-    this.show(cutsceneScreen(scene, { scale, calm: this.fx.calm, room, end, cut: ({ view, mood, say, by, open, from, moment, you }) => this.sound.over(() => {
+    this.show(cutsceneScreen(scene, { scale, calm: this.fx.calm, room, end, cut: ({ view, mood, say, by, open, from, moment, you, on, crowd }) => this.sound.over(() => {
       // Nothing plays for anybody who has the music off.
       if (view === 'tape') { this.sound.pop(); if (this.sound.song) this.sound.setMusic(tape!); return; }
       if (view === 'door') { this.sound.knock(); return; }
       if (view === 'you') { this.sound.ticket(); return; }
       if (view === 'read') { if (!open) this.sound.ticket(); return; }
       if (view === 'frame') { this.sound.pop(); return; }
-      if (view === 'then') { if (moment === 'sketch' || moment === 'critic') this.sound.scribble(); else if (moment === 'chosen') this.sound.ticket(); else if (moment === 'busy') this.sound.cash(); else if (moment === 'sign') this.sound.spark(); else if (moment === 'tired') this.sound.drip(); else if (moment === 'leaving') this.sound.shutter(); if (say && who) this.sound.mumble(voiceOf(customer(who).look)); return; }
+      if (view === 'then') { if (moment === 'sketch' || moment === 'critic') this.sound.scribble(); else if (moment === 'chosen') this.sound.ticket(); else if (moment === 'busy') this.sound.cash(); else if (moment === 'sign') this.sound.spark(); else if (moment === 'fading') this.sound.drip(); else if (moment === 'tower') this.sound.shutter(); else if (moment === 'tired') this.sound.drip(); else if (moment === 'leaving') this.sound.shutter(); if (say && who) this.sound.mumble(voiceOf(you ? myLook() : customer(who).look)); return; }
       if (view === 'shut') { this.sound.shutter(); return; }
       if (from) { this.sound.sweep(); return; }
+      if (crowd) this.sound.spark();
       if (view === 'photo') { this.sound.snap(); return; }
       if (view === 'jar') { this.sound.sneak(); return; }
       if (view === 'caught') { if (mood === 'wow') { this.sound.snap(); this.sound.mew(1.5); } else this.sound.purr(); return; }
       if (view === 'stage') { if (mood === 'wow') this.sound.riff(); else this.sound.cash(); return; }
-      if (view === 'prop' && prop === 'street') { if (open) this.sound.ticket(); else this.sound.no(); return; }
+      if (view === 'sneak') { if (on) this.sound.boxHum(); else this.sound.pop(); if (say) this.sound.mumble(voiceOf(customer(who!).look)); return; }
+      if (view === 'suspect') { this.sound.sneak(); if (say) this.sound.mumble(voiceOf(customer(who!).look)); return; }
+      if (view === 'prop' && prop === 'thief') { if (on) { if (say) this.sound.mumble(voiceOf(myLook())); } else { this.sound.snap(); if (say) this.sound.mumble(voiceOf(customer(who!).look)); } return; }
+      if (view === 'prop' && prop === 'street') { if (open) this.sound.ticket(); else this.sound.no(); if (open && say) this.sound.mumble(voiceOf(customer(who!).look)); return; }
       if (view === 'prop') { this.sound.pop(); this.sound.chime(); }
       if (view === 'both' && prop === 'parcel') this.sound.boxHum();
       if (open) this.sound.cash(); else if (mood === 'wow') this.sound.pop();
@@ -940,6 +944,8 @@ class Game implements App {
     if (this.live && o && cup) {
       if (this.busy()) return;
       if (!inCup(cup)) { this.sign('Pour a drink first', { item: cup.want.flavor }); this.refuse(); return; }
+      // It is still filling itself.
+      if (cup.flowing && this.has('autofill')) { this.refuse(); return; }
       this.letGo();
       cap(cup);
       this.drinks.close();
@@ -985,8 +991,8 @@ class Game implements App {
     if (station !== this.station && !this.tutor) this.closeReview();
     this.station = station;
     this.capped = null;
-    // Nothing runs while nobody is there to watch it.
-    if (station !== 'drinks') for (const o of this.shift.tickets) if (o.drink) o.drink.flowing = false;
+    // Nothing runs while nobody is there to watch it, unless it stops by itself.
+    if (station !== 'drinks' && !this.has('autofill')) for (const o of this.shift.tickets) if (o.drink) o.drink.flowing = false;
     // Bring up a ticket that can be worked on here, unless one already is.
     if (station !== 'prep') this.bench.leave();
     if (pick) this.active = pick;

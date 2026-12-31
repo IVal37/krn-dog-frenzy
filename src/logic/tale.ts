@@ -3,7 +3,7 @@ import { NIGHTS } from '../data/calendar';
 import { festivalOn } from '../data/festivals';
 import { twistOn } from '../data/nights';
 import { MOON } from '../data/customers';
-import { AFTERWARDS, ANYBODY, CRITIC_SAYS, endingOf, endsWith, hintFrom, HINTS, GOH_WAITS, JOINING, OWNER, PAIR, PARTS, PHOTO_TASKS, REMARKS, SHY, signTask, STORIES, story, STRANGER, taskOf, THANKS, VIKTOR, VOICE_HINTS, VOICE_WANTED, WITNESS } from '../data/stories';
+import { AFTERWARDS, ANYBODY, CAT_TASK, CLEARLY, CLEARLY_OWN, CRITIC_SAYS, endingOf, endsWith, hintFrom, HINTS, GOH_WAITS, JOINING, OWNER, PAIR, PARTS, PHOTO_TASKS, PHOTOS, REMARKS, SHY, signTask, STORIES, story, STRANGER, taskOf, THANKS, VIKTOR, VOICE_HINTS, VOICE_WANTED, WITNESS, WRONGLY, WRONGLY_OWN } from '../data/stories';
 import type { Ending, KeepsakeId, Part, Story, StoryId } from '../data/stories';
 import type { CutsceneId } from '../data/cutscenes';
 import type { KeepArt } from '../render/keepsake';
@@ -29,7 +29,7 @@ export const hasSong = (save: Save): boolean => ended(save, 'parcel')?.at === OW
 export const hummer = (save: Save): string | null => { const at = ended(save, 'parcel')?.at; return at && at !== OWNER ? at : null; };
 /** The two who opened the shop are friends again, and their photo is in the frame. She pours tea at the counter some nights. */
 export const reunited = (save: Save): boolean => !!ended(save, 'half');
-export const teaTonight = (save: Save): boolean => reunited(save) && save.day % BALANCE.stories.helps === 0;
+export const teaTonight = (save: Save): boolean => reunited(save) && save.day > save.tales.half!.day && (save.day - save.tales.half!.day) % BALANCE.stories.helps === BALANCE.stories.helps - 1;
 /** Nobody is buying the street. */
 export const streetSaved = (save: Save): boolean => !!ended(save, 'street');
 /** Mr. Goh comes tonight about buying it, or to count the names. */
@@ -104,7 +104,7 @@ const MET = 2;
 export const knowsMoon = ({ tales: { napkin } }: Save): boolean => napkin?.at === 'right' || (napkin?.n ?? 0) >= MET;
 
 /** What happens tonight. One thing at a time: a story begins, the stranger comes for his usual, or the critic comes back. The end of the main story goes before any of them. */
-export interface Tonight { opens: Story | null; /** Somebody who has been before, with more to ask. */ again: Story | null; stranger: boolean; critic: boolean; /** She can be asked about the photo, or they both come. */ asking: boolean; pair: boolean; /** There is time to go round asking people about things. */ calm: boolean; needs: string[] }
+export interface Tonight { opens: Story | null; /** Somebody with the next photo of the thief, whatever else goes on. */ photo: Story | null; /** Somebody who has been before, with more to ask. */ again: Story | null; stranger: boolean; critic: boolean; /** She can be asked about the photo, or they both come. */ asking: boolean; pair: boolean; /** There is time to go round asking people about things. */ calm: boolean; needs: string[] }
 export function talesOn(save: Save): Tonight {
   const calm = calmNight(save);
   const { napkin, half, band: looking } = save.tales;
@@ -112,10 +112,10 @@ export function talesOn(save: Save): Tonight {
   // The counter only has so much room.
   const room = STORIES.filter((s) => !s.last && holding(save, s.id)).length < BALANCE.stories.most;
   const able = STORIES.filter((s) => !save.tales[s.id] && (s.light ? quietEnough(save) : calm) && save.day >= s.day && s.met.every((id) => id in save.stars) && (READY[s.id]?.(save) ?? true) && (s.last || (room && last?.who.id !== s.who)));
-  const asking = calm && half?.at === 'held' && !half.n && save.day > half.day;
+  const missed = calm && half?.at === 'held' && !half.n && save.day > half.day;
   // Whoever isn't ready for the usual yet has that to see to first.
   const pair = half?.at === 'held' && !!half.n && save.day > half.day && napkin?.at === 'right' && !last?.news && festivalOn(save.day) !== 'critic';
-  const ending = able.find((s) => s.last) ?? null, over = !!ending || asking || pair;
+  const ending = able.find((s) => s.last) ?? null, over = !!ending || missed || pair;
   // The band gets its second night to itself.
   const gig = !over && calm && looking?.at === 'held' && save.day <= looking.day + BALANCE.stories.gig;
   // Once either of them has been disappointed, he leaves room for other stories.
@@ -123,11 +123,17 @@ export function talesOn(save: Save): Tonight {
   const critic = !over && !stranger && !gig && !able.length && criticDue(save, calm);
   // What takes longer goes first, as it has fewer nights to choose from.
   const opens = ending ?? (over || stranger || critic || gig ? null : able.find((s) => !s.light) ?? able[0] ?? null);
+  // She comes on the night that it turns up, and every calm one after that until she has been shown it.
+  const asking = missed || opens?.id === 'half';
   const band = opens?.id === 'band' || holding(save, 'band') ? missingParts(save.tales.band?.has ?? []) : [];
   const bex = story('band');
   const again = !over && !opens && !stranger && !critic && calm && !!band.length && band.every((p) => p === 'voice') && !looking!.n && last?.who.id !== bex.who ? { ...bex, lines: VOICE_WANTED } : null;
-  return { opens, again, stranger, critic, asking, pair, calm, needs: [...new Set([
+  const next = holding(save, 'thief') ? PHOTOS[(save.tales.thief!.n ?? 1) - 1] : undefined;
+  // Not that she can be blamed for it while she is pouring the tea.
+  const photo = next ? { ...story('thief'), ...next, needs: next.needs.filter((id) => id in save.stars && !(id === WITNESS && teaTonight(save))) } : null;
+  return { opens, photo, again, stranger, critic, asking, pair, calm, needs: [...new Set([
     ...(opens?.needs ?? []),
+    ...(photo?.needs ?? []),
     // Whoever there is to ask keeps coming until they have been, on nights with time for it. The band looks for a voice from its second night.
     ...(asking || pair ? [WITNESS] : []),
     ...(calm ? band.filter((part) => part !== 'voice' || opens?.id !== 'band').map((part) => ({ beats: 'dae', records: 'kofi', voice: SHY.who })[part]) : []),
@@ -150,6 +156,8 @@ export interface Given { took: boolean; lines: string[]; scene?: CutsceneId; joi
 export class Tale {
   /** The visitor who is there before anybody else, until they have had their say. */
   opening: Story | null;
+  /** Whoever comes after them. */
+  private queue: Story[];
   /** What is on the counter, oldest first. */
   items: KeepsakeId[];
   /** How anything ended tonight. */
@@ -183,9 +191,11 @@ export class Tale {
   readonly signed: string[];
 
   constructor(private save: Save) {
-    const { opens, again, stranger, critic, asking, pair, calm } = talesOn(save);
-    this.opening = opens ?? again;
-    this.eventful = !!this.opening || asking || pair || holding(save, 'street') || stranger || critic || !!closerOn(save)?.news;
+    const { opens, photo, again, stranger, critic, asking, pair, calm } = talesOn(save);
+    const story = opens ?? again;
+    this.queue = [photo, story].filter((x) => x !== null);
+    this.opening = this.queue.shift() ?? null;
+    this.eventful = !!story || asking || pair || holding(save, 'street') || stranger || critic || !!closerOn(save)?.news;
     this.joined = !!save.tales.half?.n;
     this.signed = [...(save.tales.street?.has ?? [])];
     this.comes = { stranger, calm, asking, pair, critic: critic || festivalOn(save.day) === 'critic' };
@@ -208,6 +218,7 @@ export class Tale {
   /** What to do about something that is on the counter. */
   task(id: KeepsakeId): string {
     if (id === 'street') return signTask(this.signed.length);
+    if (id === 'thief' && this.photos === THIRD) return CAT_TASK;
     if (id === 'half' && (this.joined || this.comes.asking)) return PHOTO_TASKS[this.joined ? 'both' : 'ask'];
     return id === 'band' && !this.sought.some((p) => missingParts(this.band).includes(p)) ? 'Found them! Next, a voice' : taskOf(id, this.sought);
   }
@@ -225,8 +236,8 @@ export class Tale {
   begin(): void {
     if (!this.opening) return;
     const { id } = this.opening;
-    if (this.items.includes(id)) this.asked = true; else { this.began = id; this.items.push(id); this.want(id, true); }
-    this.opening = null;
+    if (id === 'band' && this.items.includes(id)) this.asked = true; else if (!this.items.includes(id)) { this.began = id; this.items.push(id); this.want(id, true); }
+    this.opening = this.queue.shift() ?? null;
   }
 
   private end(id: KeepsakeId, at: string): void {
@@ -253,19 +264,21 @@ export class Tale {
     if (id === 'half') {
       if (this.joined) return { took: false, lines: [(this.comes.pair && PAIR.own[o.who.id]) || PAIR.joined[o.id % 2]] };
       if (o.who.id !== WITNESS) return no;
-      if (!this.comes.asking) return { took: false, lines: [PAIR.busy] };
+      if (!this.comes.asking) return no;
       // She puts it back down with the rest of it.
       this.joined = true;
       return { took: true, lines: [], scene: 'half' };
     }
     if (id === 'letter' || id === 'street') return no;
+    // Nobody can be blamed for it once the cat is in the picture.
+    if (id === 'thief' && this.photos === THIRD && !o.secret) return { took: false, lines: [CLEARLY_OWN[o.who.id] ?? CLEARLY[o.id % CLEARLY.length]] };
     if (id === 'band') return this.audition(o);
     if (id === 'parcel' && o.who.id === OWNER) { this.end(id, OWNER); return { took: true, lines: [], scene: 'parcel' }; }
     // Anybody else says whose it might be, but gives in if they are asked twice, unless they are too grand for it.
     if (o.exact || o.secret) return no;
     if (!this.refused.has(o.who.id)) { this.refused.add(o.who.id); return no; }
     this.end(id, o.who.id);
-    if (id === 'thief') return { took: true, lines: ['Me?! …I’m going to remember this.'], blamed: true };
+    if (id === 'thief') return { took: true, lines: [WRONGLY_OWN[o.who.id] ?? WRONGLY], blamed: true };
     return { took: true, lines: THANKS[o.who.id] ?? ANYBODY };
   }
 
@@ -403,12 +416,12 @@ export function finishShop(save: Save): Ending {
 export function talesBefore(day: number, how: string | null = null): Tales {
   const ended: Record<KeepsakeId, string> = { parcel: OWNER, napkin: 'right', bribe: 'fair', letter: 'read', band: 'sooah', thief: 'cat', half: 'mended', street: 'saved' };
   for (const pair of how?.split(',') ?? []) { const [id, at] = pair.split(':'); if (id in ended && at) ended[id as KeepsakeId] = at; }
-  const usually: Record<KeepsakeId, [begins: number, ends: number]> = { parcel: [4, 4], napkin: [6, 7], letter: [15, 16], band: [17, 18], bribe: [14, 14], thief: [22, 24], half: [26, 28], street: [29, 29] };
+  const usually: Record<KeepsakeId, [begins: number, ends: number]> = { parcel: [4, 4], napkin: [6, 7], letter: [13, 14], band: [10, 11], half: [16, 17], thief: [21, 23], bribe: [26, 26], street: [29, 29] };
   const out: Tales = {};
   for (const { id } of STORIES) {
     const [begins, ends] = usually[id];
     if (day > ends) out[id] = { at: ended[id], day: ends };
-    else if (day > begins) out[id] = { at: 'held', day: begins, ...(id === 'thief' ? { n: day - begins } : id === 'band' ? { has: ['dae', 'kofi'] } : id === 'half' && day > begins + 1 ? { n: 1 } : {}) };
+    else if (day > begins) out[id] = { at: 'held', day: begins, ...(id === 'thief' ? { n: day - begins } : id === 'band' ? { has: ['dae', 'kofi'] } : id === 'half' ? { n: 1 } : {}) };
   }
   if (day > NIGHTS) out.shop = { at: 'whole', day: NIGHTS, n: ALL_THREE };
   return out;

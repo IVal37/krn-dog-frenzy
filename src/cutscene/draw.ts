@@ -4,13 +4,17 @@ import type { StoryId } from '../data/stories';
 import { REVIEW, USUAL } from '../data/stories';
 import { rowsOf } from '../render/bubble';
 import { at, form, halo, oval, rod, rr } from '../render/art';
-import { drawCustomer, mouthAt } from '../render/customer';
+import { drawCustomer, drawDisguise, mouthAt } from '../render/customer';
+import { recipeTicket } from '../logic/tickets';
+import { chewing, drawHeld } from '../render/eating';
+import { madeDog } from '../render/made';
+import { COUNTER_Y } from '../render/scene';
 import { AMBER, box, clamp, CREAM, DISPLAY, ellipse, H, INK, noise, PINK, TEAL, text, W } from '../render/draw';
 import type { Ctx } from '../render/draw';
 import { drawPicture } from '../render/icons';
 import { drawKeepsake, drawNote } from '../render/keepsake';
 import { drawHat } from '../render/room';
-import { demoTape, drawBand, fiveStars, nibSeal, offer, openLetter, petition, robbedJar, tornOffer, tornPhoto, wholePhoto } from '../render/tales';
+import { clue, demoTape, drawBand, fiveStars, nibSeal, offer, openLetter, petition, robbedJar, tipJar, tornOffer, tornPhoto, wholePhoto } from '../render/tales';
 import { drawTape } from '../render/tapes';
 import { drawGiver, drawScenery } from './givers';
 import { openEnvelope } from './envelope';
@@ -166,13 +170,67 @@ function cheer(ctx: Ctx, id: Cutscene['prop'], t: number, calm: boolean, whose =
   }
 }
 
+/** A photo of the thief, filling the screen as it is held up. */
+function closeUp(ctx: Ctx, n: number, t: number, still: boolean): void {
+  const k = still ? 1 : spring(t / 0.36);
+  halo(ctx, W / 2, 330, 460, '255,214,150');
+  at(ctx, W / 2, 334 + (1 - k) * 300, 5.1, -0.035 * k, () => { ctx.shadowColor = 'rgba(8,4,30,.55)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14; ctx.fillStyle = INK; ctx.fillRect(-53, -45, 106, 90); ctx.shadowColor = 'transparent'; ctx.translate(-48, -40); clue(ctx, n, true); });
+}
+
+/** Whoever brought the photo, thinking of who they are sure it was, caught with a hand in the jar. */
+function theory(ctx: Ctx, who: string, suspect: string, t: number, calm: boolean, cat: boolean, blink: boolean, chew: number | null): void {
+  const k = calm ? 1 : out((t - 0.12) / 0.4), them = customer(suspect).look, bob = calm ? 0 : Math.sin(t * 2.2) * 5;
+  drawCustomer(ctx, customer(who).look, 222, EDGE + 4, 1.12, 'calm', blink, chew);
+  counterTop(ctx);
+  for (const [x, y, r, from] of [[384, 330, 13, 0], [430, 300, 22, 0.1]]) if (calm || t > from) { ellipse(ctx, x, y + bob, r + 5, r + 5, INK); ellipse(ctx, x, y + bob, r, r, '#fff6e2'); }
+  if (k <= 0) return;
+  at(ctx, 806, 312 + bob, k * 0.92, 0, () => {
+    const puffs = Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2; return [Math.cos(a) * 278, Math.sin(a) * 176, 66 + noise(i + 3) * 20]; });
+    const cloud = (grow: number) => { const p = new Path2D(); p.ellipse(0, 0, 286 + grow, 184 + grow, 0, 0, 7); for (const [x, y, r] of puffs) { p.moveTo(x + r + grow, y); p.arc(x, y, r + grow, 0, 7); } return p; };
+    ctx.fillStyle = INK; ctx.fill(cloud(6)); ctx.fillStyle = '#fff6e2'; ctx.fill(cloud(0));
+    const inside = cloud(-15);
+    ctx.save(); ctx.clip(inside);
+    const g = ctx.createRadialGradient(0, -20, 20, 0, -20, 380); g.addColorStop(0, '#d05a86'); g.addColorStop(0.55, '#7a2a63'); g.addColorStop(1, '#2c1140'); ctx.fillStyle = g; ctx.fillRect(-420, -300, 840, 600);
+    const sway = calm ? 0 : Math.sin(t * 5) * 4;
+    drawCustomer(ctx, them, sway - 20, 168, 1.3, 'happy'); drawDisguise(ctx, them, sway - 20, 168, 1.3, cat);
+    ctx.fillStyle = '#4b1f35'; ctx.fillRect(-420, 162, 840, 200); ctx.fillStyle = '#8c4258'; ctx.fillRect(-420, 162, 840, 6);
+    at(ctx, 156, 122, 3.4, calm ? 0.12 : 0.12 + Math.sin(t * 9) * 0.05, () => tipJar(ctx, 0.5));
+    for (let i = 0; i < 5; i++) { const f = calm ? 0.3 + i * 0.12 : (t * 0.7 + i / 5) % 1; at(ctx, 146 - f * 130, 60 - Math.sin(f * Math.PI) * 74 + f * 70, 1, f * 6, () => { ctx.globalAlpha = Math.sin(f * Math.PI); drawPicture(ctx, 'coin', 0, 0, 0.9); }); }
+    // It is only a guess.
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    for (const [x, y, size, tilt] of [[-222, -40, 132, -0.2], [-150, -136, 78, 0.1], [206, -62, 104, 0.2]]) at(ctx, x, y + (calm ? 0 : Math.sin(t * 3 + x) * 6), 1, tilt, () => {
+      ctx.font = `400 ${size}px ${DISPLAY}`; ctx.strokeStyle = INK; ctx.lineWidth = 14; ctx.strokeText('?', 0, 0); ctx.fillStyle = AMBER; ctx.fillText('?', 0, 0);
+    });
+    ctx.restore();
+  });
+}
+
+/** Eating in secret. Then the office rings, and rings. */
+function sneaking(ctx: Ctx, who: string, t: number, calm: boolean, blink: boolean, ringing: boolean): void {
+  const them = customer(who), p = calm ? 0.3 : clamp(0.04 + (t + (ringing ? 3.8 : 0)) / 9.6, 0, 0.78), size = 1.5, x = 520;
+  drawCustomer(ctx, them.look, x, EDGE + 4, size, 'happy', blink, calm ? 0.3 : chewing(p));
+  ctx.save(); ctx.translate(0, EDGE - COUNTER_Y); drawHeld(ctx, them.look, madeDog(recipeTicket(who)), x, size, p, 0, calm); ctx.restore();
+  counterTop(ctx);
+  if (!ringing) return;
+  const rings = calm || t % 1.3 < 0.8, shake = rings && !calm ? Math.sin(t * 80) * 4 : 0;
+  ellipse(ctx, 900, EDGE + 62, 96, 13, 'rgba(20,6,16,.45)');
+  at(ctx, 900 + shake, EDGE - 58, 1, 0.08 + shake * 0.006, () => {
+    form(ctx, rr(-74, -122, 148, 244, 22), '#1f2340', { line: 5 });
+    const g = ctx.createLinearGradient(0, -106, 0, 106); g.addColorStop(0, '#3e6fd8'); g.addColorStop(1, '#23347e'); ctx.fillStyle = g; ctx.fill(new Path2D(rr(-60, -106, 120, 212, 12)));
+    text(ctx, 'OFFICE', 0, -62, 30, CREAM, { font: DISPLAY, weight: 400 });
+    ellipse(ctx, 0, 6, 36, 36, '#45c97a'); at(ctx, 0, 6, 1, -0.6, () => rod(ctx, 'M-16-4Q0 12 16-4', CREAM, 10));
+    ellipse(ctx, 0, 78, 14, 14, '#e8455f');
+  });
+  if (rings) for (const s of [-1, 1]) for (let i = 0; i < 2; i++) { const d = 106 + i * 26; rod(ctx, `M${900 + s * d} ${EDGE - 104 - i * 12}Q${900 + s * (d + 20)} ${EDGE - 58} ${900 + s * d} ${EDGE - 12 + i * 12}`, AMBER, 8, INK); }
+}
+
 function counterTop(ctx: Ctx): void {
   const g = ctx.createLinearGradient(0, EDGE, 0, H); g.addColorStop(0, '#8a4a2c'); g.addColorStop(1, '#3c1a20');
   ctx.fillStyle = g; ctx.fillRect(-60, EDGE, W + 120, H); ctx.fillStyle = '#c9794a'; ctx.fillRect(-60, EDGE, W + 120, 7);
 }
 
 /** Draws one shot of a cutscene, `t` seconds in. */
-export function drawShot(ctx: Ctx, { who, beside, prop, tape }: Cutscene, shot: Shot, t: number, calm: boolean): void {
+export function drawShot(ctx: Ctx, { who, beside, prop, tape, photo, suspect }: Cutscene, shot: Shot, t: number, calm: boolean): void {
   const look = who ? customer(who).look : null;
   const { view, mood, say = '' } = shot;
   if (!tape || !drawScenery(ctx, tape, calm ? 0.6 : t)) behind(ctx, shot, calm ? 0 : t);
@@ -204,6 +262,9 @@ export function drawShot(ctx: Ctx, { who, beside, prop, tape }: Cutscene, shot: 
     }
   } else if (view === 'stage') drawBand(ctx, who!, t, calm, EDGE);
   else if (view === 'read') letterPage(ctx, t, calm, !!shot.open);
+  else if (view === 'prop' && photo !== undefined) closeUp(ctx, photo, t, calm || !!shot.on);
+  else if (view === 'sneak') sneaking(ctx, who!, t, calm, blink, !!shot.on);
+  else if (view === 'suspect') theory(ctx, who!, suspect!, t, calm, photo === 2, blink, chew);
   else if (view === 'prop' && prop !== 'tape') {
     // It may be half open already.
     const k = calm ? 1 : (shot.on ? 0.36 : 0) + t / 1.05;
@@ -229,7 +290,8 @@ export function drawShot(ctx: Ctx, { who, beside, prop, tape }: Cutscene, shot: 
     if (pleased(mood)) cheer(ctx, prop, t, calm, prop === 'napkin' && who === 'omar');
     drawCustomer(ctx, look, W / 2, EDGE + 4 - hop, 1.4, mood, blink, chew);
     counterTop(ctx);
-    if (prop !== 'tape') onCounter(ctx, prop, !!shot.open || (prop === 'letter' && who === 'critic'), t, calm, shot.signed);
+    if (photo !== undefined) { ellipse(ctx, W / 2, EDGE + 74, 104, 12, 'rgba(20,6,16,.45)'); at(ctx, W / 2, EDGE + 14, 1.5, -0.06, () => { ctx.translate(-48, -40); clue(ctx, photo, true); }); }
+    else if (prop !== 'tape') onCounter(ctx, prop, !!shot.open || (prop === 'letter' && who === 'critic'), t, calm, shot.signed);
   }
   ctx.restore();
 }

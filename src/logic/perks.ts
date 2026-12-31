@@ -43,7 +43,7 @@ export function perksFor(save: Save): Perks {
   return {
     wait: (1 + (upgrade('stools') ? p.stools : 0) + owned('awning') * p.awning + helpFrom(save, 'wait')) * (hasPhoto(save) ? BALANCE.stories.photo : 1) * (live === 'sooah' ? BALANCE.stories.livelier : 1) * (teaTonight(save) ? BALANCE.stories.tea : 1) * (t.wait ?? 1),
     queue: hasBoost(save, 'samples') ? b.samples : 1,
-    tip: 1 + (upgrade('sign') ? p.sign : 0) + (upgrade('reader') ? p.reader : 0) + owned('lights') * p.lights + save.gifts.length * p.gift + helpFrom(save, 'tip')
+    tip: 1 + (upgrade('reader') ? p.reader : 0) + owned('lights') * p.lights + save.gifts.length * p.gift + helpFrom(save, 'tip')
       + (hasBoost(save, 'jar') ? b.jar : 0) + (tonight === 'lantern' ? f.lanternTip : 0) + (live ? BALANCE.stories.live : 0) + (streetSaved(save) ? BALANCE.stories.street : 0) + (t.tip ?? 0),
     closerTip: 1 + owned('sign') * p.closer,
     points: (1 + owned('counter') * p.counter + helpFrom(save, 'points')) * (hasReview(save) ? BALANCE.stories.review : 1) * (t.points ?? 1),

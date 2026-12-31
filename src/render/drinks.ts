@@ -161,8 +161,10 @@ export interface CupLook {
   drop?: number; fall?: number; lid?: number;
   /** Leaves out the line to stop at. */
   bare?: boolean;
+  /** Stops at the line by itself, so there is a sensor there and not a button. */
+  auto?: boolean;
 }
-export function drawCup(ctx: Ctx, d: Drink, { glow = 0, sway = 0, drop = 1, fall = 1, lid = d.score === null ? 0 : 1, bare = lid > 0 }: CupLook = {}): void {
+export function drawCup(ctx: Ctx, d: Drink, { glow = 0, sway = 0, drop = 1, fall = 1, lid = d.score === null ? 0 : 1, bare = lid > 0, auto = false }: CupLook = {}): void {
   const { x, floor, rim, low, high } = CUP;
   const shape = new Path2D();
   shape.addPath(new Path2D(SHAPE), new DOMMatrix().translate(x, 422));
@@ -226,7 +228,22 @@ export function drawCup(ctx: Ctx, d: Drink, { glow = 0, sway = 0, drop = 1, fall
   const y = cupY(line), w = halfAt(y), near = (cupY(line - full) - cupY(line + full)) / 2;
   const now = isRipe(d) && !isOver(d), up = d.flowing;
   ctx.save(); ctx.globalAlpha = now ? 0.95 : 0.4 + glow * 0.35; box(ctx, { x: x - w, y: y - near, w: w * 2 + 14, h: near * 2 }, 4, '#27c46b'); ctx.restore();
+  if (auto) { drawSensor(ctx, now, up, glow); return; }
   drawStop(ctx, isOver(d) ? 'late' : now ? 'now' : 'wait', up, glow);
+}
+/** Clipped over the rim, with an eye level with the line. It is amber as it watches, and green once the cup is full enough. */
+function drawSensor(ctx: Ctx, full: boolean, busy: boolean, glow: number): void {
+  const { x, y } = STOP, color = full ? '#2fd873' : busy ? '#ffb531' : '#5a7a9a';
+  stamp(ctx, 'sensor', x - 4, y - 24, 1, (c) => {
+    solid(c, 'M-34-46Q-34-60-20-60H4Q20-60 20-44V10H6V-40Q6-46 0-46H-18V-26H-34z', '#c8d0e6', { ...STEEL, round: 6, line: 1.8 });
+    solid(c, rr(-24, -12, 58, 66, 14), '#ff5fa2', { gloss: 0.9, tight: 16, dusk: '#7a1850', ink: '#5a1040', round: 12, line: 2.2 });
+    c.fillStyle = '#15132e'; c.fill(oval(5, 24, 21, 21));
+  }, 66, { tall: 66, glow: false, most: 4 });
+  ctx.save();
+  if (full || busy) { ctx.shadowColor = color; ctx.shadowBlur = 16 + glow * 18; }
+  ellipse(ctx, x + 1, y, 15.5, 15.5, color);
+  ctx.restore();
+  ellipse(ctx, x - 4, y - 6, 5, 3.4, 'rgba(255,255,255,.75)');
 }
 function drawStop(ctx: Ctx, is: 'wait' | 'now' | 'late', up: boolean, glow: number): void {
   const { x, y, r } = STOP;

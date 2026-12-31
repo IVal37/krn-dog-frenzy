@@ -171,11 +171,14 @@ const PICTURES = {
   },
   fryer3(ctx) { ctx.translate(-1, 2); basket(ctx, () => cornDog(ctx, -8, -8, 0.7, 1.75)); badge(ctx, '3'); },
   fryer4(ctx) { ctx.translate(-1, 2); basket(ctx, () => cornDog(ctx, -8, -8, 0.7, 1.75)); badge(ctx, '4'); },
-  sign(ctx) {
-    for (const x of [-12, 12]) rod(ctx, `M${x} 12V21`, STEEL, 2.6, INK);
-    form(ctx, rr(-22, -18, 44, 32, 7), '#1a1650');
-    ctx.save(); ctx.shadowColor = PINK; ctx.shadowBlur = 14; rod(ctx, 'M-14-13H14Q17-13 17-10V6Q17 9 14 9H-14Q-17 9-17 6V-10Q-17-13-14-13z', '#ff9cc8', 2); ctx.restore();
-    text(ctx, '핫', 0, -1, 19, '#ffd9ea', { font: DISPLAY, weight: 400 });
+  autofill(ctx) {
+    // Level with the line, and the eye has gone green.
+    rod(ctx, 'M-8-23V-6', '#ff86ab', 5);
+    form(ctx, 'M-21-13H7L3 20Q2.500 23-1 23H-13Q-16.500 23-17 20z', '#dcecff', { line: 1.8 });
+    form(ctx, 'M-19.700-3Q-7-5 5.700-3L3 19Q2.500 21.500-1 21.500H-13Q-16.500 21.500-17 19z', '#ff86ab', { line: 1 });
+    rod(ctx, 'M-19-3H8', '#2fbf71', 3.4);
+    shine(ctx, 'M-14.500 3L-13 16', 2.2);
+    form(ctx, rr(6, -14, 17, 22, 5), '#8b5cf6'); form(ctx, oval(14.5, -3, 5.4), '#5dff9e', { line: 1.4 });
   },
   coin(ctx) {
     form(ctx, oval(1.5, 1.5, 20.5), '#c98a22'); form(ctx, oval(-0.5, -0.5, 20), AMBER); form(ctx, oval(-0.5, -0.5, 14.5), '#ffd98a', { line: 1.4 });

@@ -45,7 +45,8 @@ export function progressOn(save: Save, page: PageId, id: string): { now: number;
   const { book } = save;
   const b = BALANCE.book;
   switch (page) {
-    case 'customers': return id === 'critic' ? { now: book.best.critic ?? 0, goal: b.good } : { now: save.stars[id] ?? 0, goal: BALANCE.stars.max };
+    // He has no stars. All he ever wanted was his usual, made right.
+    case 'customers': return id === 'stranger' ? { now: save.tales.napkin?.at === 'right' ? 1 : 0, goal: 1 } : id === 'critic' ? { now: book.best.critic ?? 0, goal: b.good } : { now: save.stars[id] ?? 0, goal: BALANCE.stars.max };
     case 'food': return { now: book.good[id] ?? 0, goal: b.uses };
     case 'nights': return { now: book.nights[id] ?? 0, goal: b.night };
     case 'specials': return { now: book.specials[id] ?? 0, goal: b.special };

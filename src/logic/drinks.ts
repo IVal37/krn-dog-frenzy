@@ -35,18 +35,20 @@ export function orderDrink(day: number, topped: boolean, rng: Rng, fresh = false
   return { flavor: one(FLAVORS), top: topped && partsOn(day, TOPS).length ? one(TOPS) : null, ice: rng() < 0.5 };
 }
 
-/** Time passing under the tap. It shuts off by itself once the cup is running over. */
-export function run(d: Drink, dt: number): void {
+/** Time passing under the tap. It shuts off by itself once the cup is running over, or right at the line with the Auto-fill cup. */
+export function run(d: Drink, dt: number, auto = false): void {
   if (!d.flowing) return;
-  d.fill = Math.min(1, d.fill + dt / BALANCE.drinks.pour.seconds);
-  if (d.fill >= 1) d.flowing = false;
+  const { seconds, line } = BALANCE.drinks.pour, most = auto ? line : 1;
+  d.fill = Math.min(most, d.fill + dt / seconds);
+  if (d.fill >= most) d.flowing = false;
 }
 
-/** A tap on one of the flavours. The first one starts it and the next stops it. A cup only ever holds one flavour. */
-export function tapFlavor(d: Drink, id: string): 'pour' | 'stop' | 'other' | 'full' {
+/** A tap on one of the flavours. The first one starts it and the next stops it, unless it stops by itself. A cup only ever holds one flavour. */
+export function tapFlavor(d: Drink, id: string, auto = false): 'pour' | 'stop' | 'other' | 'full' {
+  if (d.flowing && auto) return 'full';
   if (d.flowing) { d.flowing = false; return 'stop'; }
   if (d.flavor && d.flavor !== id) return 'other';
-  if (d.fill >= 1) return 'full';
+  if (d.fill >= (auto ? BALANCE.drinks.pour.line : 1)) return 'full';
   d.flavor = id;
   d.flowing = true;
   return 'pour';

@@ -2,7 +2,7 @@ import type { Look } from '../data/looks';
 import { PINK, TEAL } from './draw';
 import type { Ctx } from './draw';
 import { drawBody, drawNeck, drawNeckwear } from './people/clothes';
-import { drawFace, drawHead, drawMustache, MOUTH_X, mouthY, shapeOf } from './people/face';
+import { drawFace, drawHead, drawMustache, EYES_AT, MOUTH_X, mouthY, shapeOf } from './people/face';
 import type { Mood } from './people/face';
 import { clipSides, covers, crownOf, drawSides, hairBack, hairFront, hasSides } from './people/hair';
 import { drawFaceExtras, drawHat, drawSpecs } from './people/hats';
@@ -102,5 +102,35 @@ export function drawCustomer(ctx: Ctx, l: Look, x: number, y: number, scale: num
   put(ctx, p.under);
   ctx.save(); ctx.translate(0, headY(l)); drawFace(ctx, l, mood, blink, chew); ctx.restore();
   put(ctx, p.over);
+  ctx.restore();
+}
+
+/** How somebody else pictures them: in a burglar's mask, or as a very suspicious `cat`. Goes over `drawCustomer`, with the same place and scale. */
+export function drawDisguise(ctx: Ctx, l: Look, x: number, y: number, scale: number, cat: boolean): void {
+  const [far, near] = EYES_AT, black = '#1d1730', edge = shapeOf(l).w;
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(scale * wide(l), scale * l.size); ctx.translate(0, headY(l));
+  ctx.lineJoin = ctx.lineCap = 'round';
+  if (cat) {
+    const top = -crownOf(l);
+    for (const d of [-1, 1]) {
+      ctx.save(); ctx.translate(-4 + d * 34, top + 20); ctx.rotate(d * 0.24);
+      ctx.beginPath(); ctx.moveTo(-23, 10); ctx.quadraticCurveTo(-10, -26, 0, -46); ctx.quadraticCurveTo(10, -26, 23, 10); ctx.closePath();
+      ctx.fillStyle = '#c9b6e6'; ctx.fill(); ctx.strokeStyle = black; ctx.lineWidth = 4.5; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-11, 5); ctx.lineTo(0, -28); ctx.lineTo(11, 5); ctx.closePath(); ctx.fillStyle = '#ff9fc4'; ctx.fill();
+      ctx.restore();
+    }
+    // A hairband holds them on.
+    ctx.beginPath(); ctx.moveTo(-52, top + 38); ctx.quadraticCurveTo(-4, top + 8, 44, top + 38); ctx.strokeStyle = black; ctx.lineWidth = 6; ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(-edge + 5, -15); ctx.quadraticCurveTo(-14, -30, edge - 3, -17); ctx.lineTo(edge - 3, 9); ctx.quadraticCurveTo(near + 14, 25, -12, 11); ctx.quadraticCurveTo(far - 8, 23, -edge + 5, 9); ctx.closePath();
+  ctx.moveTo(far + 11, 0); ctx.ellipse(far, 0, 11, 11.5, 0, 0, 7); ctx.moveTo(near + 14, 0); ctx.ellipse(near, 0, 14, 12.5, 0, 0, 7);
+  ctx.fillStyle = black; ctx.fill('evenodd');
+  if (cat) {
+    ctx.strokeStyle = black; ctx.lineWidth = 3;
+    const m = mouthY(l) - 6;
+    for (const [d, from] of [[-1, -42], [1, 18]]) for (const dy of [-7, 0, 7]) { ctx.beginPath(); ctx.moveTo(from, m + dy * 0.5); ctx.lineTo(from + d * 40, m + dy * 1.7 - 3); ctx.stroke(); }
+  }
   ctx.restore();
 }

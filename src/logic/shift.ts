@@ -220,7 +220,7 @@ export function planDay(save: Save, rng: Rng = Math.random): Visit[] {
   let ids = [...fresh, ...known];
   if (day === 1) ids = [GUIDED.who, ...ids.filter((id) => id !== GUIDED.who)];
   const tale = talesOn(save);
-  const visits: Visit[] = castFor(ids, people - (closer ? 1 : 0) - (critic ? 1 : 0), tale.needs.filter((id) => id !== closer?.who.id), (tale.opens ?? tale.again)?.who)
+  const visits: Visit[] = castFor(ids, people - (closer ? 1 : 0) - (critic ? 1 : 0), tale.needs.filter((id) => id !== closer?.who.id), (tale.photo ?? tale.opens ?? tale.again)?.who)
     .map((id, i) => ({ who: customer(id), closer: false, gap: i ? gap : BALANCE.day.firstArrival }));
   // The stranger takes the place of somebody who has been before, and isn't needed.
   const seat = tale.stranger || tale.pair ? visits.findIndex((v, i) => i > 0 && v.who.id in save.stars && !tale.needs.includes(v.who.id)) : -1;
@@ -354,7 +354,7 @@ export class Shift {
       this.finished(o);
       if (isLead(o)) { this.tale?.eaten(o); this.onEaten(o); }
     }
-    for (const o of this.tickets) if (o.drink) run(o.drink, dt);
+    for (const o of this.tickets) if (o.drink) run(o.drink, dt, this.save.upgrades.includes('autofill'));
     for (const o of this.fryers) {
       if (!o) continue;
       const { dog } = o;
@@ -574,7 +574,7 @@ export function closeDay(shift: Shift): DayReport {
   const orders = served.filter(isLead).map((o) => {
     const r = verdictOf(o);
     tips += r.tip;
-    // The stranger isn't one of the customers in the book, and has no stars to win.
+    // The stranger has no stars to win. His stamp in the book comes with the end of his story.
     if (!o.secret) {
       count(book.visits, o.who.id);
       book.best[o.who.id] = Math.max(book.best[o.who.id] ?? 0, r.total);

@@ -134,6 +134,8 @@ const STALLS = [
   { x: 122, w: 150, wall: '#8a5a62', awn: '#d8437f', word: '만두', c: PINK, from: 1 }, { x: 274, w: 128, wall: '#5f6496', awn: '#2fa39a', word: '라면', c: TEAL, from: 0 },
   { x: 404, w: 168, wall: '#9a6a52', awn: '#e0913a', word: '노래방', c: '#ff8a5c', from: 3 }, { x: 574, w: 150, wall: '#6a5288', awn: '#8a5ad0', word: '약국', c: '#7dffb0', from: 0 }, { x: 726, w: 178, wall: '#7d5058', awn: '#d64a4a', word: '국밥', c: AMBER, from: 2 },
 ];
+/** Where each stall across the way starts, and where the last one ends. */
+export const STALL_EDGES = [...STALLS.map((s) => s.x - 1), 906];
 /** The market across the way, a little out of focus. More of it is open the better the shop looks. */
 function street([d, g]: Paint, stage: number): void {
   d.fillStyle = down(d, 40, 380, '#1c2060', '#4a3088', '#a04f9c'); d.fillRect(0, 0, W, 480);
@@ -146,6 +148,8 @@ function street([d, g]: Paint, stage: number): void {
   }
   STALLS.forEach(({ x, w, wall, awn, word, c, from }, i) => {
     const live = stage >= from, top = 244 + noise(i + 71) * 34;
+    // Nothing behind it shines through.
+    g.clearRect(x, top, w, 206);
     d.fillStyle = wall; d.fillRect(x, top, w, 206); d.fillStyle = 'rgba(255,240,230,.16)'; d.fillRect(x, top, w, 5); d.fillStyle = 'rgba(14,8,30,.4)'; d.fillRect(x + w - 6, top, 6, 206);
     for (let y = top + 12; y < 342; y += 9) { d.fillStyle = 'rgba(18,10,34,.2)'; d.fillRect(x, y, w, 1.4); }
     for (const k of [0.2, 0.7]) {
@@ -169,6 +173,14 @@ function street([d, g]: Paint, stage: number): void {
   STALLS.forEach(({ x, w, from, c }) => { if (stage < from) return; g.fillStyle = across(g, x, x + w, 'rgba(255,180,96,0)', 'rgba(255,180,96,.5)', 'rgba(255,180,96,0)'); g.fillRect(x, 450, w, 30); g.globalAlpha = 0.35; g.fillStyle = c; g.fillRect(x + w * 0.4, 448, 22, 32); g.globalAlpha = 1; });
   // Lanterns strung over it.
   for (let i = 0; i < 9; i++) { const x = 150 + i * 90, y = 262 + Math.sin(i * 1.3) * 9; if (i) rod(d, `M${x - 90} ${262 + Math.sin((i - 1) * 1.3) * 9 - 10}Q${x - 45} ${y + 4} ${x} ${y - 10}`, '#1a1434', 1.6); const on = stage > 0 && (stage > 1 || i % 2); if (on) { halo(g, x, y, 24, '200,80,40'); ellipse(g, x, y, 8, 9.5, '#ff8450'); } else ellipse(d, x, y, 8, 9.5, '#7a4a52'); }
+}
+
+/** All of the market by itself, `k` times the size, with every stall open or none at all. */
+export function marketStreet(k: number, open: boolean): HTMLCanvasElement {
+  const [canvas, ctx] = sheet(k), [day, d] = sheet(k), [lit, g] = sheet(k);
+  street([d, g], open ? 4 : -1);
+  develop(ctx, day, d, lit, (s) => frontLight(s, 4), 0.8);
+  return canvas;
 }
 
 // The front of the shop
@@ -368,7 +380,7 @@ function kitchenWall([d, g]: Paint, room: Room): void {
   if (has.includes('bell')) { mass(d, oval(706, 118, 13), '#d8323c', 0.5); mass(d, oval(706, 118, 4.5), '#f0c050', 0.3); mass(d, rr(716, 124, 14, 5, 2), '#8a8ea8', 0.3); }
   if (has.includes('thermo')) { mass(d, oval(674, 124, 14), '#a8aec4', 0.4); ellipse(d, 674, 124, 10.5, 10.5, '#fff2d8'); d.lineWidth = 4; for (const [a, b, c] of [[-3, -2.3, '#ffb84d'], [-2.3, -0.8, '#2fbf71'], [-0.8, -0.1, '#e0402e']] as const) { d.strokeStyle = c; d.beginPath(); d.arc(674, 126, 7.5, a, b); d.stroke(); } rod(d, 'M674 127L673 118', INK, 2); }
   if (has.includes('baskets')) { halo(g, 744, 118, 18, '190,40,40'); mass(d, rr(735, 118, 18, 8, 2), '#8a8ea8', 0.3); g.fillStyle = '#ff6a5a'; g.beginPath(); g.arc(744, 118, 7, Math.PI, 0); g.fill(); }
-  if (has.includes('sign')) { mass(d, rr(214, 128, 100, 42, 8), '#15132e', 0.5); neon(g, '영업중', 264, 150, 27, signColor(look)); }
+  if (stage > 2) { mass(d, rr(214, 128, 100, 42, 8), '#15132e', 0.5); neon(g, '영업중', 264, 150, 27, signColor(look)); }
   if (has.includes('specials')) { mass(d, rr(884, 110, 104, 84, 4), '#a8683a', 0.7); d.fillStyle = '#2a3a3c'; d.fillRect(892, 118, 88, 68); for (let i = 0; i < 4; i++) rod(d, `M${902} ${146 + i * 10}h${40 + noise(i + 5) * 26}`, ['#f0e8d8', '#ffb0c8', '#a8f0e0', '#ffe08a'][i], 2.4); text(d, '★', 936, 131, 15, AMBER); }
   // A pipe with a bad joint, until somebody sees to it.
   if (stage < 2) { d.fillStyle = down(d, 94, 106, '#c4a08c', '#8a6456', '#5a4044'); d.fillRect(0, 95, W, 10); for (const x of [250, 566, 900]) mass(d, rr(x, 92, 14, 16, 2), '#9a7466', 0.4); if (!stage) for (const x of [556, 578]) { d.fillStyle = '#c4c6d4'; d.fillRect(x, 93, 9, 14); } }

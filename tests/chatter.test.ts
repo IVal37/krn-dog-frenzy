@@ -60,7 +60,7 @@ describe('conversations', () => {
     expect(says([at('jun'), at('critic')])).not.toContain('smell');
     expect(says([at('jun'), at('luna')], shift({ stars: { jun: 1 } }))).toEqual([]);
     expect(says([at('jun'), at('dae')])).not.toContain('umbrella');
-    expect(says([at('jun'), at('dae')], shift({ day: 11 }))).toContain('umbrella');
+    expect(says([at('jun'), at('dae')], shift({ day: 12 }))).toContain('umbrella');
   });
 
   it('can tell a story over several nights', () => {

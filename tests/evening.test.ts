@@ -40,9 +40,7 @@ describe('perks', () => {
   it('each come from one place', () => {
     const only = (over: Partial<Save>) => perksFor(save(over));
     expect(only({ upgrades: ['stools'] })).toEqual({ ...PLAIN, wait: 1.25 });
-    expect(only({ upgrades: ['sign'] })).toEqual({ ...PLAIN, tip: 1.1 });
     expect(only({ upgrades: ['reader'] })).toEqual({ ...PLAIN, tip: 1.15 });
-    expect(only({ upgrades: ['sign', 'reader'] }).tip).toBeCloseTo(1.25);
     expect(only({ upgrades: ['thermo'] })).toEqual({ ...PLAIN, wide: true });
     expect(only({ decor: ['awning_pink'] })).toEqual({ ...PLAIN, wait: 1.03 });
     expect(only({ decor: ['lights_star'] })).toEqual({ ...PLAIN, tip: 1.02 });
@@ -55,7 +53,7 @@ describe('perks', () => {
     expect(only({ prize: 'oil' })).toEqual({ ...PLAIN, green: 1.5 });
     expect(only({ boosts: ['smooth'] })).toEqual({ ...PLAIN, smooth: true });
     expect(only({ day: 5 }).tip).toBeCloseTo(1.15);
-    expect(only({ day: 20 }).tip).toBeCloseTo(1.15);
+    expect(only({ day: 19 }).tip).toBeCloseTo(1.15);
   });
 
   it('count whatever is owned, not what is showing', () => {
@@ -66,9 +64,9 @@ describe('perks', () => {
   });
 
   it('stay reasonable all together', () => {
-    const p = perksFor(save({ day: 20, decor: DECOR.map((d) => d.id), gifts: Object.keys(GIFTS), upgrades: ['stools', 'sign', 'reader', 'thermo'], boosts: ['jar', 'oil'] }));
+    const p = perksFor(save({ day: 19, decor: DECOR.map((d) => d.id), gifts: Object.keys(GIFTS), upgrades: ['stools', 'reader', 'thermo'], boosts: ['jar', 'oil'] }));
     expect(p.wait).toBeCloseTo(1.37);
-    expect(p.tip).toBeCloseTo(1.99);
+    expect(p.tip).toBeCloseTo(1.89);
     expect(p.green).toBeCloseTo(1.92);
     const dog = newDog();
     dog.cook = [20 + 2.5 * 1.86, 20];
@@ -160,7 +158,7 @@ describe('tapes', () => {
   });
 
   it('bring whoever still has one to give a little more often', () => {
-    const share = (songs: Save['songs']) => { const s = save({ day: 21, rank: 21, stars: Object.fromEntries(CUSTOMERS.map((c) => [c.id, 3])), tales: talesBefore(21), songs }); let n = 0; for (let i = 0; i < 400; i++) n += planDay(s).filter((v) => TAPES.some((t) => t.giver === v.who.id)).length; return n / 400; };
+    const share = (songs: Save['songs']) => { const s = save({ day: 24, rank: 21, stars: Object.fromEntries(CUSTOMERS.map((c) => [c.id, 3])), tales: talesBefore(24), songs }); let n = 0; for (let i = 0; i < 400; i++) n += planDay(s).filter((v) => TAPES.some((t) => t.giver === v.who.id)).length; return n / 400; };
     const [owing, given] = [share([]), share(TAPES.map((t) => t.id))];
     expect(owing).toBeGreaterThan(given * 1.2);
     // The rest of the market still turns up.
@@ -208,8 +206,8 @@ describe('gifts', () => {
 
 describe('festivals', () => {
   it('come on nights of their own, end with lanterns, and go round again', () => {
-    expect([1, 4, 5, 11, 16, 20, 25, 30, 26, 36, 41].map(festivalOn)).toEqual([null, null, 'lantern', 'rain', 'critic', 'lantern', null, 'lantern', null, 'rain', 'critic']);
-    expect([1, 5, 29, 30].map(nextFestival)).toEqual([5, 11, 30, 36]);
+    expect([1, 4, 5, 12, 14, 19, 25, 30, 26, 37, 39].map(festivalOn)).toEqual([null, null, 'lantern', 'rain', 'critic', 'lantern', null, 'lantern', null, 'rain', 'critic']);
+    expect([1, 5, 29, 30].map(nextFestival)).toEqual([5, 12, 30, 37]);
   });
 
   it('lantern night brings two more, but never the same person twice', () => {
@@ -222,12 +220,12 @@ describe('festivals', () => {
   });
 
   it('rain brings pairs without changing the length of the night much', () => {
-    const gaps = planDay(save({ day: 11, rank: 10 })).map((v) => v.gap);
+    const gaps = planDay(save({ day: 12, rank: 10 })).map((v) => v.gap);
     expect(gaps.slice(1, 5).map((g) => g < 5)).toEqual([true, false, true, false]);
   });
 
   it('the critic comes last in place of the closer, wants exact frying and counts triple, without stars', () => {
-    const s = save({ day: 16, rank: 8, points: 0 });
+    const s = save({ day: 14, rank: 8, points: 0 });
     const visits = planDay(s);
     expect(visits.findIndex((v) => v.critic)).toBe(visits.length - 1);
     expect([closerOn(s), crowdFor(s).people, visits.some((v) => v.closer)]).toEqual([null, visits.length, false]);
@@ -240,7 +238,7 @@ describe('festivals', () => {
 
 describe('saves', () => {
   it('opens a save from before any of this', () => {
-    const old = parseSave('{"v":1,"day":9,"rank":7,"points":20,"money":40,"served":30,"stars":{"dae":5},"upgrades":["sign"]}')!;
+    const old = parseSave('{"v":1,"day":9,"rank":7,"points":20,"money":40,"served":30,"stars":{"dae":5},"upgrades":["bell"]}')!;
     expect(old).toMatchObject({ day: 9, money: 40, decor: [], wearing: {}, boosts: [], prize: null, gifts: [], charms: [], cats: { home: [], fish: 0 } });
     finishDay(old);
     expect(old.gifts).toContain('dae');

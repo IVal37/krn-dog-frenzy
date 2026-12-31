@@ -20,6 +20,7 @@ import { rankFor } from '../data/unlocks';
 import { voicesOf } from '../data/chatter';
 import { isFresh, looked, overheard, progressOn, stamped } from '../logic/book';
 import type { Save } from '../logic/save';
+import { knowsMoon } from '../logic/tale';
 import { fillingsOn, itemsOn, recipeTicket } from '../logic/tickets';
 import type { Ticket } from '../logic/tickets';
 import { iconUrl } from '../render/food';
@@ -35,7 +36,8 @@ const everyone = [...CUSTOMERS, ...CLOSERS];
 /** Whether something has been met, so that its entry can be read. */
 export function met(save: Save, on: PageId, id: string): boolean {
   switch (on) {
-    case 'customers': case 'gossip': return id in save.stars || id in save.book.visits;
+    // He is a stranger until he says who he is.
+    case 'customers': case 'gossip': return id === 'stranger' ? knowsMoon(save) : id in save.stars || id in save.book.visits;
     case 'food': return isDrinkPart(id) ? drinkPart(id).day <= save.day : rankFor(id) <= save.rank;
     case 'nights': return id in save.book.nights;
     case 'specials': return save.recipes.includes(id);
@@ -45,7 +47,7 @@ export function met(save: Save, on: PageId, id: string): boolean {
 
 export function entryName(on: PageId, id: string): string {
   switch (on) {
-    case 'customers': case 'gossip': return customer(id).name;
+    case 'customers': case 'gossip': return id === 'stranger' ? MOON : customer(id).name;
     case 'food': return isDrinkPart(id) ? drinkPart(id).name : item(id).name;
     case 'nights': return [...FESTIVALS, ...TWISTS].find((n) => n.id === id)!.name;
     case 'specials': return RECIPES[id].name;
@@ -75,7 +77,7 @@ const fact = (name: string, value: string | HTMLElement) => h('div', {}, h('dt',
 function details(save: Save, on: PageId, id: string, player: Tape): HTMLElement[] {
   const { book } = save;
   if (!met(save, on, id)) {
-    const how = { customers: 'You haven’t met them yet.', gossip: 'You haven’t met them yet.', food: on !== 'food' ? '' : isDrinkPart(id) ? `Arrives on day ${drinkPart(id).day}.` : `Unlocks at rank ${rankFor(id)}.`, nights: 'You haven’t worked one of these yet.', specials: id === 'stranger' ? 'Somebody’s usual, from before your time.' : 'A five-star customer who loves their dog may share this.', stories: 'Somebody will bring this to the stall one night.' }[on];
+    const how = { customers: id === 'stranger' ? 'Somebody from before your time.' : 'You haven’t met them yet.', gossip: 'You haven’t met them yet.', food: on !== 'food' ? '' : isDrinkPart(id) ? `Arrives on day ${drinkPart(id).day}.` : `Unlocks at rank ${rankFor(id)}.`, nights: 'You haven’t worked one of these yet.', specials: id === 'stranger' ? 'Somebody’s usual, from before your time.' : 'A five-star customer who loves their dog may share this.', stories: 'Somebody will bring this to the stall one night.' }[on];
     return [h('h3', {}, '???'), h('p', {}, how)];
   }
   const { now, goal } = progressOn(save, on, id);
@@ -83,6 +85,8 @@ function details(save: Save, on: PageId, id: string, player: Tape): HTMLElement[
   const name = h('h3', {}, entryName(on, id));
   switch (on) {
     case 'customers': {
+      if (id === 'stranger') return [name, h('p', {}, 'He ran this stall for twenty years, and gave it to you.'), h('div', {}, h('small', {}, 'His usual'), ticketRow(recipeTicket(id))),
+        stamped(save, on, id) ? toGo : h('p', {}, 'Make his usual just right to stamp him.')];
       const critic = id === 'critic';
       const gift = GIFTS[id];
       const tape = tapeFrom(id);

@@ -15,7 +15,7 @@ import { TWISTS } from '../data/nights';
 import { BONUSES, RECIPES } from '../data/recipes';
 import { UPGRADES } from '../data/upgrades';
 import { isFed } from '../logic/cats';
-import { boostState, buy, buyBoost, buyDecor, chooseSpecial, onSale, toggleCharm, wear } from '../logic/progress';
+import { boostState, buy, buyBoost, buyDecor, chooseSpecial, onSale, toggleCharm, tooSoon, wear } from '../logic/progress';
 import type { Save } from '../logic/save';
 import { closerOn, crowdFor } from '../logic/shift';
 import { recipeTicket } from '../logic/tickets';
@@ -155,7 +155,7 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
     const all = () => { paintTop(); tiles.forEach((t) => t.refresh()); };
     // The board only turns up once somebody has offered a recipe for it.
     const tiles = UPGRADES.filter((u) => onSale(save, u)).map((u) => tile(shown, on, all, {
-      show: () => strip.replaceChildren(picture(u.id, 60), h('div', {}, h('h3', {}, u.name), h('p', {}, u.text))),
+      show: () => strip.replaceChildren(picture(u.id, 60), h('div', {}, h('h3', {}, u.name), h('p', {}, tooSoon(save, u) ? `${u.text} Unlocks once customers order drinks.` : u.text))),
       act: () => {
         if (save.upgrades.includes(u.id)) return null;
         if (!buy(save, u.id)) return 'denied';
@@ -163,8 +163,8 @@ export function shopScreen(save: Save, on: ShopActions): { el: HTMLElement; guid
         return 'bought';
       },
       paint: () => {
-        const state = save.upgrades.includes(u.id) ? 'owned' : u.needs && !save.upgrades.includes(u.needs) ? 'locked' : save.money < u.price ? 'short' : 'can';
-        const status = { owned: 'owned', locked: `needs the ${UPGRADES.find((x) => x.id === u.needs)?.name.toLowerCase()}`, short: `${money(u.price)}, not enough money`, can: `buy for ${money(u.price)}` }[state];
+        const state = save.upgrades.includes(u.id) ? 'owned' : (u.needs && !save.upgrades.includes(u.needs)) || tooSoon(save, u) ? 'locked' : save.money < u.price ? 'short' : 'can';
+        const status = { owned: 'owned', locked: u.after ? 'unlocks once customers order drinks' : `needs the ${UPGRADES.find((x) => x.id === u.needs)?.name.toLowerCase()}`, short: `${money(u.price)}, not enough money`, can: `buy for ${money(u.price)}` }[state];
         return {
           state, label: `${u.name}. ${u.text} ${status}`,
           inside: [picture(u.id, 92), state === 'owned' ? price(picture('check', 32)) : state === 'locked' ? price(picture('lock', 26), `$${u.price}`) : price(`$${u.price}`)],
